@@ -38,11 +38,15 @@ class DatabaseInitializer
             . 'to_ts BIGINT NOT NULL, '
             . 'class_id INT NOT NULL, '
             . 'title VARCHAR(256) NOT NULL, '
+            . 'hostname VARCHAR(256) DEFAULT NULL, '
             . 'PRIMARY KEY (user, title, from_ts), '
             . 'FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE, '
             . 'FOREIGN KEY (class_id) REFERENCES classes(id) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        $this->connection->rawQuery(
+            'ALTER TABLE activity ADD COLUMN IF NOT EXISTS hostname VARCHAR(256) DEFAULT NULL'
+        );
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS classification ('
             . 'id INT NOT NULL AUTO_INCREMENT, '

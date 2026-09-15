@@ -77,13 +77,22 @@ class DashboardQueryService
                 $totalLimitCount++;
             }
 
+            $rows = $this->activityRepository->queryTitleSequence($user->id, $from, $to);
+            $lastSeen = $rows ? $rows[0][1] : null;
+            $isLive = $this->isLiveNow($user->id, $lastSeen);
+            $nowTitle = ($isLive && $rows) ? $rows[0][3] : null;
+            $nowClass = ($isLive && $rows) ? $rows[0][2] : null;
+            $nowSite = ($isLive && $rows) ? $rows[0][4] : null;
             $children[$user->id] = new ChildStatusView(
-                $this->findLastSeen($user->id, $from, $to),
+                $lastSeen,
+                $isLive,
+                $nowTitle,
+                $nowClass,
+                $nowSite,
                 $this->getUnackedError($user),
                 $budgets
             );
 
-            $rows = $this->activityRepository->queryTitleSequence($user->id, $from, $to);
             foreach (array_slice($rows, 0, 10) as $row) {
                 $recentActivity[] = [
                     'user' => $user->id,
@@ -91,6 +100,7 @@ class DashboardQueryService
                     'to' => $row[1],
                     'class' => $row[2],
                     'title' => $row[3],
+                    'site' => $row[4],
                 ];
             }
 
@@ -131,13 +141,15 @@ class DashboardQueryService
         return $user->lastError;
     }
 
-    private function findLastSeen(string $userId, \DateTimeImmutable $from, \DateTimeImmutable $to): ?string
+    private function isLiveNow(string $userId, ?string $lastSeen): bool
     {
-        $rows = $this->activityRepository->queryTitleSequence($userId, $from, $to);
-        if (!$rows) {
-            return null;
+        if ($lastSeen === null) {
+            return false;
         }
-        return $rows[0][1]; // to_ts of the most recent record
+        $sampleInterval = $this->configRepository->getClientInt($userId, 'sample_interval_seconds') ?? 15;
+        $threshold = $sampleInterval + 30;
+        $cutoff = $this->clock->now()->modify("-{$threshold} seconds")->format('Y-m-d H:i:s');
+        return $lastSeen >= $cutoff;
     }
 
     private function buildBudget(string $userId, Limit $limit, \DateTimeImmutable $todayStart): BudgetStatusView

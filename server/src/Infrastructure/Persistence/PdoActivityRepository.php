@@ -29,6 +29,7 @@ class PdoActivityRepository implements
             'to_ts' => $record->toTs,
             'class_id' => $record->classId,
             'title' => $record->title,
+            'hostname' => $record->hostname,
         ]]);
     }
 
@@ -43,6 +44,7 @@ class PdoActivityRepository implements
                 'to_ts' => $record->toTs,
                 'class_id' => $record->classId,
                 'title' => $record->title,
+                'hostname' => $record->hostname,
             ];
         }
         if ($data) {
@@ -174,11 +176,11 @@ class PdoActivityRepository implements
         $fromTs = $from->getTimestamp();
         $toTs = $to->getTimestamp();
         $rows = $this->connection->query('
-            SELECT from_ts, to_ts, name, title
+            SELECT from_ts, to_ts, name, title, hostname
             FROM activity
             JOIN classes ON class_id = id
             WHERE user = %s0
-            AND title != ""
+            AND title != """
             AND (
                 (%i1 <= from_ts AND from_ts < %i2)
                 OR
@@ -198,6 +200,7 @@ class PdoActivityRepository implements
                 date('Y-m-d H:i:s', (int) $row['to_ts']),
                 $row['name'],
                 $row['title'],
+                $row['hostname'],
             ];
         }
         return $result;

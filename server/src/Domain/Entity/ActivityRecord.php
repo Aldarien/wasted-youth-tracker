@@ -10,7 +10,8 @@ final class ActivityRecord
         public readonly int $fromTs,
         public readonly int $toTs,
         public readonly int $classId,
-        public readonly string $title
+        public readonly string $title,
+        public readonly ?string $hostname = null
     ) {
     }
 }

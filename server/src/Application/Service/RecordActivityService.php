@@ -26,20 +26,22 @@ class RecordActivityService
 
     /**
      * @param string[] $titles
+     * @param string[]|null[] $hostnames
      * @return ClassificationResult[]
      */
-    public function execute(string $userId, string $lastError, array $titles): array
+    public function execute(string $userId, string $lastError, array $titles, array $hostnames = []): array
     {
         return $this->transactionManager->run(
-            fn (): array => $this->executeWithinTransaction($userId, $lastError, $titles)
+            fn (): array => $this->executeWithinTransaction($userId, $lastError, $titles, $hostnames)
         );
     }
 
     /**
      * @param string[] $titles
+     * @param string[]|null[] $hostnames
      * @return ClassificationResult[]
      */
-    private function executeWithinTransaction(string $userId, string $lastError, array $titles): array
+    private function executeWithinTransaction(string $userId, string $lastError, array $titles, array $hostnames): array
     {
         if ($lastError) {
             $this->userRepository->updateLastError($userId, $lastError);
@@ -47,9 +49,11 @@ class RecordActivityService
 
         $ts = $this->clock->now()->getTimestamp();
         $titles = array_map(fn ($t) => substr($t, 0, 256), $titles);
+        $hostnames = array_pad(array_map(fn ($h) => $h === null ? null : substr($h, 0, 256), $hostnames), count($titles), null);
 
         if (!$titles) {
             $titles = [''];
+            $hostnames = [null];
             $classifications = [new ClassificationResult(Defaults::DEFAULT_CLASS_ID, [])];
             $isPseudo = true;
         } else {
@@ -64,14 +68,18 @@ class RecordActivityService
 
         $classificationsMap = [];
         $newTitles = [];
+        $newHostnames = [];
         foreach ($classifications as $i => $classification) {
             $title = $titles[$i];
+            $hostname = $hostnames[$i] ?? null;
             $titleLowerCase = strtolower($title);
             $classificationsMap[$titleLowerCase] = [
                 'class_id' => $classification->classId,
                 'title' => $title,
+                'hostname' => $hostname,
             ];
             $newTitles[$titleLowerCase] = $title;
+            $newHostnames[$titleLowerCase] = $hostname;
         }
 
         $seq = ($this->activityRepository->getMaxSequence($userId) ?? -1) + 1;
@@ -95,9 +103,10 @@ class RecordActivityService
                     $row['from_ts'],
                     $ts,
                     $classificationsMap[$titleLowerCase]['class_id'],
-                    $title
+                    $title,
+                    $classificationsMap[$titleLowerCase]['hostname']
                 );
-                unset($newTitles[$titleLowerCase]);
+                unset($newTitles[$titleLowerCase], $newHostnames[$titleLowerCase]);
             }
             $this->activityRepository->saveBatch($records);
         }
@@ -110,7 +119,7 @@ class RecordActivityService
                 $classId = $titleLowerCase === ''
                     ? Defaults::DEFAULT_CLASS_ID
                     : $classificationsMap[$titleLowerCase]['class_id'];
-                $records[] = new ActivityRecord($userId, $seq, $ts, $ts, $classId, $title);
+                $records[] = new ActivityRecord($userId, $seq, $ts, $ts, $classId, $title, $newHostnames[$titleLowerCase] ?? null);
             }
             $this->activityRepository->saveBatch($records);
         }
