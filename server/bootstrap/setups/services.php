@@ -223,7 +223,10 @@ return [
             ->constructor(
                 get(\Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface::class),
                 get(\Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface::class),
-                get(\Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface::class)
+                get(\Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Query\DashboardQueryService::class =>
@@ -443,6 +446,9 @@ return [
 
             $bus->register(\Zieren\WYT\Application\Command\CreateRuleFromTitleCommand::class, static function (\Zieren\WYT\Application\Command\CreateRuleFromTitleCommand $command) use ($ruleFromActivityService): void {
                 $ruleFromActivityService->createRuleFromTitle($command->className, $command->priority, $command->title, $command->limitId);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\BlockTitleCommand::class, static function (\Zieren\WYT\Application\Command\BlockTitleCommand $command) use ($ruleFromActivityService): void {
+                $ruleFromActivityService->blockTitle($command->userId, $command->title);
             });
 
             $bus->register(\Zieren\WYT\Application\Command\PruneCommand::class, static function (\Zieren\WYT\Application\Command\PruneCommand $command) use ($pruningService): void {
