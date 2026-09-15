@@ -118,13 +118,21 @@
                         <p class="client-error"><strong>Client error:</strong> {{ dashboard.children[user.id].unackedError }}</p>
                     {% endif %}
                     {% if user.totalLimitId %}
+                    <form method="post" class="child-actions quick-block-form" style="display:inline">
+                        <input type="hidden" name="userId" value="{{ user.id }}">
+                        <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
+                        <select name="duration" aria-label="Block duration">
+                            <option value="now">For now</option>
+                            <option value="today">For today</option>
+                            <option value="forever">Forever</option>
+                        </select>
+                        <input type="submit" name="quickBlock" value="Quick block"
+                            onClick="submitWithUiState(this, 'Quick block {{ user.id }}?');">
+                    </form>
                     <form method="post" class="child-actions" style="display:inline">
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                        <input type="hidden" name="minutes" value="0">
-                        <input type="submit" name="setOverrideMinutes" value="Block now"
-                            onClick="submitWithUiState(this, 'Block {{ user.id }} for today?');">
                         <input type="submit" name="unlockOverride" value="Allow now"
                             onClick="submitWithUiState(this, 'Allow {{ user.id }} for today?');">
                     </form>

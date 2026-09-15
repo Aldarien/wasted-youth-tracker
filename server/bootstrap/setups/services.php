@@ -353,6 +353,7 @@ return [
 
     \Zieren\WYT\Application\Command\CommandBus::class =>
         \DI\factory(static function (
+            \Zieren\WYT\Domain\Clock $clock,
             \Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface $classManagementService,
             \Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface $classificationManagementService,
             \Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface $limitManagementService,
@@ -422,6 +423,14 @@ return [
             });
             $bus->register(\Zieren\WYT\Application\Command\ClearOverridesCommand::class, static function (\Zieren\WYT\Application\Command\ClearOverridesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $overrideManagementService, $limitManagementService): void {
+                if ($command->duration === 'forever') {
+                    $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
+                } else {
+                    $today = $clock->now()->format('Y-m-d');
+                    $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
+                }
             });
 
             $bus->register(\Zieren\WYT\Application\Command\SetUserConfigCommand::class, static function (\Zieren\WYT\Application\Command\SetUserConfigCommand $command) use ($configManagementService): void {
