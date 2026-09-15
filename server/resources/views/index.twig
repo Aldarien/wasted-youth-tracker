@@ -153,76 +153,72 @@
         {% endif %}
 
         <h3>Recent window titles (last 24 hours)</h3>
-        <table class="config-table">
-            <thead>
-                <tr><th>Time</th><th>Child</th><th>Group</th><th>Window title</th><th>Site</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
+        <div class="activity-feed">
             {% for row in dashboard.recentActivity %}
-                <tr>
-                    <td>{{ row.from }}</td>
-                    <td>{{ row.user }}</td>
-                    <td>{{ row.class }}</td>
-                    <td><code>{{ row.title }}</code></td>
-                    <td>{% if row.site %}<code>{{ row.site }}</code>{% else %}-{% endif %}</td>
-                    <td>
-                        <form method="post" style="display:inline" class="rule-creation-form">
-                            <input type="hidden" name="title" value="{{ row.title }}">
-                            <select class="rule-template" data-rule-form="inline" aria-label="Rule template">
-                                <option value="">Pick a template or type below</option>
-                                <option value="Games" data-priority="10">Games</option>
-                                <option value="Social Media" data-priority="10">Social Media</option>
-                                <option value="Homework" data-priority="5">Homework</option>
-                                <option value="Video" data-priority="10">Video</option>
-                                <option value="Browsers" data-priority="50">Browsers</option>
-                            </select>
-                            <input type="text" name="className" placeholder="New group name" required>
-                            <select name="priority" aria-label="Specificity">
-                                <option value="1">Very specific</option>
-                                <option value="5">Specific</option>
-                                <option value="10" selected>Normal</option>
-                                <option value="50">Broad</option>
-                            </select>
-                            <select name="limitId">
-                                <option value="">Optionally assign to budget</option>
-                                {% for limitId, limit in limits[row.user] %}
-                                    <option value="{{ limitId }}">{{ limit.name }}</option>
-                                {% endfor %}
-                            </select>
-                            <input type="submit" name="addRuleFromTitle" value="Create rule">
-                        </form>
-                        <form method="post" style="display:inline" class="block-title-form">
-                            <input type="hidden" name="userId" value="{{ row.user }}">
-                            <input type="hidden" name="title" value="{{ row.title }}">
-                            <input type="submit" name="blockTitle" value="Block"
-                                onClick="submitWithUiState(this, 'Block {{ row.title }} for {{ row.user }}?');">
-                        </form>
-                        <form method="post" style="display:inline">
-                            <select name="classId" required>
-                                <option value="">Assign existing group</option>
-                                {% for class in classes %}
-                                    {% if class.id != 1 %}
-                                        <option value="{{ class.id }}">{{ class.name }}</option>
-                                    {% endif %}
-                                {% endfor %}
-                            </select>
-                            <select name="limitId" required>
-                                <option value="">to budget</option>
-                                {% for limitId, limit in limits[row.user] %}
-                                    <option value="{{ limitId }}">{{ limit.name }}</option>
-                                {% endfor %}
-                            </select>
-                            <input type="submit" name="addMapping" value="Assign">
-                        </form>
-                    </td>
-                </tr>
+            <div class="activity-feed-item">
+                <p class="activity-summary">
+                    <strong>{{ row.time }}</strong>
+                    <span class="activity-child">{{ row.user }}</span>
+                    used <code>{{ row.title }}</code>
+                    {% if row.site %} on <code>{{ row.site }}</code>{% endif %}
+                    in <span class="activity-class">{{ row.class }}</span>
+                    for <span class="activity-duration">{{ row.duration }}</span>.
+                </p>
+                <div class="activity-actions">
+                    <form method="post" style="display:inline" class="rule-creation-form">
+                        <input type="hidden" name="title" value="{{ row.title }}">
+                        <select class="rule-template" data-rule-form="inline" aria-label="Rule template">
+                            <option value="">Pick a template or type below</option>
+                            <option value="Games" data-priority="10">Games</option>
+                            <option value="Social Media" data-priority="10">Social Media</option>
+                            <option value="Homework" data-priority="5">Homework</option>
+                            <option value="Video" data-priority="10">Video</option>
+                            <option value="Browsers" data-priority="50">Browsers</option>
+                        </select>
+                        <input type="text" name="className" placeholder="New group name" required>
+                        <select name="priority" aria-label="Specificity">
+                            <option value="1">Very specific</option>
+                            <option value="5">Specific</option>
+                            <option value="10" selected>Normal</option>
+                            <option value="50">Broad</option>
+                        </select>
+                        <select name="limitId">
+                            <option value="">Optionally assign to budget</option>
+                            {% for limitId, limit in limits[row.user] %}
+                                <option value="{{ limitId }}">{{ limit.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="submit" name="addRuleFromTitle" value="Create rule">
+                    </form>
+                    <form method="post" style="display:inline" class="block-title-form">
+                        <input type="hidden" name="userId" value="{{ row.user }}">
+                        <input type="hidden" name="title" value="{{ row.title }}">
+                        <input type="submit" name="blockTitle" value="Block"
+                            onClick="submitWithUiState(this, 'Block {{ row.title }} for {{ row.user }}?');">
+                    </form>
+                    <form method="post" style="display:inline">
+                        <select name="classId" required>
+                            <option value="">Assign existing group</option>
+                            {% for class in classes %}
+                                {% if class.id != 1 %}
+                                    <option value="{{ class.id }}">{{ class.name }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        <select name="limitId" required>
+                            <option value="">to budget</option>
+                            {% for limitId, limit in limits[row.user] %}
+                                <option value="{{ limitId }}">{{ limit.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="submit" name="addMapping" value="Assign">
+                    </form>
+                </div>
+            </div>
             {% else %}
-                <tr>
-                    <td colspan="5">No activity received yet. Make sure a child PC is running the Wasted client.</td>
-                </tr>
+                <p class="empty">No activity received yet. Make sure a child PC is running the Wasted client.</p>
             {% endfor %}
-            </tbody>
-        </table>
+        </div>
 
         <h3>Top unclassified window titles</h3>
         <p class="help-text">These titles were seen recently but currently fall into the Default group. Create an app group for them so they can be counted against a time budget.</p>

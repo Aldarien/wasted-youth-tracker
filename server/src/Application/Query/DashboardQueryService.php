@@ -94,10 +94,16 @@ class DashboardQueryService
             );
 
             foreach (array_slice($rows, 0, 10) as $row) {
+                $from = \DateTimeImmutable::createFromFormat('U', (string) $row[0]);
+                $durationSeconds = $row[1] - $row[0];
+                $durationMinutes = (int) round($durationSeconds / 60);
+                $duration = $durationMinutes < 1 ? 'less than 1 min' : $durationMinutes . ' min';
                 $recentActivity[] = [
                     'user' => $user->id,
                     'from' => $row[0],
                     'to' => $row[1],
+                    'time' => $from ? $from->format('H:i') : (string) $row[0],
+                    'duration' => $duration,
                     'class' => $row[2],
                     'title' => $row[3],
                     'site' => $row[4],
