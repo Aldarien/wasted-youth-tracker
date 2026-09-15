@@ -35,6 +35,7 @@
             <button class="section-tab" id="tab-users" type="button" role="tab" aria-controls="users" aria-selected="false" data-tab="users">Children</button>
             <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">App Groups</button>
             <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Time Budgets</button>
+            <button class="section-tab" id="tab-sites" type="button" role="tab" aria-controls="sites" aria-selected="false" data-tab="sites">Sites</button>
             <button class="section-tab" id="tab-advanced" type="button" role="tab" aria-controls="advanced" aria-selected="false" data-tab="advanced">Advanced</button>
         </nav>
         <div class="workspace-panel compact-panel" id="dashboard">
@@ -599,6 +600,29 @@
             <input type="submit" value="DELETE" name="prune"
                 onclick="return submitWithUiState(this, 'Delete activity and server logs?');" />
         </form>
+        </div>
+        </div>
+        <div class="workspace-panel compact-panel" id="sites" hidden>
+        <div class="panel-content">
+        <header class="panel-header"><strong>Sites</strong><small>Time spent on each website today</small></header>
+        <p class="help-text">Sites are only tracked when a browser window is active and reports a URL. Per-site budgets will be added next.</p>
+        <table class="config-table">
+            <thead>
+                <tr><th>Child</th><th>Site</th><th>Time today</th><th>Last seen</th></tr>
+            </thead>
+            <tbody>
+            {% for site in dashboard.perSite %}
+                <tr>
+                    <td>{{ site.user }}</td>
+                    <td><code>{{ site.site }}</code></td>
+                    <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? 'less than 1 min' : minutes ~ ' min' }}</td>
+                    <td>{{ site.lastSeen ? site.lastSeen|date('H:i') : '—' }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4" class="empty">No site data yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
         </div>
         </div>
         <p class="page-note">

@@ -43,6 +43,7 @@ class DashboardQueryService
 
         $recentActivity = [];
         $unclassified = [];
+        $perSite = [];
         $totalLimitCount = 0;
         $hasBudget = false;
         $hasAppGroup = false;
@@ -93,6 +94,9 @@ class DashboardQueryService
                 $budgets
             );
 
+            $todayStartTs = $todayStart->getTimestamp();
+            $nowTs = $to->getTimestamp();
+            $perSiteByHostname = [];
             foreach (array_slice($rows, 0, 10) as $row) {
                 $from = \DateTimeImmutable::createFromFormat('U', (string) $row[0]);
                 $durationSeconds = $row[1] - $row[0];
@@ -107,6 +111,31 @@ class DashboardQueryService
                     'class' => $row[2],
                     'title' => $row[3],
                     'site' => $row[4],
+                ];
+            }
+
+            foreach ($rows as $row) {
+                $hostname = $row[4];
+                if ($hostname === null || $hostname === '') {
+                    continue;
+                }
+                $start = max($row[0], $todayStartTs);
+                $end = min($row[1], $nowTs);
+                if ($end <= $start) {
+                    continue;
+                }
+                if (!isset($perSiteByHostname[$hostname])) {
+                    $perSiteByHostname[$hostname] = ['seconds' => 0, 'lastSeen' => 0];
+                }
+                $perSiteByHostname[$hostname]['seconds'] += $end - $start;
+                $perSiteByHostname[$hostname]['lastSeen'] = max($perSiteByHostname[$hostname]['lastSeen'], $row[1]);
+            }
+            foreach ($perSiteByHostname as $hostname => $data) {
+                $perSite[] = [
+                    'user' => $user->id,
+                    'site' => $hostname,
+                    'seconds' => $data['seconds'],
+                    'lastSeen' => $data['lastSeen'],
                 ];
             }
 
@@ -132,7 +161,8 @@ class DashboardQueryService
             $totalLimitCount,
             $recentActivity,
             $unclassified,
-            $children
+            $children,
+            $perSite
         );
     }
 

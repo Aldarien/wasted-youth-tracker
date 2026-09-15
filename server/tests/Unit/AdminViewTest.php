@@ -49,7 +49,8 @@ class AdminViewTest extends TestCase
                     'u1' => new ChildStatusView(null, false, null, null, null, '', [
                         new BudgetStatusView('Browsing', 300, false, false),
                     ]),
-                ]
+                ],
+                []
             )
         ));
         $action = new GetIndex(
