@@ -178,13 +178,13 @@ function setupRuleTemplates() {
       const form = select.closest('form');
       if (!form) return;
       const classInput = form.querySelector('input[name="className"]');
-      const prioritySelect = form.querySelector('select[name="priority"]');
+      const priorityInput = form.querySelector('input[name="priority"], select[name="priority"]');
       const option = select.options[select.selectedIndex];
       if (classInput && select.value) {
         classInput.value = select.value;
       }
-      if (prioritySelect && option && option.dataset.priority) {
-        prioritySelect.value = option.dataset.priority;
+      if (priorityInput && option && option.dataset.priority) {
+        priorityInput.value = option.dataset.priority;
       }
     });
   });

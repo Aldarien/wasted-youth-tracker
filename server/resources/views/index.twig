@@ -185,19 +185,8 @@
                             <option value="Video" data-priority="10">Video</option>
                             <option value="Browsers" data-priority="50">Browsers</option>
                         </select>
-                        <input type="text" name="className" placeholder="New group name" required>
-                        <select name="priority" aria-label="Specificity">
-                            <option value="1">Very specific</option>
-                            <option value="5">Specific</option>
-                            <option value="10" selected>Normal</option>
-                            <option value="50">Broad</option>
-                        </select>
-                        <select name="limitId">
-                            <option value="">Optionally assign to budget</option>
-                            {% for limitId, limit in limits[row.user] %}
-                                <option value="{{ limitId }}">{{ limit.name }}</option>
-                            {% endfor %}
-                        </select>
+                        <input type="text" name="className" placeholder="Friendly group name" required>
+                        <input type="hidden" name="priority" value="10">
                         <input type="submit" name="addRuleFromTitle" value="Create rule">
                     </form>
                     <form method="post" style="display:inline" class="block-title-form">
