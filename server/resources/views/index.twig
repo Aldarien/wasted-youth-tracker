@@ -42,10 +42,11 @@
         <header class="panel-header"><strong>Dashboard</strong><small>Overview of your family screen-time setup</small></header>
         <p class="help-text">This is the home screen. You can see which children are set up, peek at recent window titles sent by their PCs, and spot new apps that still need a rule.</p>
 
+        {% set firstChild = users ? users|first : null %}
+        {% set totalLimitSet = firstChild and limits[firstChild.id][firstChild.totalLimitId].minutes_day is not null %}
+        {% if not firstChild or not totalLimitSet %}
         <section class="welcome-wizard first-run-wizard">
             <h3>Get started</h3>
-            {% set firstChild = users ? users|first : null %}
-            {% set totalLimitSet = firstChild and limits[firstChild.id][firstChild.totalLimitId].minutes_day is not null %}
             <ol class="setup-steps">
                 <li class="{{ firstChild ? 'done' : 'active' }}">
                     <span>1</span>
@@ -79,6 +80,7 @@
                 </li>
             </ol>
         </section>
+        {% endif %}
 
         <section class="needs-attention">
             <h3>Needs attention</h3>
