@@ -42,24 +42,40 @@
         <header class="panel-header"><strong>Dashboard</strong><small>Overview of your family screen-time setup</small></header>
         <p class="help-text">This is the home screen. You can see which children are set up, peek at recent window titles sent by their PCs, and spot new apps that still need a rule.</p>
 
-        <section class="dashboard-checklist">
-            <h3>Setup checklist</h3>
-            <ol>
-                <li class="{{ dashboard.setup.hasChildren ? 'done' : '' }}">
+        <section class="welcome-wizard first-run-wizard">
+            <h3>Get started</h3>
+            {% set firstChild = users ? users|first : null %}
+            {% set totalLimitSet = firstChild and limits[firstChild.id][firstChild.totalLimitId].minutes_day is not null %}
+            <ol class="setup-steps">
+                <li class="{{ firstChild ? 'done' : 'active' }}">
+                    <span>1</span>
                     <strong>Add a child</strong>
-                    <small>Go to the <em>Children</em> tab and create a short ID for each PC.</small>
+                    <small>Create a short ID for the first PC, e.g. <code>alex</code>.</small>
+                    {% if not firstChild %}
+                    <form method="post" class="inline-form">
+                        <input type="text" name="userId" required placeholder="Short ID, e.g. alex">
+                        <input type="submit" name="addUser" value="Add child" onClick="submitWithUiState(this);">
+                    </form>
+                    {% endif %}
                 </li>
-                <li class="{{ dashboard.setup.hasBudget ? 'done' : '' }}">
-                    <strong>Create a time budget</strong>
-                    <small>Go to <em>Time Budgets</em> and add a budget such as <code>Games</code>.</small>
+                <li class="{{ totalLimitSet ? 'done' : (firstChild ? 'active' : '') }}">
+                    <span>2</span>
+                    <strong>Set a daily total budget</strong>
+                    <small>How many minutes is the first child allowed overall each day?</small>
+                    {% if firstChild and not totalLimitSet %}
+                    <form method="post" class="settings-form">
+                        <input type="hidden" name="userId" value="{{ firstChild.id }}">
+                        <input type="hidden" name="limitId" value="{{ firstChild.totalLimitId }}">
+                        <input type="hidden" name="configKey" value="minutes_day">
+                        <input type="number" name="configValue" min="0" placeholder="Daily minutes, e.g. 120" required>
+                        <input type="submit" name="setLimitConfig" value="Set daily total budget">
+                    </form>
+                    {% endif %}
                 </li>
-                <li class="{{ dashboard.setup.hasAppGroup ? 'done' : '' }}">
-                    <strong>Create an app group</strong>
-                    <small>Go to <em>App Groups</em> and add a group such as <code>Games: minecraft|steam</code>.</small>
-                </li>
-                <li class="{{ dashboard.setup.hasMapping ? 'done' : '' }}">
-                    <strong>Assign the app group to a budget</strong>
-                    <small>Map the group to a child's budget so its time counts against it.</small>
+                <li class="{{ totalLimitSet ? 'done' : '' }}">
+                    <span>3</span>
+                    <strong>Done</strong>
+                    <small>Continue to the Dashboard to see activity and create rules as needed.</small>
                 </li>
             </ol>
         </section>
@@ -133,17 +149,6 @@
                     {% endif %}
                 </div>
             {% endfor %}
-        </section>
-        {% else %}
-        <section class="welcome-wizard">
-            <h3>Welcome! Set up your first child in four steps.</h3>
-            <ol class="setup-steps">
-                <li class="active"><span>1</span><strong>Add a child</strong><small>Go to the <em>Children</em> tab and create a short ID, e.g. <code>alex</code>.</small></li>
-                <li><span>2</span><strong>Create a time budget</strong><small>Go to <em>Time Budgets</em> and add a budget such as <code>Games</code>.</small></li>
-                <li><span>3</span><strong>Add an app group + pattern</strong><small>Go to <em>App Groups</em> and add <code>Games: minecraft|steam</code>.</small></li>
-                <li><span>4</span><strong>Assign the group to the budget</strong><small>Map the group so its time counts against the budget.</small></li>
-            </ol>
-            <a href="#users" class="tab-link primary" data-tab="users">Add your first child →</a>
         </section>
         {% endif %}
 
