@@ -180,7 +180,7 @@ class PdoActivityRepository implements
             FROM activity
             JOIN classes ON class_id = id
             WHERE user = %s0
-            AND title != """
+            AND title != ""
             AND (
                 (%i1 <= from_ts AND from_ts < %i2)
                 OR
