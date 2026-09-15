@@ -64,15 +64,52 @@
             </ol>
         </section>
 
+        <section class="needs-attention">
+            <h3>Needs attention</h3>
+            <ul>
+                {% for user in users %}
+                    {% if dashboard.children[user.id].unackedError %}
+                        <li class="attention-error"><strong>{{ user.id }}</strong> reported an error: <code>{{ dashboard.children[user.id].unackedError }}</code></li>
+                    {% endif %}
+                    {% for budget in dashboard.children[user.id].budgets %}
+                        {% if budget.locked %}
+                            <li class="attention-locked"><strong>{{ user.id }}</strong>'s <em>{{ budget.name }}</em> budget is locked.</li>
+                        {% endif %}
+                    {% endfor %}
+                {% endfor %}
+                {% for row in dashboard.unclassified|slice(0, 5) %}
+                    <li class="attention-rule"><strong>{{ row.user }}</strong> has an unclassified title: <code>{{ row.title }}</code> ({{ row.seconds // 60 }} min)</li>
+                {% endfor %}
+            </ul>
+        </section>
+
         <h3>Children</h3>
         {% if users %}
         <section class="child-cards">
             {% for user in users %}
                 <div class="child-card">
-                    <h4>{{ user.id }}</h4>
+                    <div class="child-card-header">
+                        <h4>{{ user.id }}</h4>
+                        <span class="child-status-pill {{ dashboard.children[user.id].isLive ? 'live' : 'offline' }}"><span></span>{{ dashboard.children[user.id].isLive ? 'Live' : 'Offline' }}</span>
+                    </div>
                     <p class="last-seen">Last seen: {{ dashboard.children[user.id].lastSeen ?? 'never' }}</p>
+                    {% if dashboard.children[user.id].nowTitle %}
+                        <p class="now-active">Now: <code>{{ dashboard.children[user.id].nowTitle }}</code> ({{ dashboard.children[user.id].nowClass }}){% if dashboard.children[user.id].nowSite %} on <code>{{ dashboard.children[user.id].nowSite }}</code>{% endif %}</p>
+                    {% endif %}
                     {% if dashboard.children[user.id].unackedError %}
                         <p class="client-error"><strong>Client error:</strong> {{ dashboard.children[user.id].unackedError }}</p>
+                    {% endif %}
+                    {% if user.totalLimitId %}
+                    <form method="post" class="child-actions" style="display:inline">
+                        <input type="hidden" name="userId" value="{{ user.id }}">
+                        <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
+                        <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
+                        <input type="hidden" name="minutes" value="0">
+                        <input type="submit" name="setOverrideMinutes" value="Block now"
+                            onClick="submitWithUiState(this, 'Block {{ user.id }} for today?');">
+                        <input type="submit" name="unlockOverride" value="Allow now"
+                            onClick="submitWithUiState(this, 'Allow {{ user.id }} for today?');">
+                    </form>
                     {% endif %}
                     {% if dashboard.children[user.id].budgets %}
                         <ul class="budget-list">
@@ -98,13 +135,22 @@
             {% endfor %}
         </section>
         {% else %}
-            <p>No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add your first child</a> to get started.</p>
+        <section class="welcome-wizard">
+            <h3>Welcome! Set up your first child in four steps.</h3>
+            <ol class="setup-steps">
+                <li class="active"><span>1</span><strong>Add a child</strong><small>Go to the <em>Children</em> tab and create a short ID, e.g. <code>alex</code>.</small></li>
+                <li><span>2</span><strong>Create a time budget</strong><small>Go to <em>Time Budgets</em> and add a budget such as <code>Games</code>.</small></li>
+                <li><span>3</span><strong>Add an app group + pattern</strong><small>Go to <em>App Groups</em> and add <code>Games: minecraft|steam</code>.</small></li>
+                <li><span>4</span><strong>Assign the group to the budget</strong><small>Map the group so its time counts against the budget.</small></li>
+            </ol>
+            <a href="#users" class="tab-link primary" data-tab="users">Add your first child →</a>
+        </section>
         {% endif %}
 
         <h3>Recent window titles (last 24 hours)</h3>
         <table class="config-table">
             <thead>
-                <tr><th>Time</th><th>Child</th><th>Group</th><th>Window title</th><th>Actions</th></tr>
+                <tr><th>Time</th><th>Child</th><th>Group</th><th>Window title</th><th>Site</th><th>Actions</th></tr>
             </thead>
             <tbody>
             {% for row in dashboard.recentActivity %}
@@ -113,11 +159,25 @@
                     <td>{{ row.user }}</td>
                     <td>{{ row.class }}</td>
                     <td><code>{{ row.title }}</code></td>
+                    <td>{% if row.site %}<code>{{ row.site }}</code>{% else %}-{% endif %}</td>
                     <td>
-                        <form method="post" style="display:inline">
+                        <form method="post" style="display:inline" class="rule-creation-form">
                             <input type="hidden" name="title" value="{{ row.title }}">
-                            <input type="text" name="className" placeholder="new group" required>
-                            <input type="number" name="priority" value="10" required>
+                            <select class="rule-template" data-rule-form="inline" aria-label="Rule template">
+                                <option value="">Pick a template or type below</option>
+                                <option value="Games" data-priority="10">Games</option>
+                                <option value="Social Media" data-priority="10">Social Media</option>
+                                <option value="Homework" data-priority="5">Homework</option>
+                                <option value="Video" data-priority="10">Video</option>
+                                <option value="Browsers" data-priority="50">Browsers</option>
+                            </select>
+                            <input type="text" name="className" placeholder="New group name" required>
+                            <select name="priority" aria-label="Specificity">
+                                <option value="1">Very specific</option>
+                                <option value="5">Specific</option>
+                                <option value="10" selected>Normal</option>
+                                <option value="50">Broad</option>
+                            </select>
                             <select name="limitId">
                                 <option value="">Optionally assign to budget</option>
                                 {% for limitId, limit in limits[row.user] %}
@@ -125,6 +185,12 @@
                                 {% endfor %}
                             </select>
                             <input type="submit" name="addRuleFromTitle" value="Create rule">
+                        </form>
+                        <form method="post" style="display:inline" class="block-title-form">
+                            <input type="hidden" name="userId" value="{{ row.user }}">
+                            <input type="hidden" name="title" value="{{ row.title }}">
+                            <input type="submit" name="blockTitle" value="Block"
+                                onClick="submitWithUiState(this, 'Block {{ row.title }} for {{ row.user }}?');">
                         </form>
                         <form method="post" style="display:inline">
                             <select name="classId" required>
@@ -215,9 +281,9 @@
             </tbody>
         </table>
 
-        <h3>User configuration</h3>
-        <p class="help-text">Choose a user, then set a key/value that applies only to them.</p>
-        <form method="post">
+        <h3>Child settings</h3>
+        <p class="help-text">Choose a child and set the most common settings without typing raw keys.</p>
+        <form method="post" class="settings-form">
             <select id="idUsers" name="selectedUser" required>
                 {% for user in users %}
                     <option value="{{ user.id }}">{{ user.id }}</option>
@@ -225,9 +291,27 @@
                     <option value="" disabled selected>No users configured</option>
                 {% endfor %}
             </select>
-            <input type="text" name="configKey" placeholder="key" required>
-            <input type="text" name="configValue" placeholder="value" required>
-            <input type="submit" name="setUserConfig" value="Set user config"
+            <input type="hidden" name="configKey" value="sample_interval_seconds">
+            <label for="sampleIntervalSeconds">Check-in interval (seconds)</label>
+            <input id="sampleIntervalSeconds" type="number" name="configValue" min="5" required value="15">
+            <input type="submit" name="setUserConfig" value="Set check-in interval"
+                onClick="submitWithUiState(this);">
+        </form>
+        <form method="post" class="settings-form">
+            <select name="selectedUser" required>
+                {% for user in users %}
+                    <option value="{{ user.id }}">{{ user.id }}</option>
+                {% else %}
+                    <option value="" disabled selected>No users configured</option>
+                {% endfor %}
+            </select>
+            <input type="hidden" name="configKey" value="theme">
+            <label for="theme">Theme</label>
+            <select id="theme" name="configValue">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+            </select>
+            <input type="submit" name="setUserConfig" value="Set theme"
                 onClick="submitWithUiState(this);">
         </form>
         <table class="config-table">
@@ -461,12 +545,21 @@
                                     </tbody>
                                 </table>
 
-                                <form method="post" class="inline-form">
+                                <form method="post" class="settings-form budget-settings-form">
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
-                                    <input type="text" name="configKey" required placeholder="setting (e.g. minutes_day)">
-                                    <input type="text" name="configValue" required placeholder="value">
-                                    <input type="submit" name="setLimitConfig" value="Set setting">
+                                    <input type="hidden" name="configKey" value="minutes_day">
+                                    <label>Daily minutes</label>
+                                    <input type="number" name="configValue" min="0" value="{{ limit.minutes_day ?? '' }}" placeholder="unlimited">
+                                    <input type="submit" name="setLimitConfig" value="Set daily minutes">
+                                </form>
+                                <form method="post" class="settings-form budget-settings-form">
+                                    <input type="hidden" name="userId" value="{{ user.id }}">
+                                    <input type="hidden" name="limitId" value="{{ limitId }}">
+                                    <input type="hidden" name="configKey" value="times">
+                                    <label>Allowed time windows</label>
+                                    <input type="text" name="configValue" value="{{ limit.times ?? '' }}" placeholder="14:00-16:00, 19:00-20:00">
+                                    <input type="submit" name="setLimitConfig" value="Set time windows">
                                 </form>
 
                                 <form method="post" class="inline-form override-form">
