@@ -223,7 +223,10 @@ return [
             ->constructor(
                 get(\Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface::class),
                 get(\Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface::class),
-                get(\Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface::class)
+                get(\Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Query\DashboardQueryService::class =>
@@ -350,6 +353,7 @@ return [
 
     \Zieren\WYT\Application\Command\CommandBus::class =>
         \DI\factory(static function (
+            \Zieren\WYT\Domain\Clock $clock,
             \Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface $classManagementService,
             \Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface $classificationManagementService,
             \Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface $limitManagementService,
@@ -420,6 +424,14 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\ClearOverridesCommand::class, static function (\Zieren\WYT\Application\Command\ClearOverridesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);
             });
+            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $overrideManagementService, $limitManagementService): void {
+                if ($command->duration === 'forever') {
+                    $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
+                } else {
+                    $today = $clock->now()->format('Y-m-d');
+                    $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
+                }
+            });
 
             $bus->register(\Zieren\WYT\Application\Command\SetUserConfigCommand::class, static function (\Zieren\WYT\Application\Command\SetUserConfigCommand $command) use ($configManagementService): void {
                 $configManagementService->setUserConfig($command->userId, $command->key, $command->value);
@@ -443,6 +455,9 @@ return [
 
             $bus->register(\Zieren\WYT\Application\Command\CreateRuleFromTitleCommand::class, static function (\Zieren\WYT\Application\Command\CreateRuleFromTitleCommand $command) use ($ruleFromActivityService): void {
                 $ruleFromActivityService->createRuleFromTitle($command->className, $command->priority, $command->title, $command->limitId);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\BlockTitleCommand::class, static function (\Zieren\WYT\Application\Command\BlockTitleCommand $command) use ($ruleFromActivityService): void {
+                $ruleFromActivityService->blockTitle($command->userId, $command->title);
             });
 
             $bus->register(\Zieren\WYT\Application\Command\PruneCommand::class, static function (\Zieren\WYT\Application\Command\PruneCommand $command) use ($pruningService): void {

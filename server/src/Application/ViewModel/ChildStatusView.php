@@ -9,6 +9,10 @@ final class ChildStatusView
      */
     public function __construct(
         public readonly ?string $lastSeen,
+        public readonly bool $isLive,
+        public readonly ?string $nowTitle,
+        public readonly ?string $nowClass,
+        public readonly ?string $nowSite,
         public readonly string $unackedError,
         public readonly array $budgets
     ) {

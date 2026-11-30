@@ -158,6 +158,19 @@ final class FormCommandFactory
                 $this->optionalInt($body, 'limitId')
             );
         }
+        if (isset($body['blockTitle'])) {
+            return new BlockTitleCommand(
+                $this->requiredString($body, 'userId'),
+                $this->requiredString($body, 'title')
+            );
+        }
+        if (isset($body['quickBlock'])) {
+            return new QuickBlockCommand(
+                $this->requiredString($body, 'userId'),
+                $this->requiredInt($body, 'limitId'),
+                $this->requiredString($body, 'duration')
+            );
+        }
         if (isset($body['prune'])) {
             return new PruneCommand($this->requiredDate($body, 'datePrune'));
         }

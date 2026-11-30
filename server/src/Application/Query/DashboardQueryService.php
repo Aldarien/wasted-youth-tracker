@@ -43,6 +43,7 @@ class DashboardQueryService
 
         $recentActivity = [];
         $unclassified = [];
+        $perSite = [];
         $totalLimitCount = 0;
         $hasBudget = false;
         $hasAppGroup = false;
@@ -77,20 +78,64 @@ class DashboardQueryService
                 $totalLimitCount++;
             }
 
+            $rows = $this->activityRepository->queryTitleSequence($user->id, $from, $to);
+            $lastSeen = $rows ? date('Y-m-d H:i:s', $rows[0][1]) : null;
+            $isLive = $this->isLiveNow($user->id, $lastSeen);
+            $nowTitle = ($isLive && $rows) ? $rows[0][3] : null;
+            $nowClass = ($isLive && $rows) ? $rows[0][2] : null;
+            $nowSite = ($isLive && $rows) ? $rows[0][4] : null;
             $children[$user->id] = new ChildStatusView(
-                $this->findLastSeen($user->id, $from, $to),
+                $lastSeen,
+                $isLive,
+                $nowTitle,
+                $nowClass,
+                $nowSite,
                 $this->getUnackedError($user),
                 $budgets
             );
 
-            $rows = $this->activityRepository->queryTitleSequence($user->id, $from, $to);
+            $todayStartTs = $todayStart->getTimestamp();
+            $nowTs = $to->getTimestamp();
+            $perSiteByHostname = [];
             foreach (array_slice($rows, 0, 10) as $row) {
+                $rowStart = \DateTimeImmutable::createFromFormat('U', (string) $row[0]);
+                $durationSeconds = $row[1] - $row[0];
+                $durationMinutes = (int) round($durationSeconds / 60);
+                $duration = $durationMinutes < 1 ? 'less than 1 min' : $durationMinutes . ' min';
                 $recentActivity[] = [
                     'user' => $user->id,
                     'from' => $row[0],
                     'to' => $row[1],
+                    'time' => $rowStart ? $rowStart->format('H:i') : (string) $row[0],
+                    'duration' => $duration,
                     'class' => $row[2],
                     'title' => $row[3],
+                    'site' => $row[4],
+                ];
+            }
+
+            foreach ($rows as $row) {
+                $hostname = $row[4];
+                if ($hostname === null || $hostname === '') {
+                    continue;
+                }
+                $start = max($row[0], $todayStartTs);
+                $end = min($row[1], $nowTs);
+                if ($end <= $start) {
+                    continue;
+                }
+                if (!isset($perSiteByHostname[$hostname])) {
+                    $perSiteByHostname[$hostname] = ['seconds' => 0, 'lastSeen' => 0];
+                }
+                $perSiteByHostname[$hostname]['seconds'] += $end - $start;
+                $perSiteByHostname[$hostname]['lastSeen'] = max($perSiteByHostname[$hostname]['lastSeen'], $row[1]);
+            }
+            foreach ($perSiteByHostname as $hostname => $data) {
+                $perSite[] = [
+                    'user' => $user->id,
+                    'site' => $hostname,
+                    'seconds' => $data['seconds'],
+                    'lastSeen' => $data['lastSeen'],
                 ];
             }
 
@@ -116,7 +161,8 @@ class DashboardQueryService
             $totalLimitCount,
             $recentActivity,
             $unclassified,
-            $children
+            $children,
+            $perSite
         );
     }
 
@@ -131,13 +177,15 @@ class DashboardQueryService
         return $user->lastError;
     }
 
-    private function findLastSeen(string $userId, \DateTimeImmutable $from, \DateTimeImmutable $to): ?string
+    private function isLiveNow(string $userId, ?string $lastSeen): bool
     {
-        $rows = $this->activityRepository->queryTitleSequence($userId, $from, $to);
-        if (!$rows) {
-            return null;
+        if ($lastSeen === null) {
+            return false;
         }
-        return $rows[0][1]; // to_ts of the most recent record
+        $sampleInterval = $this->configRepository->getClientInt($userId, 'sample_interval_seconds') ?? 15;
+        $threshold = $sampleInterval + 30;
+        $cutoff = $this->clock->now()->modify("-{$threshold} seconds")->format('Y-m-d H:i:s');
+        return $lastSeen >= $cutoff;
     }
 
     private function buildBudget(string $userId, Limit $limit, \DateTimeImmutable $todayStart): BudgetStatusView

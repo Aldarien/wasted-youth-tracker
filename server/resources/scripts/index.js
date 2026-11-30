@@ -21,6 +21,8 @@ function setup() {
     tr.addEventListener("click", function() { toggleCollapsed(tr); });
   });
   sortActivityTable(0);
+  setupRuleTemplates();
+  setupAutoRefresh();
 }
 function setupTabs() {
   if (typeof document.querySelectorAll !== "function") {
@@ -167,6 +169,40 @@ function sortActivityTable(column) {
     }
   }
   header.cells[column].descending = descending;
+}
+
+function setupRuleTemplates() {
+  const templates = document.querySelectorAll('.rule-template');
+  templates.forEach(function(select) {
+    select.addEventListener('change', function() {
+      const form = select.closest('form');
+      if (!form) return;
+      const classInput = form.querySelector('input[name="className"]');
+      const priorityInput = form.querySelector('input[name="priority"], select[name="priority"]');
+      const option = select.options[select.selectedIndex];
+      if (classInput && select.value) {
+        classInput.value = select.value;
+      }
+      if (priorityInput && option && option.dataset.priority) {
+        priorityInput.value = option.dataset.priority;
+      }
+    });
+  });
+}
+
+function setupAutoRefresh() {
+  const intervalMs = 15000;
+  setInterval(function() {
+    if (document.hidden) {
+      return;
+    }
+    const activeTab = document.querySelector('.section-tab[aria-selected="true"]');
+    const focused = document.activeElement;
+    const typing = focused && (focused.tagName === 'INPUT' || focused.tagName === 'SELECT' || focused.tagName === 'TEXTAREA' || focused.tagName === 'BUTTON');
+    if (activeTab && activeTab.dataset.tab === 'dashboard' && !typing) {
+      location.reload();
+    }
+  }, intervalMs);
 }
 
 globalThis.setup = setup;

@@ -22,9 +22,13 @@ class RxService
     ) {
     }
 
-    public function handle(string $userId, string $lastError, array $titles): string
+    /**
+     * @param string[] $titles
+     * @param string[]|null[] $hostnames
+     */
+    public function handle(string $userId, string $lastError, array $titles, array $hostnames = []): string
     {
-        $classifications = $this->recordActivityService->execute($userId, $lastError, $titles);
+        $classifications = $this->recordActivityService->execute($userId, $lastError, $titles, $hostnames);
 
         $timeLeftByLimit = $this->computeTimeLeftForUser($userId);
 
