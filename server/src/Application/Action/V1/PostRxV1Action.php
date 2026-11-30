@@ -4,13 +4,17 @@ namespace Zieren\WYT\Application\Action\V1;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Zieren\WYT\Application\Service\RxService;
 
 /**
- * POST /v1/rx, see docs/api/v1.md section 4.3. Parsing and validation here (P2-2.1); the
- * service call and JSON response follow in P2-2.2 / P2-2.3.
+ * POST /v1/rx, see docs/api/v1.md section 4.3.
  */
 class PostRxV1Action
 {
+    public function __construct(private readonly RxService $rxService)
+    {
+    }
+
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $body = (string) $request->getBody();
@@ -29,6 +33,15 @@ class PostRxV1Action
             );
         }
 
-        return ApiError::response($response, 501, 'not_implemented', 'Not wired yet.');
+        // TODO(P1-5): resolve the child from (device, account SID) once device auth exists.
+        // Until then the Windows account name is the legacy user id.
+        $result = $this->rxService->process(
+            $parsed->accountName,
+            $parsed->lastError,
+            $parsed->titles,
+            $parsed->hostnames
+        );
+
+        return ApiError::response($response, 501, 'not_implemented', 'Response not wired yet.');
     }
 }
