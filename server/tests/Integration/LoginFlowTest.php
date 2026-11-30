@@ -6,6 +6,7 @@ final class LoginFlowTest extends WebTestCase
 {
     public function testLoginPageRenders(): void
     {
+        $this->createParent();
         $app = $this->buildApp();
 
         $response = $this->request($app, 'GET', '/login');

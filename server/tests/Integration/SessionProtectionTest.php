@@ -60,6 +60,7 @@ final class SessionProtectionTest extends WebTestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('exemptRoutes')]
     public function testClientAndHealthRoutesAreNotRedirectedToLogin(string $method, string $path): void
     {
+        $this->createParent();
         $app = $this->buildApp('session');
 
         $response = $this->request($app, $method, $path);

@@ -367,7 +367,8 @@ return [
             \Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface $userManagementService,
             \Zieren\WYT\Application\Service\Contract\RuleFromActivityServiceInterface $ruleFromActivityService,
             \Zieren\WYT\Application\Service\Contract\PruningServiceInterface $pruningService,
-            \Zieren\WYT\Application\Command\LoginHandler $loginHandler
+            \Zieren\WYT\Application\Command\LoginHandler $loginHandler,
+            \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler
         ): \Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
@@ -470,6 +471,10 @@ return [
             });
 
             $bus->register(\Zieren\WYT\Application\Command\LoginCommand::class, $loginHandler(...));
+            $bus->register(
+                \Zieren\WYT\Application\Command\CreateFirstParentCommand::class,
+                $createFirstParentHandler(...)
+            );
 
             return $bus;
         }),
@@ -483,6 +488,15 @@ return [
 
     \Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class =>
         create(\Zieren\WYT\Infrastructure\Http\NativeParentSession::class),
+
+    \Zieren\WYT\Application\Command\CreateFirstParentHandler::class =>
+        create(\Zieren\WYT\Application\Command\CreateFirstParentHandler::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\ParentRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Security\PasswordHasherInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
 
     \Zieren\WYT\Application\Command\LoginHandler::class =>
         create(\Zieren\WYT\Application\Command\LoginHandler::class)
