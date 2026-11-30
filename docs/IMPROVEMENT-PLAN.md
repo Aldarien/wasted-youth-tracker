@@ -32,14 +32,24 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
    rate limiting. Keep the proxy-auth mode as an option via a setting.
 2. **Device enrollment with client-generated keys** (replaces the shared basic-auth
    credentials and `wasted.ini`):
-   - "Add device" in the UI creates a device record under a child and a single-use
-     enrollment token (expires in about 24 h, stored hashed).
+   - "Add device" in the UI creates a household-level device record (not tied to one
+     child) and a single-use enrollment token (expires in about 24 h, stored hashed).
    - The client generates its own Ed25519 key pair and registers the public key with the
      token on first run; the server never sees the private key, and the token is burned.
-   - `/rx` and `/config` require a request signature (timestamp + nonce against replay)
-     and ignore the user name in the body: the device key identifies the child.
-   - UI lists devices per child with last-seen, and revokes one device by deleting its
-     public key. A child can have several devices.
+   - `/rx` and `/config` require a request signature (timestamp + nonce against replay).
+     The device key identifies the machine; the child is resolved server-side from the
+     reported Windows account (below), never from a user name typed in the request.
+   - Account mapping (device <-> child is many-to-many): a table of device, Windows
+     account (SID + name) and child, edited by the parent in the UI. A device can serve
+     several children (one Windows account each) and a child can use several devices.
+     Limits and history stay per child and are summed across that child's devices.
+   - Unmapped accounts are recorded as "unassigned" on first sight; the parent assigns
+     them to a child, marks them "parent / untracked", or applies a default limit.
+   - UI lists devices with last-seen and mapped accounts. Revoking a device's public key
+     stops reporting for every account on that machine; unmapping an account stops only
+     that account.
+   - Limit: two children sharing one Windows account cannot be told apart; document
+     "one Windows account per child".
    - Limit: a child with local admin rights can still extract the key or stop the
      service; this protects against a standard-user child.
 3. Enforce TLS (HSTS, redirect) and document the Raspberry Pi / LAN setup.
@@ -60,7 +70,10 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
    idle time.
 2. Parity with the AHK client: classification inputs, warn -> close -> kill, offline grace,
    debug mode.
-3. Local encrypted queue for offline activity; cached limits for enforcement while offline.
+3. Local encrypted queue for offline activity; cached limits and the account-to-child
+   mapping for enforcement while offline. The per-session helper reports the active
+   Windows account (read from Windows by the SYSTEM service, so the child cannot spoof it)
+   and the service signs the report with the device key.
 4. Installer and enrollment:
    - One generic, code-signed MSI (`cargo-wix`) for everyone; the server never holds a
      signing key and never rebuilds the MSI per download.
@@ -80,8 +93,9 @@ protected from the child account?
 1. Weekly report per child (time per class, top sites), optionally emailed.
 2. Alerts (limit reached, client offline, unclassified time spike).
 3. Compare children, trend charts, history export (CSV).
-4. Rule suggestions from unclassified titles (extend the one-click rule flow).
-5. Mobile layout pass on the dashboard.
+4. "Unassigned accounts" prompt on the dashboard for newly seen Windows accounts.
+5. Rule suggestions from unclassified titles (extend the one-click rule flow).
+6. Mobile layout pass on the dashboard.
 
 ## Phase 5 - Operations
 
