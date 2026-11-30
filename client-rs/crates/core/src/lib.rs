@@ -7,6 +7,7 @@ pub mod doom;
 pub mod enforcer;
 pub mod filter;
 pub mod offline;
+pub mod protocol;
 pub mod warn;
 
 pub use action::{Action, LimitTitle};
