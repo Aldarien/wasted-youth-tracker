@@ -171,6 +171,9 @@ final class FormCommandFactory
                 $this->requiredString($body, 'duration')
             );
         }
+        if (isset($body['setRetention'])) {
+            return new SetRetentionCommand($this->optionalInt($body, 'retentionDays'));
+        }
         if (isset($body['prune'])) {
             return new PruneCommand($this->requiredDate($body, 'datePrune'));
         }
