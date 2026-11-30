@@ -164,6 +164,12 @@ impl ProcessFilter {
         let Some((name, title)) = value.rsplit_once('=') else {
             return Err("expected name=title");
         };
+        self.add_watch_pair(name, title)
+    }
+
+    /// Add a watched process with an already separated name and title (same validation as
+    /// [`add_watch`](Self::add_watch)); used by the JSON config where the two are separate fields.
+    pub fn add_watch_pair(&mut self, name: &str, title: &str) -> Result<(), &'static str> {
         let (name, title) = (name.trim(), title.trim());
         if name.is_empty() {
             return Err("empty process name");
