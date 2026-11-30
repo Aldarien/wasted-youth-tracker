@@ -58,8 +58,8 @@ pub struct DoomTracker<C: Clock> {
     clock: C,
     settings: DoomSettings,
     windows: BTreeMap<u64, Doomed>,
-    /// pid -> kill time.
-    processes: BTreeMap<u32, i64>,
+    /// pid -> (kill time, doomed while offline).
+    processes: BTreeMap<u32, (i64, bool)>,
 }
 
 impl<C: Clock> DoomTracker<C> {
@@ -91,13 +91,32 @@ impl<C: Clock> DoomTracker<C> {
 
     /// Doom a watched process. The kill lands when a window kill would (CB-083, CB-084).
     pub fn doom_process(&mut self, pid: u32) -> bool {
+        self.doom_process_inner(pid, false)
+    }
+
+    /// Like [`doom_process`](Self::doom_process), but the doom can be cancelled by
+    /// [`cancel_offline`](Self::cancel_offline).
+    pub fn doom_process_offline(&mut self, pid: u32) -> bool {
+        self.doom_process_inner(pid, true)
+    }
+
+    fn doom_process_inner(&mut self, pid: u32, offline: bool) -> bool {
         if self.processes.contains_key(&pid) {
             return false;
         }
         let kill_at =
             self.clock.now() + self.settings.grace_seconds + self.settings.kill_after_seconds;
-        self.processes.insert(pid, kill_at);
+        self.processes.insert(pid, (kill_at, offline));
         true
+    }
+
+    /// Cancel every doom that came from offline dooming (empty title / offline processes) that
+    /// has not reached its close step yet. Used when the server is reachable again (CB-109:
+    /// resolves AHK behavior that still closed such windows).
+    pub fn cancel_offline(&mut self) {
+        self.windows
+            .retain(|_, d| !(d.title.is_empty() && matches!(d.stage, Stage::Grace { .. })));
+        self.processes.retain(|_, (_, offline)| !*offline);
     }
 
     pub fn is_window_doomed(&self, id: u64) -> bool {
@@ -159,7 +178,7 @@ impl<C: Clock> DoomTracker<C> {
 
         let pids: Vec<u32> = self.processes.keys().copied().collect();
         for pid in pids {
-            if self.processes[&pid] <= now {
+            if self.processes[&pid].0 <= now {
                 actions.push(Action::KillProcess { pid });
                 self.processes.remove(&pid);
             }
