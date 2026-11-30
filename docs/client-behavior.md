@@ -287,3 +287,84 @@ line numbers; use module/function names instead.
 `LAST_ERROR` is sent on each sample until a request returns HTTP 200; then it is cleared (L214). Only the most
 recent error is retained. Server side: `RecordActivityService->execute($userId, $lastError, ...)`.
 
+## 6. GUIs and sounds
+
+AHK GUI names: `Status`, `TimeLow`, `TimeUp`, `Error`, `Debug`. Re-creating a named GUI replaces the previous
+instance. All titles are `"<APP_NAME> - <title>"` (L380).
+
+### 6.1 Sounds (L391-L403) -- `SoundBeep freq, ms` (blocking)
+
+| Function | Pattern | Used by |
+|---|---|---|
+| `SoundTimeLow` | 523 Hz x 500 ms, once | TimeLow GUI |
+| `SoundTimeUp` | 1000 Hz x 500 ms, three times | TimeUp GUI, offline dooming |
+| `SoundError` | 2000 Hz x 1000 ms, once | Error GUI |
+
+### 6.2 Time table GUI (`BuildTimeGui`, L377-L389)
+
+Rows come from `[limit, title]` pairs. Columns: `Lock | Limit | Title | Now Left | Current Slot | Next Slot |
+Total Left` (L312). A row is `["L" if locked else "", name, title, FormatSeconds(remaining), currentSlot,
+nextSlot, FormatSeconds(total)]` (L301-L309). Visible rows `min(20, count)`. Column widths 20/100/300/60/100/
+100/60 (L319-L327). Window width 760. An optional message line is shown above the list; an `&OK` button closes it
+(`<Gui>GuiOK`/`<Gui>GuiEscape` labels, L616-L639).
+
+`FormatSeconds(s)` (L77-L88): sign `-` for negative; `H:MM:SS` with unpadded hours and two-digit minutes and
+seconds; hours may exceed 24 (`100:00:00`). Floor division. E.g. `0 -> 0:00:00`, `-5 -> -0:00:05`,
+`3661 -> 1:01:01`. Non-integer values are not expected (`{:i}`).
+
+### 6.3 TimeLow (`ShowOrDestroyTimeLowGui`, L353-L363)
+
+- `timeLow` empty => **destroy** the GUI (L354-L357).
+- `timeLow` non-empty but `newlyWarned == false` => leave as is (no re-show, no sound) (L358-L359).
+- Otherwise build `TimeLow` (title "Time Low", message `Time is low for:`, `AlwaysOnTop`), show at `X42 Y42`
+  without activating, play `SoundTimeLow` (L360-L362).
+
+### 6.4 TimeUp (`ShowOrDestroyTimeUpGui`, L365-L375)
+
+- `timeUp` empty => destroy the GUI (L366-L369).
+- `timeUp` non-empty but `newlyDoomed == false` => leave as is (L370-L371).
+- Otherwise build `TimeUp` (title "Time Up", message `Time is up for:`, `AlwaysOnTop`), show at `xCenter Y42` without
+  activating, play `SoundTimeUp` (L372-L374).
+
+Quirk: when the doomed window closes, the TimeUp GUI persists until the next sample finds `timeUp` empty
+(L366), which happens when no title is left for an exhausted limit.
+
+### 6.5 Status window (`ShowStatus` L516-L525, `ShowStatusGui` L329-L351)
+
+Hotkey `Ctrl+F12`. First shows a placeholder GUI `Status - Requesting...` (`Requesting status, please wait...`,
+L518-L522), then runs `DoTheThing(true)`, which on success rebuilds the `Status` GUI (non-modal, not always on
+top, `Gui, Show`). The status GUI is **not** shown with a title row when offline: the placeholder stays. Rows:
+limits sorted by **name** (collisions: later limit with the same name overwrites the earlier one; resolve, don't
+copy), first all `(limit, title)` pairs for limits that have active titles, then limits without active titles
+as `(limit, "")` at the bottom (L330-L347). Window title `<APP_NAME> - Status`, no message line.
+
+### 6.6 Error GUI (`ShowErrorGui`, L562-L571)
+
+`AlwaysOnTop`, title `<APP_NAME> - Error`, read-only edit 700 wide with the text, `&OK` focused (no text
+selection), plays `SoundError`. A later error replaces the earlier one.
+
+### 6.7 Debug GUI and dump (`ShowDebugGui` L573-L580, `DebugShowStatus` L582-L612)
+
+`Ctrl+Shift+F12`. Dump text lines: each window `title=<t> ids=<id1/id2> name=<proc>`; `----- warned limits`
+(`warned: <id>`); `----- doomed windows` (`doomed: <id>`); `----- doomed processes`; `----- watched processes`
+(`process: <name> -> <title>`); `----- ignored processes` (`process: <name>`); `Last successful request:
+<FormatSeconds(now-last)> ago, duration <ms>ms`; `Log file: <path>`; `Last error: <LAST_ERROR>`.
+Equivalent Rust: a diagnostic dump (service IPC / helper), not security-relevant.
+
+## 7. `ShutdownTime` snippet (`client/snippets/ShutdownTime.ahk`, issue #52)
+
+Not wired into the main script (a snippet). `ShutdownTime()`:
+
+1. `RegRead HKLM\SYSTEM\CurrentControlSet\Control\Windows\ShutdownTime` (`REG_BINARY`, 8 bytes, AHK returns it as
+   a hex string) (SD:6).
+2. Convert the 16 hex digits to an 8-byte little-endian `FILETIME` (SD:7-8).
+3. Result `epochSeconds = FILETIME / 10_000_000 - 11644473600` (100 ns ticks since 1601-01-01 to Unix epoch)
+   (SD:11-12).
+4. Intent (TODO, SD:2-4): send this timestamp to the server; if the newest activity log entry is more than "a few
+   minutes" older than the last shutdown, the machine crashed or the client was terminated, and the parents
+   should be alerted. Not implemented; the algorithm and threshold are undefined -- resolve, don't copy
+   (define the threshold and the wire field in the v1 protocol; P3-9/P3-10).
+5. Edge cases: value missing => `RegRead` leaves an empty string and the loop would produce zeros => a timestamp
+   of `-11644473600`; the Rust version must return `None`.
+6. The Rust service can use the Windows event log / service-stop events as an alternative; the registry value
+   is only written on a clean shutdown.
