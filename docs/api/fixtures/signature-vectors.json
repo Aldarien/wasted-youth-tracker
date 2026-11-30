@@ -1,0 +1,45 @@
+{
+    "description": "Ed25519 request-signing vectors for docs/api/v1.md section 3. TEST KEYS ONLY; never use in production.",
+    "now": 1767225600,
+    "window_seconds": 300,
+    "keypair": {
+        "seed": "XCeiMLlz6EYK8HcsVwF3pDofe9eCFB-AcidoUaOKm6g",
+        "secret_key": "XCeiMLlz6EYK8HcsVwF3pDofe9eCFB-AcidoUaOKm6iyaxHPYvtvZzozgGXx6RQhzzsZ8H_jwjKW72aijUNQag",
+        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo"
+    },
+    "vectors": [
+        {
+            "name": "rx_post",
+            "method": "POST",
+            "path": "/v1/rx",
+            "timestamp": "1767225600",
+            "nonce": "qk2vKq3m0W0yQ1Hk8l8wXg",
+            "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"YouTube - Mozilla Firefox\",\"hostname\":\"www.youtube.com\",\"process\":\"firefox.exe\"}]}",
+            "body_sha256": "e37684430cad7e7fb13b1fa5055f81dd8a8d04920e4d7b40e7eafcc402f1d2a4",
+            "canonical_string": "WYT-V1\nPOST\n/v1/rx\n1767225600\nqk2vKq3m0W0yQ1Hk8l8wXg\ne37684430cad7e7fb13b1fa5055f81dd8a8d04920e4d7b40e7eafcc402f1d2a4",
+            "signature": "MNEfK3juWxRMhMI3t__UX904mRp4WDhFpWH9QCvG9Otf9Y1UgsI6gAqr5pi4JXjnJgZLzWXuqIcTDbBLiHbWAg"
+        },
+        {
+            "name": "config_get_query",
+            "method": "GET",
+            "path": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+            "timestamp": "1767225600",
+            "nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+            "body": "",
+            "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "canonical_string": "WYT-V1\nGET\n/v1/config?sid=S-1-5-21-1-2-3-1001\n1767225600\nBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "signature": "T5aNeiaaNQ0lnuLcWWBTuHfLbVbDMD6UzZqEZsbKiwGYqYrB1L7sUs8NDPQo93T7yTfAcDd5Yi8rfgokKpuRCA"
+        },
+        {
+            "name": "rx_post_utf8",
+            "method": "POST",
+            "path": "/v1/rx",
+            "timestamp": "1767225600",
+            "nonce": "paWlpaWlpaWlpaWlpaWlpQ",
+            "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"niño\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Canción – Ñandú ✓\",\"hostname\":null,\"process\":\"spotify.exe\"}]}",
+            "body_sha256": "8e56e2b880bb4eb45d822eae2a7663478fc252166ffb096e6a43e714b86a692b",
+            "canonical_string": "WYT-V1\nPOST\n/v1/rx\n1767225600\npaWlpaWlpaWlpaWlpaWlpQ\n8e56e2b880bb4eb45d822eae2a7663478fc252166ffb096e6a43e714b86a692b",
+            "signature": "DmgXKjHpxg1uzF2u7jBW_XV0O7xTrnih54o2WpnrR4qtHoIJ2xbHP76IY8Wn9P1IeEftW6P2730PlxydCNGiAg"
+        }
+    ]
+}

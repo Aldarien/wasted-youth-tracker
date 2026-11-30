@@ -20,8 +20,10 @@ trap cleanup EXIT
 if command -v cygpath >/dev/null 2>&1; then
   export MSYS_NO_PATHCONV=1
   SRC="$(pwd -W)"
+  DOCS="$(cd ../docs && pwd -W)"
 else
   SRC="$(pwd)"
+  DOCS="$(cd ../docs && pwd)"
 fi
 
 docker build -q -t "$IMG" . >/dev/null
@@ -41,5 +43,5 @@ done
 
 docker run --rm --network "$NET" \
   -e DB_HOST="$DB" -e DB_NAME=wasted_test -e DB_USER=root -e DB_PASS=root \
-  -v "$SRC:/app" -w /app "$IMG" \
+  -v "$SRC:/app" -v "$DOCS:/docs:ro" -w /app "$IMG" \
   sh -c 'vendor/bin/phpstan analyse --no-progress && vendor/bin/phpunit'
