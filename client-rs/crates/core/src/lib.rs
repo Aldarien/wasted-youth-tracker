@@ -7,4 +7,4 @@ pub mod doom;
 
 pub use action::{Action, LimitTitle};
 pub use clock::{Clock, FakeClock, SystemClock};
-pub use doom::{DoomSettings, DoomTracker};
+pub use doom::{DoomSettings, DoomTracker, WindowLookup};

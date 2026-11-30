@@ -1,12 +1,25 @@
-//! Doomed-window tracker (P3-4.1): time up -> grace period -> close -> kill.
+//! Doomed-window tracker (P3-4.1) with the title-match guard (P3-4.2):
+//! time up -> grace period -> close -> kill.
 //!
 //! Spec: `docs/client-behavior.md` sections 3.1 and 4 (AHK `DoomWindow` L437-L461,
 //! `TerminateWindow` L94-L126, `TerminateProcess` L128-L137).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::action::Action;
 use crate::clock::Clock;
+
+/// Read-only view of the windows that exist right now, supplied by the adapter at tick time.
+pub trait WindowLookup {
+    /// Current title of the window, or `None` if it no longer exists.
+    fn title(&self, id: u64) -> Option<String>;
+}
+
+impl WindowLookup for HashMap<u64, String> {
+    fn title(&self, id: u64) -> Option<String> {
+        self.get(&id).cloned()
+    }
+}
 
 /// Timing parameters of the doom timeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +109,13 @@ impl<C: Clock> DoomTracker<C> {
     }
 
     /// Advance the timeline to the clock's "now" and return the actions that became due.
-    pub fn tick(&mut self) -> Vec<Action> {
+    ///
+    /// Title guard (P3-4.2, CB-088..091): at the end of the grace period a window is only closed
+    /// if it still exists and its title equals the doomed title (case-sensitive). A mismatch
+    /// means the user moved on (e.g. another browser tab), so the doom is dropped and the window
+    /// is re-doomed at the next sample if it is still over its limit. An empty doomed title
+    /// (offline dooming) skips the title check.
+    pub fn tick(&mut self, windows: &dyn WindowLookup) -> Vec<Action> {
         let now = self.clock.now();
         let mut actions = Vec::new();
 
@@ -109,6 +128,16 @@ impl<C: Clock> DoomTracker<C> {
                 if now < close_at {
                     continue;
                 }
+                let current = windows.title(id);
+                let still_matches = if doomed.title.is_empty() {
+                    current.is_some()
+                } else {
+                    current.as_deref() == Some(doomed.title.as_str())
+                };
+                if !still_matches {
+                    self.windows.remove(&id);
+                    continue;
+                }
                 actions.push(Action::Close {
                     id,
                     title: doomed.title.clone(),
@@ -119,7 +148,10 @@ impl<C: Clock> DoomTracker<C> {
             }
             if let Stage::Closing { kill_at } = doomed.stage {
                 if now >= kill_at {
-                    actions.push(Action::Kill { id });
+                    // Only kill if the window survived the graceful close (CB-086, CB-087).
+                    if windows.title(id).is_some() {
+                        actions.push(Action::Kill { id });
+                    }
                     self.windows.remove(&id);
                 }
             }
@@ -141,6 +173,10 @@ mod tests {
     use super::*;
     use crate::clock::FakeClock;
 
+    fn present(id: u64, title: &str) -> HashMap<u64, String> {
+        HashMap::from([(id, title.to_owned())])
+    }
+
     fn tracker() -> (FakeClock, DoomTracker<FakeClock>) {
         let clock = FakeClock::new(1_000);
         (
@@ -154,10 +190,10 @@ mod tests {
         let (clock, mut t) = tracker();
         assert!(t.doom_window(5, "T"));
         clock.advance(29);
-        assert!(t.tick().is_empty());
+        assert!(t.tick(&present(5, "T")).is_empty());
         clock.advance(1);
         assert_eq!(
-            t.tick(),
+            t.tick(&present(5, "T")),
             vec![Action::Close {
                 id: 5,
                 title: "T".into()
@@ -173,7 +209,7 @@ mod tests {
         assert!(!t.doom_window(5, "T"));
         clock.advance(15);
         // Original deadline (t0+30) still applies.
-        assert_eq!(t.tick().len(), 1);
+        assert_eq!(t.tick(&present(5, "T")).len(), 1);
     }
 
     #[test]
@@ -182,7 +218,8 @@ mod tests {
         assert!(t.doom_window(1, "T"));
         assert!(t.doom_window(2, "T"));
         clock.advance(30);
-        assert_eq!(t.tick().len(), 2);
+        let both = HashMap::from([(1, "T".to_owned()), (2, "T".to_owned())]);
+        assert_eq!(t.tick(&both).len(), 2);
     }
 
     #[test]
@@ -190,11 +227,22 @@ mod tests {
         let (clock, mut t) = tracker();
         t.doom_window(5, "T");
         clock.advance(30);
-        assert_eq!(t.tick().len(), 1);
+        assert_eq!(t.tick(&present(5, "T")).len(), 1);
         clock.advance(9);
-        assert!(t.tick().is_empty());
+        assert!(t.tick(&present(5, "T")).is_empty());
         clock.advance(1);
-        assert_eq!(t.tick(), vec![Action::Kill { id: 5 }]);
+        assert_eq!(t.tick(&present(5, "T")), vec![Action::Kill { id: 5 }]);
+        assert!(!t.is_window_doomed(5));
+    }
+
+    #[test]
+    fn cb086_window_gone_after_close_is_not_killed() {
+        let (clock, mut t) = tracker();
+        t.doom_window(5, "T");
+        clock.advance(30);
+        assert_eq!(t.tick(&present(5, "T")).len(), 1);
+        clock.advance(10);
+        assert!(t.tick(&HashMap::new()).is_empty());
         assert!(!t.is_window_doomed(5));
     }
 
@@ -204,9 +252,13 @@ mod tests {
         assert!(t.doom_process(77));
         assert!(!t.doom_process(77));
         clock.advance(39);
-        assert!(t.tick().is_empty());
+        assert!(t.tick(&HashMap::new()).is_empty());
         clock.advance(1);
-        assert_eq!(t.tick(), vec![Action::KillProcess { pid: 77 }]);
+        // CB-095: no title check for processes.
+        assert_eq!(
+            t.tick(&HashMap::new()),
+            vec![Action::KillProcess { pid: 77 }]
+        );
         assert!(!t.is_process_doomed(77));
     }
 
@@ -217,7 +269,47 @@ mod tests {
         assert!(t.doom_process(9));
         clock.advance(40);
         // close, kill window, kill process
-        assert_eq!(t.tick().len(), 3);
+        assert_eq!(t.tick(&present(1, "T")).len(), 3);
+    }
+
+    #[test]
+    fn cb088_title_changed_means_no_close_and_doom_cleared() {
+        let (clock, mut t) = tracker();
+        t.doom_window(5, "Tab A");
+        clock.advance(30);
+        assert!(t.tick(&present(5, "Tab B")).is_empty());
+        assert!(!t.is_window_doomed(5));
+    }
+
+    #[test]
+    fn cb089_window_already_gone_is_dropped() {
+        let (clock, mut t) = tracker();
+        t.doom_window(5, "T");
+        clock.advance(30);
+        assert!(t.tick(&HashMap::new()).is_empty());
+        assert!(!t.is_window_doomed(5));
+    }
+
+    #[test]
+    fn cb090_title_compare_is_case_sensitive() {
+        let (clock, mut t) = tracker();
+        t.doom_window(5, "Game");
+        clock.advance(30);
+        assert!(t.tick(&present(5, "game")).is_empty());
+    }
+
+    #[test]
+    fn cb091_empty_doomed_title_skips_the_check() {
+        let (clock, mut t) = tracker();
+        t.doom_window(5, "");
+        clock.advance(30);
+        assert_eq!(
+            t.tick(&present(5, "Anything")),
+            vec![Action::Close {
+                id: 5,
+                title: String::new()
+            }]
+        );
     }
 
     #[test]
@@ -225,10 +317,21 @@ mod tests {
         let (clock, mut t) = tracker();
         t.doom_window(5, "T");
         clock.advance(40);
-        t.tick();
+        t.tick(&present(5, "T"));
         assert!(t.doom_window(5, "T"));
         clock.advance(29);
-        assert!(t.tick().is_empty());
+        assert!(t.tick(&present(5, "T")).is_empty());
+    }
+
+    #[test]
+    fn cb094_redoomed_after_title_mismatch_gets_new_grace() {
+        let (clock, mut t) = tracker();
+        t.doom_window(5, "A");
+        clock.advance(30);
+        t.tick(&present(5, "B"));
+        assert!(t.doom_window(5, "B"));
+        clock.advance(29);
+        assert!(t.tick(&present(5, "B")).is_empty());
     }
 
     #[test]
@@ -243,6 +346,6 @@ mod tests {
         );
         t.doom_window(5, "T");
         clock.advance(30);
-        assert_eq!(t.tick().len(), 2);
+        assert_eq!(t.tick(&present(5, "T")).len(), 2);
     }
 }
