@@ -593,6 +593,23 @@
         <div class="panel-content">
         <header class="panel-header"><strong>4. Advanced</strong><small>Database cleanup</small></header>
         <p class="help-text">The prune tool permanently deletes old activity and server logs for everyone. Use it with care.</p>
+        <h3>Retention</h3>
+        <form method="post">
+            Keep activity and server logs for
+            <input type="number" name="retentionDays" min="1" max="3650" placeholder="forever"
+                value="{{ retention ? retention.days : '' }}"> days
+            <input type="submit" value="Save" name="setRetention" />
+            <small>Leave empty to keep everything. Saving the policy does not delete anything; use the prune tool below.</small>
+        </form>
+        {% if retention is defined and retention is not null %}
+        <ul class="retention-status">
+            <li>Current retention: {{ retention.days is not null ? retention.days ~ ' days' : 'keep forever' }}</li>
+            {% if retention.nextCutoff is not null %}
+            <li>Next prune would delete data older than {{ retention.nextCutoff|date('Y-m-d H:i') }}.</li>
+            {% endif %}
+            <li>Last prune: {% if retention.lastRunAt is not null %}{{ retention.lastRunAt|date('Y-m-d H:i') }}, removed data older than {{ retention.lastCutoff|date('Y-m-d') }}{% else %}never run{% endif %}.</li>
+        </ul>
+        {% endif %}
         <h3>Manage Database</h3>
         <form method="post">
             Delete activity (of all users!) and server logs older than
