@@ -41,6 +41,8 @@ jobs:
       - run: composer audit --no-interaction
       - run: npm ci
       - run: npm run build:assets
+      - name: Fail if compiled assets are stale
+        run: git diff --exit-code -- public/assets
       - run: npm run test:frontend
       - run: vendor/bin/phpstan analyse --no-progress
       - run: vendor/bin/phpunit
