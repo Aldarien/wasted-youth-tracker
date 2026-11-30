@@ -3,6 +3,7 @@
 namespace Zieren\WYT\Application\Service;
 
 use DateTimeImmutable;
+use Zieren\WYT\Application\ValueObject\RxResult;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
@@ -28,11 +29,25 @@ class RxService
      */
     public function handle(string $userId, string $lastError, array $titles, array $hostnames = []): string
     {
+        return $this->buildResponse($this->process($userId, $lastError, $titles, $hostnames));
+    }
+
+    /**
+     * Records the activity and returns the structured result (limits, time left, per-window limit ids).
+     *
+     * @param string[] $titles
+     * @param string[]|null[] $hostnames
+     */
+    public function process(string $userId, string $lastError, array $titles, array $hostnames = []): RxResult
+    {
         $classifications = $this->recordActivityService->execute($userId, $lastError, $titles, $hostnames);
 
-        $timeLeftByLimit = $this->computeTimeLeftForUser($userId);
+        $limitNames = [];
+        foreach ($this->limitRepository->findByUser($userId) as $limit) {
+            $limitNames[$limit->id] = $limit->name;
+        }
 
-        return $this->buildResponse($userId, $classifications, $timeLeftByLimit);
+        return new RxResult($this->computeTimeLeftForUser($userId), $limitNames, $classifications);
     }
 
     /**
@@ -73,25 +88,15 @@ class RxService
         return $date->setTime(0, 0)->modify("-{$dayOfWeek} days");
     }
 
-    /**
-     * @param \Zieren\WYT\Domain\ValueObject\ClassificationResult[] $classifications
-     * @param array<int, \Zieren\WYT\Domain\ValueObject\TimeLeft> $timeLeftByLimit
-     */
-    private function buildResponse(string $userId, array $classifications, array $timeLeftByLimit): string
+    private function buildResponse(RxResult $result): string
     {
-        $limits = $this->limitRepository->findByUser($userId);
-        $limitNames = [];
-        foreach ($limits as $limit) {
-            $limitNames[$limit->id] = $limit->name;
-        }
-
         $response = [];
-        foreach ($timeLeftByLimit as $limitId => $timeLeft) {
-            $response[] = $limitId . ';' . $timeLeft->toClientResponse() . ';' . ($limitNames[$limitId] ?? '');
+        foreach ($result->timeLeftByLimit as $limitId => $timeLeft) {
+            $response[] = $limitId . ';' . $timeLeft->toClientResponse() . ';' . ($result->limitNames[$limitId] ?? '');
         }
         $response[] = '';
 
-        foreach ($classifications as $classification) {
+        foreach ($result->classifications as $classification) {
             $response[] = implode(',', $classification->limitIds);
         }
 
