@@ -4,10 +4,12 @@
 //! working. Behaviour of the real API calls is verified with `MANUAL-CHECKS.md`.
 
 pub mod error;
+pub mod input;
 pub mod windows_enum;
 
 #[cfg(windows)]
 pub mod win;
 
 pub use error::{ErrorKind, PlatformError, Result};
+pub use input::{idle_from_ticks, ForegroundSource, ForegroundWindow, IdleSource};
 pub use windows_enum::{should_enumerate, HiddenPolicy, WindowEnumerator, WindowFlags};

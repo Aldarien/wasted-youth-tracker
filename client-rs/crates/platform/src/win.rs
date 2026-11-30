@@ -2,20 +2,24 @@
 //! function with a `// SAFETY:` comment.
 
 use std::path::Path;
+use std::time::Duration;
 
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, BOOL, HANDLE, HWND, LPARAM, TRUE};
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER,
+    EnumWindows, GetAncestor, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER,
     WS_EX_TOOLWINDOW,
 };
 use wyt_core::RawWindow;
 
 use crate::error::{ErrorKind, PlatformError, Result};
+use crate::input::{idle_from_ticks, ForegroundSource, ForegroundWindow, IdleSource};
 use crate::windows_enum::{should_enumerate, HiddenPolicy, WindowEnumerator, WindowFlags};
 
 pub(crate) fn id_from_hwnd(hwnd: HWND) -> u64 {
@@ -109,6 +113,44 @@ pub(crate) fn process_image_name(pid: u32) -> Option<String> {
     Path::new(&full)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
+}
+
+/// Foreground window via `GetForegroundWindow`, idle time via `GetLastInputInfo`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Win32Input;
+
+impl ForegroundSource for Win32Input {
+    fn foreground(&self) -> Result<Option<ForegroundWindow>> {
+        // SAFETY: no preconditions; returns a null handle when nothing has focus.
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.0.is_null() {
+            return Ok(None);
+        }
+        let root = root_owner(hwnd);
+        let pid = window_pid(hwnd);
+        Ok(Some(ForegroundWindow {
+            id: id_from_hwnd(root),
+            title: window_title(root),
+            pid,
+            process: process_image_name(pid).unwrap_or_default(),
+        }))
+    }
+}
+
+impl IdleSource for Win32Input {
+    fn idle_for(&self) -> Result<Duration> {
+        let mut info = LASTINPUTINFO {
+            cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dwTime: 0,
+        };
+        // SAFETY: `info` is valid for writes and `cbSize` is set as the API requires.
+        if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
+            return Err(PlatformError::new(ErrorKind::Os(0), "GetLastInputInfo"));
+        }
+        // SAFETY: no preconditions.
+        let now = unsafe { GetTickCount() };
+        Ok(idle_from_ticks(now, info.dwTime))
+    }
 }
 
 /// `EnumWindows` based [`WindowEnumerator`].
