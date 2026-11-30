@@ -3,6 +3,7 @@
 
 pub mod action;
 pub mod clock;
+pub mod config;
 pub mod doom;
 pub mod enforcer;
 pub mod filter;
