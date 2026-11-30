@@ -227,3 +227,63 @@ If `disable_enforcement`: debug GUI `enforcement disabled: kill process <pid>`; 
 
 Timers run on the same pseudo-thread scheduler as the main loop, so a termination can fire between samples
 (`Critical` covers only `DoTheThing`). The Rust client models this as a clock-driven state machine (P3-4.1).
+
+## 5. Offline handling and error reporting
+
+### 5.1 `HandleOffline(exception, windows)` (L421-L435)
+
+Called on any failed `/rx` request (L218).
+
+1. `LogError(ExceptionToString(exception), false)`: always logged, silently (no GUI) (L424).
+2. `offlineSeconds = now - LAST_SUCCESSFUL_REQUEST` (L425).
+3. If `NUM_CONSECUTIVE_FAILED_REQUESTS >= 2` **and** `offlineSeconds > offline_grace_period_seconds` (strictly
+   greater, default 60) (L426): `DoomWindow(window, "")` for **every** sampled window (title `""` => no title
+   re-check at kill time). If any was newly doomed: error GUI `Server is unreachable, please close all
+   programs!` + `SoundTimeUp()` (L427-L433). Note the error GUI also plays `SoundError` (section 6).
+4. Otherwise nothing happens, which covers: a single failure (standby/hibernate resume, L22-L23), and a short
+   outage within the grace period.
+5. Because `LAST_SUCCESSFUL_REQUEST` starts at launch time (L21), a client that cannot reach the server at boot
+   gets the grace period measured from process start.
+6. The windows doomed are those of the current sample (ignore-listed processes were already excluded by
+   `GetAllWindows`; watched processes are doomed via their `pid`). While offline each sample repeats step 3 and
+   the GUI/sound only appear when something is newly doomed (no repeat per sample).
+7. When the server comes back, `DoTheThing` proceeds normally. Already armed offline timers still fire (title
+   `""`), so windows doomed offline are closed even if the server then says there is time left -- resolve, don't
+   copy: cancel offline dooms when connectivity returns.
+8. Not enforced offline: limits are not cached (resolve with P3-10.3: enforce from cache while offline).
+
+### 5.2 `LogError(message, showGui)` (L540-L551)
+
+1. Prefix: `yyyyMMdd HHmmss` (local time, `FormatTime`) + space + `USER` + space + message (L542-L543).
+2. `LAST_ERROR = message` with each run of `\r`/`\n` characters replaced by ` // ` (L544). This is the single
+   line later sent to the server as line 2 of the next `/rx` body.
+3. Log reset: `FileGetSize` is called with unit `K`, so `filesize` is in KiB and `> 1024` means the file is
+   larger than 1 MiB (L545-L547). If so the file is **deleted** (the whole log is lost, not rotated).
+   Resolve, don't copy: bounded rotation with a defined size.
+4. Append `LAST_ERROR` plus `\n` to `%TEMP%\wasted.log` (L548).
+5. If `showGui`: error GUI with `Please get your parents to look at this error:\n<message>\nFull details logged to
+   <LOGFILE>` (message here is the multi-line prefixed message, not `LAST_ERROR`) (L549-L550).
+
+Which calls show a GUI: config fetch failure (L475), config option errors (L499), invalid `/rx` response (L258),
+uncaught exceptions via `LogErrorHandler` (L528). Offline failures do not (L424).
+
+### 5.3 `GetLastLogLine` / "last log line" (L553-L560)
+
+Reads the log file line by line, returns the last line (`""` if the file is missing/empty). It runs once at
+startup (L7) so the previous run's last error (which may or may not have been delivered) is re-sent once. It
+reads the whole line including the timestamp prefix. A final empty line does not count if the file ends with
+`\n`, because `Loop, Read` yields no trailing empty record.
+
+### 5.4 `ExceptionToString` and the global handler (L527-L538)
+
+`ExceptionToString(e) = e.Line + " " + e.Message [+ " (" + e.Extra + ")" when Extra set]`. Note: for
+exceptions created by `Exception("...")` in the script the `Line` is the AHK line number. The Rust client has no
+line numbers; use module/function names instead.
+
+`LogErrorHandler`: log with GUI, return 1 so the script continues (no `ExitApp`).
+
+### 5.5 Delivery of the error to the server
+
+`LAST_ERROR` is sent on each sample until a request returns HTTP 200; then it is cleared (L214). Only the most
+recent error is retained. Server side: `RecordActivityService->execute($userId, $lastError, ...)`.
+
