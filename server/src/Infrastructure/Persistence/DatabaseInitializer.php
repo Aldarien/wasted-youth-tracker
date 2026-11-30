@@ -116,6 +116,16 @@ class DatabaseInitializer
             . 'FOREIGN KEY (limit_id) REFERENCES limits(id) ON DELETE CASCADE '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS parents ('
+            . 'id INT NOT NULL AUTO_INCREMENT, '
+            . 'username VARCHAR(64) NOT NULL, '
+            . 'password_hash VARCHAR(255) NOT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'UNIQUE KEY parents_username (username) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
         $this->insertDefaultRows();
     }
