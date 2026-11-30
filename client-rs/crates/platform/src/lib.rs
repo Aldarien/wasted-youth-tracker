@@ -3,13 +3,17 @@
 //! other targets the crate still compiles (traits, pure logic, fakes) so Linux checks keep
 //! working. Behaviour of the real API calls is verified with `MANUAL-CHECKS.md`.
 
+pub mod control;
 pub mod error;
+pub mod fakes;
 pub mod input;
 pub mod windows_enum;
 
 #[cfg(windows)]
 pub mod win;
 
+pub use control::{guard, is_protected_process, CloseOutcome, ProcessKiller, WindowCloser};
 pub use error::{ErrorKind, PlatformError, Result};
+pub use fakes::FakeDesktop;
 pub use input::{idle_from_ticks, ForegroundSource, ForegroundWindow, IdleSource};
 pub use windows_enum::{should_enumerate, HiddenPolicy, WindowEnumerator, WindowFlags};

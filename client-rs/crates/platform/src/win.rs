@@ -5,22 +5,31 @@ use std::path::Path;
 use std::time::Duration;
 
 use windows::core::PWSTR;
-use windows::Win32::Foundation::{CloseHandle, BOOL, HANDLE, HWND, LPARAM, TRUE};
+use windows::Win32::Foundation::{CloseHandle, BOOL, FALSE, HANDLE, HWND, LPARAM, TRUE, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
+    PROCESS_ACCESS_RIGHTS, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_TERMINATE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER,
-    WS_EX_TOOLWINDOW,
+    EnumChildWindows, EnumWindows, GetAncestor, GetForegroundWindow, GetWindow, GetWindowLongW,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
+    PostMessageW, GA_ROOTOWNER, GWL_EXSTYLE, GW_OWNER, WM_CLOSE, WS_EX_TOOLWINDOW,
 };
-use wyt_core::RawWindow;
+use wyt_core::{RawWindow, WindowLookup};
 
+use crate::control::{
+    guard, is_frame_host, is_protected_process, CloseOutcome, ProcessKiller, WindowCloser,
+};
 use crate::error::{ErrorKind, PlatformError, Result};
 use crate::input::{idle_from_ticks, ForegroundSource, ForegroundWindow, IdleSource};
 use crate::windows_enum::{should_enumerate, HiddenPolicy, WindowEnumerator, WindowFlags};
+
+pub(crate) fn hwnd_from_id(id: u64) -> HWND {
+    HWND(id as usize as *mut core::ffi::c_void)
+}
 
 pub(crate) fn id_from_hwnd(hwnd: HWND) -> u64 {
     hwnd.0 as usize as u64
@@ -92,11 +101,17 @@ impl Drop for OwnedHandle {
     }
 }
 
+fn open_process(access: PROCESS_ACCESS_RIGHTS, pid: u32) -> windows::core::Result<OwnedHandle> {
+    // SAFETY: OpenProcess has no memory preconditions; failure is an `Err`.
+    unsafe { OpenProcess(access, false, pid) }.map(OwnedHandle)
+}
+
 /// Base image name (`notepad.exe`) of a process, or `None` if it cannot be opened.
 pub(crate) fn process_image_name(pid: u32) -> Option<String> {
-    // SAFETY: OpenProcess has no memory preconditions; failure is an `Err`.
-    let handle =
-        OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
+    image_name_of(&open_process(PROCESS_QUERY_LIMITED_INFORMATION, pid).ok()?)
+}
+
+fn image_name_of(handle: &OwnedHandle) -> Option<String> {
     let mut buf = vec![0u16; 1024];
     let mut len = buf.len() as u32;
     // SAFETY: `buf`/`len` are valid for the call and `len` is the buffer capacity.
@@ -113,6 +128,111 @@ pub(crate) fn process_image_name(pid: u32) -> Option<String> {
     Path::new(&full)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
+}
+
+impl WindowLookup for Win32Windows {
+    fn title(&self, id: u64) -> Option<String> {
+        let hwnd = hwnd_from_id(id);
+        // SAFETY: plain query on a handle value.
+        if unsafe { IsWindow(hwnd) }.as_bool() {
+            Some(window_title(hwnd))
+        } else {
+            None
+        }
+    }
+}
+
+/// `WM_CLOSE` and process termination.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Win32Control;
+
+impl WindowCloser for Win32Control {
+    fn close(&self, id: u64, expected_title: &str) -> Result<CloseOutcome> {
+        let hwnd = hwnd_from_id(id);
+        // SAFETY: plain query on a handle value.
+        let current = unsafe { IsWindow(hwnd) }
+            .as_bool()
+            .then(|| window_title(hwnd));
+        if let Some(outcome) = guard(expected_title, current.as_deref()) {
+            return Ok(outcome);
+        }
+        // SAFETY: PostMessageW with a parameterless WM_CLOSE passes no pointers.
+        match unsafe { PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)) } {
+            Ok(()) => Ok(CloseOutcome::Posted),
+            Err(e) => Err(os_error("PostMessageW(WM_CLOSE)", &e)),
+        }
+    }
+}
+
+struct ChildPids {
+    host: u32,
+    found: Option<u32>,
+}
+
+unsafe extern "system" fn collect_child_pid(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `lparam` is the `&mut ChildPids` passed by `hosted_app_pid`, alive for the call.
+    let state = unsafe { &mut *(lparam.0 as *mut ChildPids) };
+    let pid = window_pid(hwnd);
+    if pid != 0 && pid != state.host {
+        state.found = Some(pid);
+        return FALSE;
+    }
+    TRUE
+}
+
+/// For a window of the UWP frame host, the PID of the app living in a child window.
+fn hosted_app_pid(hwnd: HWND, host_pid: u32) -> Option<u32> {
+    let mut state = ChildPids {
+        host: host_pid,
+        found: None,
+    };
+    // SAFETY: the callback only touches `state`, which outlives the synchronous call.
+    // The return value only says whether enumeration was stopped early, which we use on purpose.
+    let _ = unsafe {
+        EnumChildWindows(
+            hwnd,
+            Some(collect_child_pid),
+            LPARAM(&mut state as *mut ChildPids as isize),
+        )
+    };
+    state.found
+}
+
+impl ProcessKiller for Win32Control {
+    fn kill_pid(&self, pid: u32) -> Result<()> {
+        // SAFETY: no preconditions.
+        if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
+            return Err(PlatformError::new(ErrorKind::Protected, "kill_pid"));
+        }
+        let access = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let handle = open_process(access, pid).map_err(|e| os_error("OpenProcess", &e))?;
+        // Name and terminate through the same handle so a recycled PID cannot be hit.
+        match image_name_of(&handle) {
+            Some(name) if is_protected_process(&name) => {
+                return Err(PlatformError::new(ErrorKind::Protected, name));
+            }
+            Some(_) => {}
+            None => return Err(PlatformError::new(ErrorKind::AccessDenied, "image name")),
+        }
+        // SAFETY: `handle` is a valid process handle with PROCESS_TERMINATE.
+        unsafe { TerminateProcess(handle.0, 1) }.map_err(|e| os_error("TerminateProcess", &e))
+    }
+
+    fn kill_window_owner(&self, id: u64) -> Result<()> {
+        let hwnd = hwnd_from_id(id);
+        let mut pid = window_pid(hwnd);
+        if pid == 0 {
+            return Err(PlatformError::new(
+                ErrorKind::NotFound,
+                "window has no process",
+            ));
+        }
+        if process_image_name(pid).is_some_and(|n| is_frame_host(&n)) {
+            pid = hosted_app_pid(hwnd, pid)
+                .ok_or_else(|| PlatformError::new(ErrorKind::Protected, "frame host"))?;
+        }
+        self.kill_pid(pid)
+    }
 }
 
 /// Foreground window via `GetForegroundWindow`, idle time via `GetLastInputInfo`.
