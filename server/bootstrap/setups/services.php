@@ -33,6 +33,10 @@ return [
         return $config->getString('LOG_DIRECTORY') ?? __DIR__ . '/../../logs';
     },
 
+    'http.force_https' => static function (EnvironmentConfig $config): bool {
+        return $config->getBool('FORCE_HTTPS', false);
+    },
+
     'http.slow_request_ms' => static function (EnvironmentConfig $config): int {
         return $config->getPositiveInt('LOG_SLOW_REQUEST_MS', 1000);
     },
