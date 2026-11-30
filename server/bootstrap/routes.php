@@ -1,11 +1,15 @@
 <?php
 
 use Slim\App;
+use Slim\Routing\RouteCollectorProxy;
 use Zieren\WYT\Application\Action\GetConfigAction;
 use Zieren\WYT\Application\Action\GetIndex;
 use Zieren\WYT\Application\Action\PostIndex;
 use Zieren\WYT\Application\Action\PostRxAction;
 use Zieren\WYT\Application\Action\GetReadinessAction;
+use Zieren\WYT\Application\Action\V1\EnrollAction;
+use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
+use Zieren\WYT\Application\Action\V1\PostRxV1Action;
 
 return static function (App $app) {
     $app->get('/health', static function ($request, $response) {
@@ -19,4 +23,11 @@ return static function (App $app) {
     $app->post('/', PostIndex::class);
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
+
+    // Client API v1, see docs/api/v1.md. Handlers are stubs until P1-5 / P2-2 / P2-3.
+    $app->group('/v1', static function (RouteCollectorProxy $v1) {
+        $v1->post('/enroll', EnrollAction::class);
+        $v1->get('/config', GetConfigV1Action::class);
+        $v1->post('/rx', PostRxV1Action::class);
+    });
 };
