@@ -8,7 +8,7 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
 - The server has **no application-level authentication**. `POST /` (admin actions)
   and `POST /rx` (client reports, user name taken from the request body) rely entirely on
   a reverse proxy. Anyone who can reach `/rx` can post activity as any child.
-- The client keeps the server URL and basic-auth credentials in a plaintext `wasted.ini`
+- The client keeps the server URL and basic-auth credentials in a plaintext `wasted.ini` (to be replaced by enrollment, see Phase 1)
   and can be stopped from Task Manager or removed from autostart.
 - The `/rx` wire format is an ad-hoc text protocol (`iso-8859-1`, tab-separated, no version).
 - The newest UI features (quick block, one-click rules, Sites tab) have little test
@@ -30,9 +30,18 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
 
 1. **Parent login** for the web UI: session auth, password hash, CSRF tokens on all POSTs,
    rate limiting. Keep the proxy-auth mode as an option via a setting.
-2. **Per-device tokens** for the client: generated in the UI per child, stored hashed,
-   sent as `Authorization: Bearer`. `/rx` and `/config` reject unknown tokens and ignore
-   the user name in the body (the token identifies the child).
+2. **Device enrollment with client-generated keys** (replaces the shared basic-auth
+   credentials and `wasted.ini`):
+   - "Add device" in the UI creates a device record under a child and a single-use
+     enrollment token (expires in about 24 h, stored hashed).
+   - The client generates its own Ed25519 key pair and registers the public key with the
+     token on first run; the server never sees the private key, and the token is burned.
+   - `/rx` and `/config` require a request signature (timestamp + nonce against replay)
+     and ignore the user name in the body: the device key identifies the child.
+   - UI lists devices per child with last-seen, and revokes one device by deleting its
+     public key. A child can have several devices.
+   - Limit: a child with local admin rights can still extract the key or stop the
+     service; this protects against a standard-user child.
 3. Enforce TLS (HSTS, redirect) and document the Raspberry Pi / LAN setup.
 4. Audit-log parent actions (unlock, block, rule changes).
 
@@ -52,7 +61,15 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
 2. Parity with the AHK client: classification inputs, warn -> close -> kill, offline grace,
    debug mode.
 3. Local encrypted queue for offline activity; cached limits for enforcement while offline.
-4. MSI installer (`cargo-wix`) with token enrollment and a parent-only uninstall; code signing.
+4. Installer and enrollment:
+   - One generic, code-signed MSI (`cargo-wix`) for everyone; the server never holds a
+     signing key and never rebuilds the MSI per download.
+   - Private key stored SYSTEM-only (DPAPI machine scope or TPM-backed); no config file
+     with secrets on disk.
+   - Token delivery, simple first: the UI shows `msiexec /i wyt.msi ENROLL_TOKEN=... SERVER=...`.
+     Then a one-click download of a small signed bootstrapper that carries the token in the
+     Authenticode unsigned-attribute area (does not invalidate the signature).
+   - Parent-only uninstall.
 5. Run both clients side by side, then retire AHK once parity is verified on a real PC.
 
 Open questions: Windows-only? Elevation / UAC model for the helper? How is uninstall
