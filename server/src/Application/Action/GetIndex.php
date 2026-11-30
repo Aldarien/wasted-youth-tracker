@@ -5,6 +5,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 use Zieren\WYT\Application\Service\AdminViewService;
+use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Domain\Clock;
 
 class GetIndex
@@ -12,7 +13,8 @@ class GetIndex
     public function __construct(
         private readonly Twig $view,
         private readonly AdminViewService $adminViewService,
-        private readonly Clock $clock
+        private readonly Clock $clock,
+        private readonly ?ClientConfigService $clientConfigService = null
     ) {
     }
 
@@ -20,7 +22,10 @@ class GetIndex
     {
         return $this->view->render($response, 'index.twig', array_merge(
             $this->adminViewService->getPageData()->toArray(),
-            ['pruneFromDate' => $this->clock->now()]
+            [
+                'pruneFromDate' => $this->clock->now(),
+                'clientSettings' => $this->clientConfigService?->getClientSettings(),
+            ]
         ));
     }
 }
