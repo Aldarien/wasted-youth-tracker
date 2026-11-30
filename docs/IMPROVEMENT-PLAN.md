@@ -58,7 +58,7 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
 ## Phase 2 - Client API contract
 
 1. Document `/config` and `/rx` (OpenAPI or a markdown spec) and add `/v1` prefix.
-2. Move to JSON (UTF-8) for new versions; keep the legacy text endpoint during migration.
+2. Move to JSON (UTF-8). The legacy text endpoint is dropped when the Rust client ships (no AHK compatibility period, see Phase 3).
 3. Add contract tests that run the same fixtures against the PHP server and, later, the client.
 4. Move client defaults (ignored processes, warning thresholds, grace period) from the AHK
    `TODO`s to server config.
@@ -68,8 +68,30 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
 1. **Spike**: Windows service (`windows-service`) + per-session helper (named pipe) that
    shows warnings and closes windows; `windows-rs` for foreground window, process name,
    idle time.
-2. Parity with the AHK client: classification inputs, warn -> close -> kill, offline grace,
-   debug mode.
+2. Reach feature parity with the AHK client, **specified from its source**
+   (`client/Wasted Youth Tracker.ahk`); AutoHotkey is not installed or run for comparison.
+   First write the AHK behavior down as a spec and turn each line into a Rust unit or
+   integration test (with a fake clock and fake window list). Behaviors to cover:
+   - Poll the server every `sample_interval_seconds` (default 15) with the open window
+     titles, process names and hostnames; fetch limits/config from `/config`.
+   - Include `watch_processes` that have no window (e.g. audio players); skip
+     `ignore_processes` (defaults: explorer.exe, the client itself, LogiOverlay.exe).
+     Detect hidden windows deliberately (the AHK has a TODO about this loophole).
+   - Enforcement ladder per window: "time is low" warning (at 300 s remaining; make it
+     configurable, per the AHK TODO), then "time is up" prompt, `grace_period_seconds`
+     (default 30) before asking the window to close, `kill_after_seconds` (default 10)
+     before killing the process. Only doom a window if its title still matches the
+     originally doomed title (browser tabs).
+   - Offline handling: tolerate a single failed request (standby/resume), and after
+     `offline_grace_period_seconds` (default 60) of no successful contact close everything.
+   - Status window with remaining time per limit, plus time-low / time-up dialogs and
+     sounds (the AHK has a TODO on system sounds vs bundled audio).
+   - Error reporting: last error line is sent to the server with each request.
+   - `disable_enforcement` debug mode: no closing, show the tray icon. Otherwise no tray
+     icon (the service has none anyway).
+   - Known AHK TODOs to resolve instead of copy: process-name matching for ignores,
+     config caching, and the `ShutdownTime` snippet (#52, last-activity timestamp check).
+   Parity is signed off by a checklist run against a real Windows PC, not against AHK.
 3. Local encrypted queue for offline activity; cached limits and the account-to-child
    mapping for enforcement while offline. The per-session helper reports the active
    Windows account (read from Windows by the SYSTEM service, so the child cannot spoof it)
@@ -83,7 +105,10 @@ risk reduction first, then reach. Each item is meant to be one small feature bra
      Then a one-click download of a small signed bootstrapper that carries the token in the
      Authenticode unsigned-attribute area (does not invalidate the signature).
    - Parent-only uninstall.
-5. Run both clients side by side, then retire AHK once parity is verified on a real PC.
+5. Retire the AHK client: once the parity checklist passes, delete `client/` (the AHK
+   script, `wasted.ini.example` and `snippets/`) in the same release that ships the Rust
+   client. No side-by-side period; the legacy text `/rx` endpoint is removed at the same
+   time (see Phase 2).
 
 Open questions: Windows-only? Elevation / UAC model for the helper? How is uninstall
 protected from the child account?
