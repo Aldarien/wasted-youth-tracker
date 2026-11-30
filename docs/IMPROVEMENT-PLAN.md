@@ -1,0 +1,78 @@
+# Improvement plan
+
+Status: draft, based on the code at `develop` (9cd5818). Phases are ordered by
+risk reduction first, then reach. Each item is meant to be one small feature branch.
+
+## Findings that drive the order
+
+- The server has **no application-level authentication**. `POST /` (admin actions)
+  and `POST /rx` (client reports, user name taken from the request body) rely entirely on
+  a reverse proxy. Anyone who can reach `/rx` can post activity as any child.
+- The client keeps the server URL and basic-auth credentials in a plaintext `wasted.ini`
+  and can be stopped from Task Manager or removed from autostart.
+- The `/rx` wire format is an ad-hoc text protocol (`iso-8859-1`, tab-separated, no version).
+- The newest UI features (quick block, one-click rules, Sites tab) have little test
+  coverage; the dashboard bug fixed in a22abdf was not caught by any test.
+- `text.md` describes the old upstream install flow, not Docker + `.env`.
+
+## Phase 0 - Hygiene (small, do first)
+
+1. Add `"require": {"php": "^8.4"}` to `server/composer.json`.
+2. Add `server/logs/` to `server/.gitignore`.
+3. Add `DashboardQueryService` tests with fake repositories (per-site time, live status,
+   multi-user `$from` regression).
+4. Run the frontend tests and asset build in CI so stale assets fail the build.
+5. Rewrite the install/ops sections of `text.md` for the Docker + `.env` setup; drop the
+   upstream-only steps (`common/config-sample.php`, shared-host upload).
+6. Provide a `scripts/test-gate.sh` that starts a disposable MySQL and runs PHPStan + PHPUnit.
+
+## Phase 1 - Security
+
+1. **Parent login** for the web UI: session auth, password hash, CSRF tokens on all POSTs,
+   rate limiting. Keep the proxy-auth mode as an option via a setting.
+2. **Per-device tokens** for the client: generated in the UI per child, stored hashed,
+   sent as `Authorization: Bearer`. `/rx` and `/config` reject unknown tokens and ignore
+   the user name in the body (the token identifies the child).
+3. Enforce TLS (HSTS, redirect) and document the Raspberry Pi / LAN setup.
+4. Audit-log parent actions (unlock, block, rule changes).
+
+## Phase 2 - Client API contract
+
+1. Document `/config` and `/rx` (OpenAPI or a markdown spec) and add `/v1` prefix.
+2. Move to JSON (UTF-8) for new versions; keep the legacy text endpoint during migration.
+3. Add contract tests that run the same fixtures against the PHP server and, later, the client.
+4. Move client defaults (ignored processes, warning thresholds, grace period) from the AHK
+   `TODO`s to server config.
+
+## Phase 3 - Installable Rust client
+
+1. **Spike**: Windows service (`windows-service`) + per-session helper (named pipe) that
+   shows warnings and closes windows; `windows-rs` for foreground window, process name,
+   idle time.
+2. Parity with the AHK client: classification inputs, warn -> close -> kill, offline grace,
+   debug mode.
+3. Local encrypted queue for offline activity; cached limits for enforcement while offline.
+4. MSI installer (`cargo-wix`) with token enrollment and a parent-only uninstall; code signing.
+5. Run both clients side by side, then retire AHK once parity is verified on a real PC.
+
+Open questions: Windows-only? Elevation / UAC model for the helper? How is uninstall
+protected from the child account?
+
+## Phase 4 - Parent experience
+
+1. Weekly report per child (time per class, top sites), optionally emailed.
+2. Alerts (limit reached, client offline, unclassified time spike).
+3. Compare children, trend charts, history export (CSV).
+4. Rule suggestions from unclassified titles (extend the one-click rule flow).
+5. Mobile layout pass on the dashboard.
+
+## Phase 5 - Operations
+
+1. Health/readiness already exist; add metrics (requests, DB errors, client last-seen lag).
+2. Backup/restore script and a documented restore drill.
+3. Retention settings in the UI (pruning exists; expose it).
+4. Release process: `release/<version>` squash, tag, published Docker image.
+
+## Suggested order
+
+Phase 0 -> Phase 1 -> Phase 2 -> Phase 3 (spike in parallel with Phase 2) -> Phase 4 -> Phase 5.
