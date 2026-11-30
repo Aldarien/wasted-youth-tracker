@@ -267,6 +267,74 @@ database run only against a disposable test DB (never the dev DB).
 - P5-4.2 CI job to build and publish a Docker image on tags.
 - P5-4.3 CI job to attach the signed MSI to the release.
 
+
+---
+
+## P6 - Container deployment (Podman Quadlets and Kubernetes)
+
+Prerequisites: P6-1 to P6-3 and P6-5 to P6-7 are independent of the client work; P6-4 needs P1-1
+(sessions); P6-8 needs P6-1 and P6-2.
+
+### P6-1 Production image (`feature/prod-image`)
+- P6-1.1 Multi-stage `server/Dockerfile`: build stage runs `composer install --no-dev --optimize-autoloader` and `npm ci && npm run build:assets`.
+- P6-1.2 Runtime stage: copy only `src/`, `bootstrap/`, `bin/`, `public/`, `resources/views`, `vendor/`; create an unprivileged user (fixed UID) and `USER` it.
+- P6-1.3 Keep the development flow working: compose override or a `dev` target that still mounts `.:/app`.
+- P6-1.4 Add `.dockerignore` (vendor, node_modules, logs, `.env`, tests, `.git`).
+- P6-1.5 Fix `.github/workflows/docker-image.yml` to build the production target; add a CI step that runs the image and calls `/health`.
+- P6-1.6 Add a check that the image contains the app (for example `php -l` on the entry point, or `php bin/migrate.php --check`).
+
+### P6-2 Web tier (`feature/web-tier`)
+- P6-2.1 Production `nginx.conf` (no `sendfile off`, long cache for fingerprinted assets, `fastcgi_pass` to a configurable upstream).
+- P6-2.2 Nginx image with `public/` baked in (build stage copies from the app build), non-root, port 8080.
+- P6-2.3 Probes: nginx answers `/health`; `/ready` is passed to PHP.
+- P6-2.4 Decide and document single-container (php-fpm + nginx under a supervisor) versus two containers; implement the chosen default.
+
+### P6-3 Runtime hardening (`feature/runtime-hardening`)
+- P6-3.1 Make the Twig/cache and file-log paths configurable and default to `/tmp`; verify the app runs with a read-only root filesystem.
+- P6-3.2 `LOG_STDERR=true` and an empty `LOG_DIRECTORY` (or tmpfs) in the container defaults.
+- P6-3.3 Document dropped capabilities, `no-new-privileges`, resource limits.
+- P6-3.4 `StartupHealthCheck` reports a clear error when a required directory is not writable.
+
+### P6-4 Stateless replicas (after: P1-1)
+- P6-4.1 Migration: `sessions` table.
+- P6-4.2 `DatabaseSessionHandler` (`SessionHandlerInterface`) with tests.
+- P6-4.3 `SESSION_DRIVER=file|database`; default `database` in the production image.
+- P6-4.4 Garbage collection of expired sessions (reuse the prune command).
+
+### P6-5 Config and secrets
+- P6-5.1 Support `*_FILE` variants for secrets (`DB_PASS_FILE`) in `EnvironmentConfig`, with tests.
+- P6-5.2 Document Podman secrets and Kubernetes Secrets for each variable.
+- P6-5.3 Fail fast with a clear message on missing required settings (already partly in `checkRequirements`).
+
+### P6-6 One-shot jobs
+- P6-6.1 Make `bin/migrate.php` idempotent and exit non-zero on failure; add a `--check` mode.
+- P6-6.2 CLI entry for prune (`bin/prune.php`) using the existing `PruneCommand`.
+- P6-6.3 Backup job container: `mysqldump` client image wrapping `bin/backup.sh`.
+- P6-6.4 Document schedules (daily prune, daily backup, weekly report once P4-1 exists).
+
+### P6-7 Podman Quadlets (`feature/quadlets`)
+- P6-7.1 `deploy/quadlet/wyt.network` and `*.volume` units.
+- P6-7.2 `wyt-app.container`, `wyt-web.container` (or a combined unit) with env files, secrets, health checks, read-only rootfs.
+- P6-7.3 `wyt-db.container` (optional) with volume and health check.
+- P6-7.4 `wyt-migrate.service` ordered before the app (`ExecStartPre` or `Type=oneshot`).
+- P6-7.5 `wyt-prune.timer`/`.service` and `wyt-backup.timer`/`.service`.
+- P6-7.6 `deploy/quadlet/README.md`: rootless install, `loginctl enable-linger`, `systemctl --user daemon-reload`, upgrade and rollback.
+
+### P6-8 Kubernetes (`feature/k8s`)  (after: P6-1, P6-2)
+- P6-8.1 `deploy/k8s/base`: Deployment (app + web), Service, ConfigMap, Secret example.
+- P6-8.2 Probes (`/health`, `/ready`), resources, `securityContext` (non-root, read-only rootfs, drop capabilities).
+- P6-8.3 Ingress with TLS and `X-Forwarded-Proto`; `FORCE_HTTPS=true`.
+- P6-8.4 Migration `Job` (Helm hook or Kustomize ordering) and CronJobs for prune and backup.
+- P6-8.5 Optional database StatefulSet with PVC (off by default; external MySQL recommended).
+- P6-8.6 `deploy/k8s/overlays/{dev,prod}`; or a Helm chart if preferred (decide before starting).
+- P6-8.7 `deploy/k8s/README.md`.
+
+### P6-9 Deployment smoke tests (after: P6-7, P6-8)
+- P6-9.1 Script that starts the Quadlet stack under rootless Podman on a clean machine or VM and checks `/health`, `/ready`.
+- P6-9.2 Script that deploys the base manifests into kind/k3d and runs the same checks.
+- P6-9.3 Extend the check with login (P1-1) and one signed `/v1/rx` request (P1-5).
+- P6-9.4 CI job running P6-9.2 on tags.
+
 ---
 
 ## Execution plan (parallel lanes and critical path)
@@ -338,3 +406,17 @@ A wave starts when its listed dependencies are merged; items inside one wave run
 - Each task is one `feature/<name>` branch off `develop`; merge `--no-ff`; rebase on `develop`
   before merging so wave N+1 starts from a clean base.
 - DB-touching tests run only through `scripts/test-gate.sh` (P0-4); land P0-4 in wave 0.
+
+### Lane D - Deployment (P6)
+
+Runs beside lanes A-C and never blocks the client path.
+
+| When | Tasks |
+|------|-------|
+| Any time (no dependencies) | P6-1 production image, P6-2 web tier, P6-3 runtime hardening, P6-5 `*_FILE` secrets, P6-6 one-shot jobs |
+| After parent auth (P1-1) | P6-4 database sessions |
+| After P6-1 and P6-2 | P6-7 Podman Quadlets, P6-8 Kubernetes (these two are independent of each other) |
+| Last | P6-9 smoke tests (also needs P1-5 for the signed-request check) |
+
+Note: P5-4.2 (image publish workflow) currently builds an image without the application code;
+P6-1.5 corrects it. Do not tag a release before P6-1 is merged.

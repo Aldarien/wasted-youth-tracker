@@ -129,6 +129,38 @@ protected from the child account?
 3. Retention settings in the UI (pruning exists; expose it).
 4. Release process: `release/<version>` squash, tag, published Docker image.
 
+## Phase 6 - Container deployment (Podman Quadlets and Kubernetes)
+
+The server is deployed as containers under Podman Quadlets (systemd) or Kubernetes. Today it
+cannot be: `server/Dockerfile` installs the PHP extensions but never copies the application,
+runs `composer install` or builds the assets (it only works in development through the
+`.:/app` mount), and the image has no web tier. The tag workflow from Phase 5 would publish
+that empty image, so it is corrected here.
+
+1. **Production image**: multi-stage Dockerfile (composer `--no-dev` and asset build in a build
+   stage; non-root runtime stage with the code baked in; no dev mount needed). Fix the tag
+   workflow to publish it.
+2. **Web tier**: nginx serving `public/` and the built assets in front of php-fpm, either as a
+   second image with the assets baked in or one combined image; liveness `/health`,
+   readiness `/ready`.
+3. **Runtime hardening**: read-only root filesystem with writable tmpfs/`emptyDir` for logs and
+   the Twig cache, logging to stderr only, no root, minimal capabilities.
+4. **Stateless replicas**: store parent sessions in the database (file sessions break with more
+   than one replica); the nonce store and device keys are already in the database.
+5. **Config and secrets**: all settings from environment variables; document Podman secrets
+   and Kubernetes Secrets for `DB_*` and any session or signing secrets.
+6. **Migrations and jobs as one-shots**: `bin/migrate.php` as an init container / Job /
+   `ExecStartPre`; prune, weekly report and backup as systemd timers or CronJobs.
+7. **Podman Quadlets**: `.network`, `.volume`, `.container` (app, web, database) and migration
+   and timer units, documented for rootless Podman.
+8. **Kubernetes**: Deployment, Service, Ingress (TLS terminates there, `FORCE_HTTPS` plus
+   `X-Forwarded-Proto`), migration Job and CronJobs, as Kustomize overlays or a Helm chart.
+9. **Database**: external MySQL 8 by default; optional single-instance database with a
+   persistent volume and the backup job.
+10. **Smoke test**: bring the stack up with Podman and with kind/k3d in CI or by script and
+    check `/health`, `/ready`, login and one signed client request.
+
 ## Suggested order
 
 Phase 0 -> Phase 1 -> Phase 2 -> Phase 3 (spike in parallel with Phase 2) -> Phase 4 -> Phase 5.
+Phase 6 (container deployment) runs in its own lane: items 1-3 and 5-7 can start at any time; item 4 needs the parent login; the Kubernetes work needs the production image and web tier.
