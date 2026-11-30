@@ -126,3 +126,64 @@ If the process does not exist nothing is added. Only the first PID is tracked if
 - Zero windows => body is `<user>\n<last_error>`.
 - Request: `POST <url>/rx/`, synchronous, basic auth (L207-L210). Sync means a hanging server blocks the sampler;
   no explicit timeout is set -- resolve, don't copy.
+
+## 3. Limit status flow (`DoTheThing`, L194-L299)
+
+Runs under `Critical` (no interleaving) from the main loop (`showStatusGui=false`) or from the `Ctrl+F12`
+hotkey (`showStatusGui=true`, L516-L525). Steps:
+
+1. Sample windows (section 2) and send the request (L207-L210). On success (`CheckStatus200`, L211):
+   `LAST_REQUEST_DURATION_MS = A_TickCount delta`, `LAST_SUCCESSFUL_REQUEST = now`, `LAST_ERROR = ""`
+   (the error was reported), `NUM_CONSECUTIVE_FAILED_REQUESTS = 0` (L212-L215).
+   Any exception (network error, non-200) => `NUM_CONSECUTIVE_FAILED_REQUESTS++`, call `HandleOffline`
+   (section 5) and **return** (L216-L220). Note `LAST_ERROR` is cleared on HTTP 200 even when the response
+   later turns out to be invalid.
+2. Parse the response (L223-L256). Lines are split on `\n`. `section` starts at 1; a **completely empty line**
+   increments `section` and is otherwise skipped (L232-L235).
+   - Section 1 (limit lines): `id;locked;remaining;total;currentSlot;nextSlot;name`, split on `;` with at most
+     7 parts so the name may itself contain `;` (L238). Stored by id (L239-L245). Fields are kept as raw
+     strings; `locked` is truthy when non-empty and not `0` (L302).
+   - Section 2 (title lines): the n-th non-empty line corresponds to the n-th sent title
+     (`indexToTitle[index++]`); its content is a comma separated list of limit ids; for each id the title is
+     appended to `limitsToTitles[id]` (L246-L254).
+   - After parsing, if `section != 2` the response is "invalid": `LogError("Invalid response received from
+     server:\n<body>", true)` and return, with **no enforcement this round** (L257-L260). `section == 1`
+     means no blank separator line; `section >= 3` means a further blank line.
+   - Server contract (`server/src/Application/Service/RxService.php`, `buildResponse`): limit lines, one blank
+     line, then one line per title with comma-joined limit ids, all joined by `\n`. A title that matches no
+     limit would produce an empty line; the AHK parser treats that as a section break (`section` becomes 3, the
+     whole response is rejected) and shifts later indexes. Resolve, don't copy: the Rust parser must read
+     section 2 positionally and treat a blank title line as "no limits" (check `ClassificationResult` for whether
+     the server can emit one).
+3. Classify every limit (L266-L291), iterating limits in id order (AHK sorted key order), `remaining` compared
+   numerically:
+
+   | Condition | Effect |
+   |---|---|
+   | `remaining <= 0` ("time up") | for each title mapped to the limit: add `[limit, title]` to `timeUp`; call `DoomWindow(windows[title], title)`; OR its result into `newlyDoomed` |
+   | `0 < remaining <= 300` ("time low") | for each title mapped to the limit: add `[limit, title]` to `timeLow`; if `WARNED_LIMITS[id]` unset, set it and set `newlyWarned = true` |
+   | `remaining > 300` | `WARNED_LIMITS.Delete(id)` (limit was increased; warn again next time it is low) |
+
+   - The 300 s threshold is hard-coded (L279, TODO to make it a config option); both boundaries are inclusive.
+   - A limit with no active titles adds nothing and dooms nothing, in both the up and low states. In the low
+     state it is also **not** marked warned, so the warning appears later once a title becomes active
+     (L262-L264, L280-L287).
+   - A title mapped to N limits appears N times in `timeUp`/`timeLow` (L273-L274, intentional: the kid sees every
+     limit to extend), but `DoomWindow` is idempotent per window id.
+   - A title can be time-up for one limit and time-low for another; both lists get it and it is doomed.
+   - `WARNED_LIMITS[id]` is only cleared when `remaining > 300`; a limit that goes low -> up stays marked.
+4. GUIs (L293-L298): `ShowOrDestroyTimeLowGui(newlyWarned, timeLow)`, `ShowOrDestroyTimeUpGui(newlyDoomed,
+   timeUp)`, then the status window when `showStatusGui` (section 6).
+5. `limits` and `limitsToTitles` are local: only `WARNED_LIMITS`, `DOOMED_*` and the bound timers survive between
+   samples. There is **no cache** of limits; enforcement uses only the latest successful response.
+
+### 3.1 Enforcement timeline per doomed window
+
+```
+t0       sample says remaining<=0 for a title        -> DoomWindow, "Time Up" GUI + 3 beeps
+t0+30s   (grace_period_seconds)   TerminateWindow    -> WinClose, wait up to 10 s
+t0+40s   (+kill_after_seconds)    window still there -> Process Close (kill)
+```
+
+Re-sampling during the grace period does not restart the timer (the id is already in `DOOMED_WINDOWS`).
+
