@@ -79,7 +79,7 @@ class DashboardQueryService
             }
 
             $rows = $this->activityRepository->queryTitleSequence($user->id, $from, $to);
-            $lastSeen = $rows ? $rows[0][1] : null;
+            $lastSeen = $rows ? date('Y-m-d H:i:s', $rows[0][1]) : null;
             $isLive = $this->isLiveNow($user->id, $lastSeen);
             $nowTitle = ($isLive && $rows) ? $rows[0][3] : null;
             $nowClass = ($isLive && $rows) ? $rows[0][2] : null;
@@ -98,7 +98,7 @@ class DashboardQueryService
             $nowTs = $to->getTimestamp();
             $perSiteByHostname = [];
             foreach (array_slice($rows, 0, 10) as $row) {
-                $from = \DateTimeImmutable::createFromFormat('U', (string) $row[0]);
+                $rowStart = \DateTimeImmutable::createFromFormat('U', (string) $row[0]);
                 $durationSeconds = $row[1] - $row[0];
                 $durationMinutes = (int) round($durationSeconds / 60);
                 $duration = $durationMinutes < 1 ? 'less than 1 min' : $durationMinutes . ' min';
@@ -106,7 +106,7 @@ class DashboardQueryService
                     'user' => $user->id,
                     'from' => $row[0],
                     'to' => $row[1],
-                    'time' => $from ? $from->format('H:i') : (string) $row[0],
+                    'time' => $rowStart ? $rowStart->format('H:i') : (string) $row[0],
                     'duration' => $duration,
                     'class' => $row[2],
                     'title' => $row[3],

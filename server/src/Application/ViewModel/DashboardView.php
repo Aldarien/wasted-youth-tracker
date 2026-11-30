@@ -5,7 +5,7 @@ namespace Zieren\WYT\Application\ViewModel;
 final class DashboardView
 {
     /**
-     * @param array<int, array{user: string, from: string, to: string, class: string, title: string}> $recentActivity
+     * @param array<int, array{user: string, from: int, to: int, time: string, duration: string, class: string, title: string, site: string|null}> $recentActivity
      * @param array<int, array{user: string, seconds: int, title: string, lastSeen: string}> $unclassified
      * @param array<string, ChildStatusView> $children
      * @param array<int, array{user: string, site: string, seconds: int, lastSeen: int}> $perSite

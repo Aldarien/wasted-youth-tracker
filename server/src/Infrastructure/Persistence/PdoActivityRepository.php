@@ -196,8 +196,8 @@ class PdoActivityRepository implements
         $result = [];
         foreach ($rows as $row) {
             $result[] = [
-                date('Y-m-d H:i:s', (int) $row['from_ts']),
-                date('Y-m-d H:i:s', (int) $row['to_ts']),
+                (int) $row['from_ts'],
+                (int) $row['to_ts'],
                 $row['name'],
                 $row['title'],
                 $row['hostname'],
