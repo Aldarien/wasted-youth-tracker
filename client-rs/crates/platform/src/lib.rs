@@ -1,0 +1,13 @@
+//! Windows adapters for the client service, kept thin and behind traits so `wyt-core` stays
+//! testable. The real implementations live in [`win`] and exist only under `cfg(windows)`; on
+//! other targets the crate still compiles (traits, pure logic, fakes) so Linux checks keep
+//! working. Behaviour of the real API calls is verified with `MANUAL-CHECKS.md`.
+
+pub mod error;
+pub mod windows_enum;
+
+#[cfg(windows)]
+pub mod win;
+
+pub use error::{ErrorKind, PlatformError, Result};
+pub use windows_enum::{should_enumerate, HiddenPolicy, WindowEnumerator, WindowFlags};
