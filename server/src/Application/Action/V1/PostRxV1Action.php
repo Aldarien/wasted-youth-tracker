@@ -5,13 +5,14 @@ namespace Zieren\WYT\Application\Action\V1;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Zieren\WYT\Application\Service\RxService;
+use Zieren\WYT\Domain\Clock;
 
 /**
  * POST /v1/rx, see docs/api/v1.md section 4.3.
  */
 class PostRxV1Action
 {
-    public function __construct(private readonly RxService $rxService)
+    public function __construct(private readonly RxService $rxService, private readonly Clock $clock)
     {
     }
 
@@ -42,6 +43,12 @@ class PostRxV1Action
             $parsed->hostnames
         );
 
-        return ApiError::response($response, 501, 'not_implemented', 'Response not wired yet.');
+        $payload = RxV1Response::toArray(
+            $result,
+            $this->clock->now()->getTimestamp(),
+            count($parsed->titles)
+        );
+        $response->getBody()->write(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
     }
 }
