@@ -5,10 +5,12 @@ pub mod action;
 pub mod clock;
 pub mod doom;
 pub mod filter;
+pub mod offline;
 pub mod warn;
 
 pub use action::{Action, LimitTitle};
 pub use clock::{Clock, FakeClock, SystemClock};
 pub use doom::{DoomSettings, DoomTracker, WindowLookup};
 pub use filter::{Config, ProcessFilter, RawWindow, Window, DEFAULT_IGNORE_PROCESSES};
+pub use offline::OfflineTracker;
 pub use warn::{WarnTracker, DEFAULT_WARN_SECONDS};
