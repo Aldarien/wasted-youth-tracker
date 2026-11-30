@@ -26,7 +26,7 @@ This means Wasted Youth Tracker takes a bit of work to set up, but it can classi
 
 Parents can see a history of the window titles of all programs the kid has been running. You can discuss what your kid was up to with your spouse and/or the kid themselves.
 
-Wasted Youth Tracker is a client/server application with a web UI for the parents and a small client application for the kid. The client runs on Microsoft Windows, the server is written in PHP (requires PHP 7.3+) and uses a MySQL database. You can use regular server hosting or a Raspberry Pi in your home network (which avoids sending usage data to any remote system).
+Wasted Youth Tracker is a client/server application with a web UI for the parents and a small client application for the kid. The client runs on Microsoft Windows, the server is written in PHP (requires PHP 8.4+) and uses a MySQL database. You can use regular server hosting or a Raspberry Pi in your home network (which avoids sending usage data to any remote system).
 
 ### How It Works
 
@@ -63,7 +63,7 @@ Since the procject is in flux, these instructions are somewhat general and will 
 
 The server component can be installed on a standard shared web server. You can also run your own server, e.g. a Raspberry Pi.
 
-1. Make sure PHP 7.3+ is supported.
+1. Make sure PHP 8.4+ is supported.
 1. Create a new database on your server.
 2. Download the latest [release](https://github.com/zieren/wasted-youth-tracker/releases) and unzip it.
 3. Upload the contents of the `server/` directory to a directory on your web server.
