@@ -1,0 +1,276 @@
+# Backlog
+
+Derived from [IMPROVEMENT-PLAN.md](IMPROVEMENT-PLAN.md). Every subtask is one atomic change:
+one commit, one concern, one clear "done" check. Branch naming: one `feature/<name>` per
+**task**; subtasks are the commits inside it (gitflow: merge to `develop` with `--no-ff`).
+
+Legend: `T` = task, `T.n` = subtask, `after:` = must be done first. Checks that touch the
+database run only against a disposable test DB (never the dev DB).
+
+---
+
+## P0 - Hygiene
+
+### P0-1 PHP constraint and ignores (`feature/hygiene-basics`)
+- P0-1.1 Add `"require": {"php": "^8.4"}` to `server/composer.json`; refresh `composer.lock` hash. Done: `composer validate` passes.
+- P0-1.2 Add `server/logs/` to `server/.gitignore`. Done: running the app leaves `git status` clean.
+
+### P0-2 Dashboard query tests (`feature/dashboard-tests`)
+- P0-2.1 Add in-memory fake `ActivityQueryRepository` for tests. Done: fake implements the interface, PHPStan clean.
+- P0-2.2 Test `isLiveNow` threshold (live / just past threshold / never seen).
+- P0-2.3 Test per-site seconds are clipped to today and capped at "now".
+- P0-2.4 Test per-site `lastSeen` is the max end timestamp per hostname.
+- P0-2.5 Regression test: two users in one run, second user's queries use the original `$from` (shadowing bug).
+- P0-2.6 Test recent-activity feed: 10-row cap, `time` and `duration` formatting ("less than 1 min").
+
+### P0-3 CI covers frontend (`feature/ci-frontend`)
+- P0-3.1 Add a CI step: `npm ci` and `npm run test:frontend` in `server/`.
+- P0-3.2 Add a CI step: `npm run build:assets`, then fail if `git diff --exit-code public/assets` is non-empty. Done: stale assets fail the build.
+
+### P0-4 Test gate script (`feature/test-gate`)
+- P0-4.1 Write `server/scripts/test-gate.sh`: start disposable MySQL on a private network, wait for health, run PHPStan then PHPUnit, always tear down.
+- P0-4.2 Add a PowerShell wrapper `test-gate.ps1` that calls the same containers.
+- P0-4.3 Document the gate in `README.md` and state that tests never target the dev DB.
+
+### P0-5 Rewrite `text.md` install docs (`feature/docs-install`)
+- P0-5.1 Remove the upstream-only steps (`common/config-sample.php`, shared-host upload, `.htaccess`).
+- P0-5.2 Write the Docker + `.env` install and migration steps.
+- P0-5.3 Update the "How it works / status" sections for the current UI (wizard, feed, Sites).
+- P0-5.4 Add a short client-install placeholder that links to the future Rust installer (P3-14).
+
+---
+
+## P1 - Security (after: P0-4)
+
+### P1-1 Parent accounts and sessions (`feature/parent-auth`)
+- P1-1.1 Migration: `parents` table (id, username, password_hash, created_at).
+- P1-1.2 `Parent` entity + `ParentRepositoryInterface` + `PdoParentRepository` with tests.
+- P1-1.3 `PasswordHasher` wrapper (Argon2id via `password_hash`) with unit test.
+- P1-1.4 Session service: start, regenerate id on login, secure cookie flags (HttpOnly, SameSite=Lax, Secure when TLS).
+- P1-1.5 `LoginCommand` + handler; failed-login result is generic (no user enumeration).
+- P1-1.6 `GET/POST /login` and `POST /logout` actions + Twig login view.
+- P1-1.7 `RequireParentSession` middleware on `/` (GET and POST); `/rx`, `/config`, `/health`, `/ready` exempt for now.
+- P1-1.8 First-run setup: if no parent exists, show "create the first parent" form (one-time, then disabled).
+- P1-1.9 Setting `AUTH_MODE=session|proxy`; `proxy` skips the middleware (current behavior). Test both.
+
+### P1-2 CSRF and rate limiting (after: P1-1)
+- P1-2.1 CSRF token service (per-session token, constant-time compare).
+- P1-2.2 Twig helper that adds the hidden field; add to every existing POST form.
+- P1-2.3 CSRF middleware on `POST /` and `/logout`; test rejection with missing/bad token.
+- P1-2.4 Login throttle: migration for attempt log, lockout after N failures per username+IP window, unit test with `FrozenClock`.
+
+### P1-3 TLS and headers (independent)
+- P1-3.1 HSTS header when `FORCE_HTTPS=true`; test in `SecurityHeadersMiddleware` tests.
+- P1-3.2 Redirect HTTP -> HTTPS in the middleware when forwarded-proto is http and `FORCE_HTTPS=true`.
+- P1-3.3 Document Raspberry Pi / LAN setup with a reverse proxy and local CA.
+
+### P1-4 Audit log (after: P1-1)
+- P1-4.1 Migration: `audit_log` (id, parent_id, action, subject, detail, created_at).
+- P1-4.2 `AuditLogger` port + PDO implementation + test.
+- P1-4.3 Record unlock/override changes.
+- P1-4.4 Record block/rule/class/limit changes (command bus decorator, one place).
+- P1-4.5 Read-only "Activity of parents" view in the UI.
+
+### P1-5 Device enrollment, server side (after: P1-1, P2-1)
+- P1-5.1 Migration: `devices` (id, name, public_key, created_at, last_seen_at, revoked_at).
+- P1-5.2 Migration: `enrollment_tokens` (token_hash, device_id, expires_at, used_at).
+- P1-5.3 `Device` entity + repository interface + PDO implementation + tests.
+- P1-5.4 `EnrollmentTokenService`: generate (random 32 bytes), store hash only, expire in 24 h; unit tests with `FrozenClock`.
+- P1-5.5 "Add device" command + UI form that shows the token once.
+- P1-5.6 `POST /v1/enroll`: validate token, store public key, burn token; reject reuse and expiry.
+- P1-5.7 `SignatureVerifier` (Ed25519 via sodium): canonical string = method, path, timestamp, nonce, body hash; unit tests with known vectors.
+- P1-5.8 Nonce store (migration + repo) and replay rejection within the 5 min window.
+- P1-5.9 `DeviceAuthMiddleware` for `/v1/rx` and `/v1/config`; sets the authenticated device on the request.
+- P1-5.10 Revoke-device command + UI button; revoked key is rejected.
+- P1-5.11 Devices list in the UI (name, last seen, status).
+
+### P1-6 Account mapping (after: P1-5)
+- P1-6.1 Migration: `device_accounts` (device_id, windows_sid, windows_name, user_id nullable, mode `tracked|untracked|unassigned`).
+- P1-6.2 Entity/repository for device accounts + tests.
+- P1-6.3 Resolve the child in `RxService` from (device, SID) instead of the posted user name; unit tests for tracked, untracked, unassigned.
+- P1-6.4 Auto-create an `unassigned` row on first sight of an unknown SID.
+- P1-6.5 UI: map account to a child / mark untracked.
+- P1-6.6 Default limit option for unassigned accounts (config key + enforcement in `/v1/config`).
+- P1-6.7 Dashboard card "Unassigned accounts" (also P4-4).
+- P1-6.8 Docs: "one Windows account per child".
+
+---
+
+## P2 - Client API contract
+
+### P2-1 Spec and versioning
+- P2-1.1 Write `docs/api/v1.md`: `/v1/enroll`, `/v1/config`, `/v1/rx` request/response JSON, errors, signature headers.
+- P2-1.2 Add machine-readable `docs/api/openapi.yaml` matching the spec.
+- P2-1.3 Route group `/v1` in `bootstrap/routes.php` (handlers stubbed to current services).
+
+### P2-2 JSON `/v1/rx`
+- P2-2.1 `PostRxV1Action`: parse JSON body (UTF-8), validate with explicit errors (400 with code).
+- P2-2.2 Map the payload to the existing `RxService::handle` inputs (titles, hostnames, process names, last error).
+- P2-2.3 Response as JSON (limits, remaining time, doomed titles) built from the same service result.
+- P2-2.4 Integration test: JSON round trip equals the legacy text behavior for the same fixture.
+
+### P2-3 JSON `/v1/config`
+- P2-3.1 `GetConfigV1Action` returning client settings as JSON.
+- P2-3.2 Move client defaults to server config: `ignore_processes`, `watch_processes`, `grace_period_seconds`, `kill_after_seconds`, `offline_grace_period_seconds`, `warn_seconds` (replaces AHK constant 300).
+- P2-3.3 Expose these defaults in the admin UI (read-only first).
+
+### P2-4 Contract tests
+- P2-4.1 Shared JSON fixtures under `docs/api/fixtures/` (request, expected response).
+- P2-4.2 PHPUnit test replaying fixtures against the v1 actions.
+- P2-4.3 Export the same fixtures for the Rust client tests (P3-3.4).
+
+### P2-5 Legacy removal (at the Rust release, after: P3-14)
+- P2-5.1 Delete `POST /rx`, `GET /config`, `PostRxAction`, `GetConfigAction`, and their tests.
+
+---
+
+## P3 - Rust client (spec from AHK source; AHK is never run)
+
+### P3-1 Behavior spec (docs only)
+- P3-1.1 Read the whole AHK script and write `docs/client-behavior.md`: sampling and window enumeration (`GetAllWindows`).
+- P3-1.2 Spec the limit status flow (`DoTheThing`): remaining time, warn, doom.
+- P3-1.3 Spec `TerminateWindow` / `TerminateProcess` / `DoomWindow` (title match, close, kill).
+- P3-1.4 Spec offline handling (`HandleOffline`) and error reporting (`LogError`, last log line).
+- P3-1.5 Spec the GUI/sounds (status window, time-low, time-up) and `ShutdownTime` snippet (#52).
+- P3-1.6 Turn each spec line into a numbered test case ID list (`CB-001...`) used by later tasks.
+
+### P3-2 Workspace scaffold (`client-rs/`)
+- P3-2.1 Cargo workspace: crates `core` (pure logic), `service`, `helper`, `ipc`, `installer`.
+- P3-2.2 CI job: `cargo fmt --check`, `clippy -D warnings`, `cargo test` on windows-latest.
+- P3-2.3 `Clock` trait + fake for tests in `core`.
+
+### P3-3 Core: protocol and config
+- P3-3.1 Types for `/v1/config` and `/v1/rx` (serde) with unit tests.
+- P3-3.2 Request signer (Ed25519, canonical string identical to `SignatureVerifier`) with shared test vectors.
+- P3-3.3 Config merge: server config over built-in defaults.
+- P3-3.4 Replay the P2-4 fixtures in Rust tests.
+
+### P3-4 Core: enforcement state machine (pure, no OS)
+- P3-4.1 Doomed-window tracker: "time up" -> grace -> close -> kill transitions (CB tests).
+- P3-4.2 Title-match guard: only doom if the title still equals the doomed title.
+- P3-4.3 Warning tracker: warn once per limit when remaining <= `warn_seconds`.
+- P3-4.4 Ignore/watch process filtering.
+- P3-4.5 Offline tracker: single failure tolerated; close all after `offline_grace_period_seconds`.
+- P3-4.6 `disable_enforcement` behavior (no actions emitted).
+
+### P3-5 Windows adapters (service side)
+- P3-5.1 Enumerate top-level visible windows (title, PID, process name) via `windows-rs`; include the hidden-window decision from the spec.
+- P3-5.2 Foreground window + idle time (`GetLastInputInfo`).
+- P3-5.3 `WindowCloser` (WM_CLOSE) and `ProcessKiller` implementations behind traits.
+- P3-5.4 Watch-process detection for windowless processes.
+- P3-5.5 Browser hostname extraction (parity with `hostname` in AHK tab titles; document the method).
+
+### P3-6 Service
+- P3-6.1 Windows service skeleton (`windows-service`): start/stop, run as SYSTEM, event-log logging.
+- P3-6.2 Main loop: sample every `sample_interval_seconds`, call core, send `/v1/rx`.
+- P3-6.3 Request signing with the device key; HTTPS client with timeout and retry rules from the spec.
+- P3-6.4 Apply server response: update limits, drive the enforcement state machine, emit actions.
+- P3-6.5 Standby/resume handling (single failed request after resume does not count as offline).
+
+### P3-7 Key and storage
+- P3-7.1 Generate Ed25519 key on first run.
+- P3-7.2 Store the private key SYSTEM-only (DPAPI machine scope); ACL on `%ProgramData%\WYT\`.
+- P3-7.3 Enrollment: send token + public key to `/v1/enroll`; persist device id; delete the token.
+
+### P3-8 Session helper and IPC
+- P3-8.1 Named-pipe server in the service with ACL restricted to the interactive user + SYSTEM.
+- P3-8.2 Helper process per session (launched at logon): connects, reports the Windows account SID/name (read from the process token).
+- P3-8.3 Service reads the account from the session token itself, not from the helper's claim; helper claims are ignored.
+- P3-8.4 IPC messages: `ShowWarning`, `ShowTimeUp`, `ShowStatus`, `CloseWindow(hwnd)` with tests over the codec.
+- P3-8.5 Helper auto-restart/launch via the service when a session starts (`WTSQuerySessionInformation` + `CreateProcessAsUser`).
+
+### P3-9 Helper UI
+- P3-9.1 Time-low dialog (parity CB ids).
+- P3-9.2 Time-up dialog listing the doomed windows (parity CB ids).
+- P3-9.3 Status window with remaining time per limit.
+- P3-9.4 Sounds (decide system sounds vs bundled audio, per the AHK TODO).
+- P3-9.5 Error/debug window (shown only when `disable_enforcement` is set).
+
+### P3-10 Offline and caching
+- P3-10.1 Encrypted local queue for unsent activity (file store, bounded size).
+- P3-10.2 Flush the queue in order after reconnect; idempotent keys so the server can dedupe.
+- P3-10.3 Cache limits and the account-to-child mapping; enforce from cache while offline.
+
+### P3-11 Server: offline batch support (after: P2-2)
+- P3-11.1 Accept batches with client timestamps on `/v1/rx`; reject clock skew over a limit.
+- P3-11.2 Idempotency key dedupe (migration + test).
+
+### P3-12 Installer
+- P3-12.1 `cargo-wix` MSI: installs service + helper, registers the service, autostart, `%ProgramData%` ACLs.
+- P3-12.2 MSI properties `ENROLL_TOKEN` and `SERVER`; enrollment runs at install end.
+- P3-12.3 Parent-only uninstall (requires a server-issued uninstall code; document the offline case).
+- P3-12.4 Code signing in CI (secret in the CI vault; the server never holds the key).
+- P3-12.5 Upgrade path: in-place MSI upgrade keeps the key and device id.
+
+### P3-13 One-click bootstrapper (optional, after: P3-12)
+- P3-13.1 Tiny signed bootstrapper that reads the token from the Authenticode unsigned-attribute area.
+- P3-13.2 Server endpoint `GET /devices/{id}/installer`: copies the signed bootstrapper and writes the token into the attribute area; test that the signature still validates.
+- P3-13.3 "Download installer" button in the UI.
+
+### P3-14 Parity sign-off and AHK retirement (after: P3-1 to P3-12)
+- P3-14.1 Manual checklist on a real Windows PC, one row per `CB-xxx` ID, recorded in `docs/client-parity.md`.
+- P3-14.2 Fix gaps found; re-run only failed rows.
+- P3-14.3 Delete `client/` (AHK script, `wasted.ini.example`, `snippets/`).
+- P3-14.4 Remove the legacy endpoints (P2-5).
+- P3-14.5 Update `text.md` client install section for the MSI (P0-5.4).
+
+---
+
+## P4 - Parent experience (after: P1-6)
+
+### P4-1 Weekly report
+- P4-1.1 Report query: time per class and top sites per child for the last 7 days.
+- P4-1.2 HTML report view in the UI.
+- P4-1.3 Email sender port + SMTP implementation + config.
+- P4-1.4 Scheduled command (`bin/send-weekly-report.php`) + docs for cron.
+
+### P4-2 Alerts
+- P4-2.1 Alert rule model (limit reached, device offline > N min, unclassified spike).
+- P4-2.2 Evaluate rules in a command run on each `/v1/rx`.
+- P4-2.3 Notification channel: in-UI banner first.
+- P4-2.4 Notification channel: email.
+
+### P4-3 Charts and export
+- P4-3.1 Daily time per child query (30 days).
+- P4-3.2 Trend chart in the UI.
+- P4-3.3 Side-by-side children comparison.
+- P4-3.4 CSV export of activity history.
+
+### P4-4 Unassigned accounts prompt (= P1-6.7)
+
+### P4-5 Rule suggestions
+- P4-5.1 Suggest a regex from the most common unclassified titles.
+- P4-5.2 One-click "create rule from suggestion" using the existing flow.
+
+### P4-6 Mobile pass
+- P4-6.1 Audit the dashboard at 375 px; list breakages.
+- P4-6.2 Fix cards and tables; add a frontend test where practical.
+
+---
+
+## P5 - Operations
+
+### P5-1 Metrics
+- P5-1.1 `/metrics` endpoint (requests, errors, DB errors) behind auth or a token.
+- P5-1.2 Client last-seen lag gauge per device.
+
+### P5-2 Backup/restore
+- P5-2.1 `bin/backup.sh` (mysqldump with timestamp).
+- P5-2.2 `bin/restore.sh` + a documented restore drill run against a disposable DB.
+
+### P5-3 Retention in the UI
+- P5-3.1 Expose the retention (pruning) settings in the admin UI.
+- P5-3.2 Show next/last prune results.
+
+### P5-4 Release process
+- P5-4.1 Docs for `release/<version>`: squash, tag, merge back (per the gitflow notes).
+- P5-4.2 CI job to build and publish a Docker image on tags.
+- P5-4.3 CI job to attach the signed MSI to the release.
+
+---
+
+## Suggested start
+
+1. P0-1, P0-2, P0-3, P0-4, P0-5 (any order, each independent).
+2. P2-1 (spec) then P1-1 and P1-5 in parallel; P3-1 (docs only) can start at once.
+3. P3-2 to P3-4 are pure logic and can proceed before the server enrollment is done.
