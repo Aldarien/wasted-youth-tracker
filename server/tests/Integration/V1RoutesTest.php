@@ -27,7 +27,7 @@ final class V1RoutesTest extends TestCase
         $this->assertSame(400, $response->getStatusCode());
     }
 
-    public function testRxDelegatesToLegacyServiceAndRejectsEmptyBody(): void
+    public function testRxRejectsEmptyBodyWithInvalidRequest(): void
     {
         $response = $this->app()->handle(new ServerRequest('POST', '/v1/rx'));
 
