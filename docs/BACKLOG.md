@@ -269,8 +269,72 @@ database run only against a disposable test DB (never the dev DB).
 
 ---
 
-## Suggested start
+## Execution plan (parallel lanes and critical path)
 
-1. P0-1, P0-2, P0-3, P0-4, P0-5 (any order, each independent).
-2. P2-1 (spec) then P1-1 and P1-5 in parallel; P3-1 (docs only) can start at once.
-3. P3-2 to P3-4 are pure logic and can proceed before the server enrollment is done.
+### Critical path (longest dependency chain, so it sets the finish date)
+
+`P3-1 spec` -> `P3-4 enforcement core` -> `P3-6 service` -> `P3-8 session helper + IPC`
+-> `P3-9 helper UI` / `P3-12 installer` -> `P3-14 parity sign-off + AHK retirement` -> `P2-5`.
+
+Everything else either feeds this chain (P2-1, P1-5, P3-3, P3-5, P3-7, P3-11) or runs beside it.
+Anything on the critical path starts on day 1; anything off it is used to fill idle time.
+
+### Dependency corrections found while scheduling
+
+- **P4 mostly does not depend on P1-6.** Only P4-4 (unassigned prompt) and the device parts of
+  P4-2/P5-1.2 need devices. P4-1, P4-3, P4-5, P4-6 can start right after P0.
+- **P1-5.7 (signature verifier + test vectors) is an early dependency of P3-3.2.** Pull it out
+  of P1-5 and do it right after P2-1.1 so the Rust signer can be tested against it.
+- **P3-4 (state machine) and P3-5 (adapters) need only the spec and the scaffold**, not the server.
+- **P1-2.2 (CSRF field in every form) touches every Twig form.** Schedule it before the UI-heavy
+  tasks (P4-1, P4-3, P4-5, P4-6, P1-6.5) to avoid merge conflicts in `index.twig`.
+
+### Lanes (one person or agent each; lanes touch different files)
+
+| Lane | Focus | Files mostly touched |
+|------|-------|----------------------|
+| A | Rust client | `client-rs/**`, `docs/client-*.md` |
+| B | Server platform: API, auth, devices | `server/src/**`, migrations, `docs/api/**` |
+| C | Parent UX, ops, docs, hardening | `server/resources/**`, `bin/**`, CI, README |
+
+### Waves
+
+A wave starts when its listed dependencies are merged; items inside one wave run in parallel.
+
+| Wave | Lane A (critical) | Lane B | Lane C |
+|------|-------------------|--------|--------|
+| 0 | P3-1 spec, P3-2 scaffold | P2-1 API spec, P0-1, P0-2 | P0-3, P0-4, P0-5, P1-3 |
+| 1 | P3-4 enforcement core | P1-5.7 verifier + vectors, P2-2 JSON rx, P2-3 JSON config, P1-1 parent auth | P5-2 backup, P5-3 retention, P5-4.1-4.2 release docs/Docker |
+| 2 | P3-3 protocol (needs P1-5.7), P3-5 adapters | P2-4 contract fixtures, P1-5 rest (enrollment, nonces, revoke) | P1-2 CSRF/throttle, P1-4 audit log |
+| 3 | P3-6 service, P3-7 key + enroll | P1-6 account mapping, P3-11 batch/idempotency | P4-1 weekly report, P4-3 charts/export, P4-5 rule suggestions |
+| 4 | P3-8 helper + IPC, P3-10 offline queue | (free: support Lane A integration) | P4-2 alerts, P4-4 unassigned prompt, P5-1 metrics |
+| 5 | P3-9 helper UI, P3-12 installer | (free) | P4-6 mobile pass |
+| 6 | P3-14 parity sign-off, AHK deleted | P2-5 legacy removal | P5-4.3 attach MSI to release |
+| optional | P3-13 one-click bootstrapper | | |
+
+### Milestones
+
+1. **M1 - Server ready for clients** (end of wave 2): signed `/v1/rx` and `/v1/config`, enrollment,
+   revocation, contract fixtures green.
+2. **M2 - Walking skeleton** (wave 3): the Rust service enrolls, signs and posts one real sample
+   to the server, with no UI and no enforcement. Proves the whole path early; catch signature
+   and encoding mismatches before the UI work piles on.
+3. **M3 - Enforcement works** (wave 4): service closes and kills windows from the state machine
+   on a real PC; offline cache works.
+4. **M4 - Shippable** (wave 6): MSI installs on a clean PC, parity checklist passed, `client/` removed.
+
+### What to defer to shorten the path
+
+- P3-13 (bootstrapper) is optional and needs a signing flow; the `msiexec ENROLL_TOKEN=` command
+  from P3-12.2 is enough for M4.
+- P4-2 email alerts, P4-3.3 comparison view, P5-1 metrics: ship after M4.
+- P1-4 audit log and P1-2.4 login throttle can slip one wave without delaying the client.
+
+### Parallel-work rules
+
+- One writer per file set: Lane A never edits `server/`; Lane B owns migrations (number them to avoid
+  collisions); Lane C owns `index.twig` and CSS, so Lane B's UI hooks (P1-5.5, P1-6.5) go through Lane C
+  or are scheduled after P1-2.
+- Each task is one `feature/<name>` branch off `develop`; merge `--no-ff`; rebase on `develop`
+  before merging so wave N+1 starts from a clean base.
+- DB-touching tests run only through `scripts/test-gate.sh` (P0-4); land P0-4 in wave 0.
