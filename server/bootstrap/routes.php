@@ -13,6 +13,7 @@ use Zieren\WYT\Application\Action\GetReadinessAction;
 use Zieren\WYT\Application\Action\V1\EnrollAction;
 use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
 use Zieren\WYT\Application\Action\V1\PostRxV1Action;
+use Zieren\WYT\Infrastructure\Http\RequireParentSession;
 
 return static function (App $app) {
     $app->get('/health', static function ($request, $response) {
@@ -22,8 +23,8 @@ return static function (App $app) {
             ->withStatus(200);
     });
     $app->get('/ready', GetReadinessAction::class);
-    $app->get('/', GetIndex::class);
-    $app->post('/', PostIndex::class);
+    $app->get('/', GetIndex::class)->add(RequireParentSession::class);
+    $app->post('/', PostIndex::class)->add(RequireParentSession::class);
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
     $app->get('/login', GetLoginAction::class);
