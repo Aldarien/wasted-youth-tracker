@@ -4,6 +4,9 @@ use Slim\App;
 use Slim\Routing\RouteCollectorProxy;
 use Zieren\WYT\Application\Action\GetConfigAction;
 use Zieren\WYT\Application\Action\GetIndex;
+use Zieren\WYT\Application\Action\GetLoginAction;
+use Zieren\WYT\Application\Action\PostLoginAction;
+use Zieren\WYT\Application\Action\PostLogoutAction;
 use Zieren\WYT\Application\Action\PostIndex;
 use Zieren\WYT\Application\Action\PostRxAction;
 use Zieren\WYT\Application\Action\GetReadinessAction;
@@ -23,6 +26,9 @@ return static function (App $app) {
     $app->post('/', PostIndex::class);
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
+    $app->get('/login', GetLoginAction::class);
+    $app->post('/login', PostLoginAction::class);
+    $app->post('/logout', PostLogoutAction::class);
 
     // Client API v1, see docs/api/v1.md. Handlers are stubs until P1-5 / P2-2 / P2-3.
     $app->group('/v1', static function (RouteCollectorProxy $v1) {
