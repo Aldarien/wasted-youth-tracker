@@ -32,7 +32,17 @@ Application logs are emitted as JSON to stderr and written to rotating files suc
 `/health` provides a lightweight liveness check and `/ready` verifies database
 availability for deployment readiness checks.
 
-Run checks with `vendor/bin/phpstan analyse` and `vendor/bin/phpunit`.
+Run the checks through the test gate, which starts a disposable MySQL container,
+runs `vendor/bin/phpstan analyse` and `vendor/bin/phpunit`, and removes everything
+afterwards (needs Docker):
+
+```sh
+server/scripts/test-gate.sh        # or server/scripts/test-gate.ps1 on Windows
+```
+
+Never run the tests against the dev database: the suite resets and truncates
+tables. Only run `vendor/bin/phpunit` directly if `DB_*` points at a throwaway
+test database.
 
 To review the UI locally through the development Nginx proxy:
 
