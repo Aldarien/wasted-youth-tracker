@@ -6,3 +6,4 @@
 tests/config_tests.php
 **/*.env
 **/.phpunit.cache/
+logs/
