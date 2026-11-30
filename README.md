@@ -32,6 +32,8 @@ Application logs are emitted as JSON to stderr and written to rotating files suc
 `/health` provides a lightweight liveness check and `/ready` verifies database
 availability for deployment readiness checks.
 
+For HTTPS on a home network (Raspberry Pi / LAN) see `docs/tls-lan.md`.
+
 Run the checks through the test gate, which starts a disposable MySQL container,
 runs `vendor/bin/phpstan analyse` and `vendor/bin/phpunit`, and removes everything
 afterwards (needs Docker):
