@@ -368,3 +368,214 @@ Not wired into the main script (a snippet). `ShutdownTime()`:
    of `-11644473600`; the Rust version must return `None`.
 6. The Rust service can use the Windows event log / service-stop events as an alternative; the registry value
    is only written on a clean shutdown.
+
+## 8. Test cases (`CB-nnn`)
+
+Conventions: "Input" is the state/stimulus, "Expected" the observable result of one sample or timer firing.
+`G`=`grace_period_seconds` (30), `K`=`kill_after_seconds` (10), `O`=`offline_grace_period_seconds` (60). Times are
+seconds on an injectable clock. "AHK" gives the source line(s) the case is derived from. Cases marked **[quirk]**
+document AHK behavior the Rust client intentionally changes (see section 9); they are kept so the decision is
+explicit, and the Rust tests assert the *resolved* behavior given in the Expected column.
+
+### 8.1 Startup and config (section 1)
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-001 | No config from server | `sample_interval=15, grace=30, kill_after=10, offline_grace=60, disable_enforcement=0, watch={}` | L39,L43,L46,L57,L60,L63 |
+| CB-002 | No config from server | ignore set is exactly `explorer.exe, AutoHotkey.exe, Wasted Youth Tracker.exe, LogiOverlay.exe` (Rust: the Rust binary names replace the AHK ones) | L51-L54 |
+| CB-003 | Config `grace_period_seconds\n45` | `grace=45`; other defaults unchanged | L495 |
+| CB-004 | Config `ignore_process\nfoo.exe` | ignore set = defaults + `foo.exe` | L492-L493 |
+| CB-005 | Config key `ignore_process2` (prefix match) | treated as ignore entry | L492 |
+| CB-006 | Config `watch_process1\nspotify.exe=Spotify` | `watch[spotify.exe]="Spotify"` | L483-L488 |
+| CB-007 | Config `watch_process\n a.exe = My Title ` | name and title trimmed: `a.exe` -> `My Title` | L486-L487 |
+| CB-008 | Config `watch_process\na=b=c` | last `=` splits: name `a=b`, title `c` | L484-L488 |
+| CB-009 | Config `watch_process\nnoequals` | entry ignored; one error line `Ignoring invalid value for option watch_process: 'noequals'`, logged with GUI | L489-L490,L498-L499 |
+| CB-010 | Config with 2 invalid watch values | one `LogError` call with the two messages joined by `\n` | L498-L499 |
+| CB-011 | Config response has an odd number of lines | defaults kept; error `...failed to parse response` logged with GUI | L471-L475 |
+| CB-012 | Config request returns HTTP 500 | defaults kept; `HTTP 500: <text>` logged with GUI | L416-L419,L475 |
+| CB-013 | Config fetched OK | fetched once at startup; never refetched later | L65 |
+| CB-014 | Config `disable_enforcement\n1` | tray icon shown; terminations are replaced by debug GUI | L73-L74,L101-L104 |
+| CB-015 | Startup, log file with last line `X` | first `/rx` body line 2 is `X` | L7,L210 |
+| CB-016 | Startup, no log file | first `/rx` body line 2 is empty | L553-L560 |
+| CB-017 | Startup | first sample runs immediately, then every `sample_interval_seconds` | L503-L507 |
+| CB-018 | Startup, server down | no dooming until `now - start > O` | L21,L426 |
+| CB-019 | Unknown config key `foo\nbar` | stored as raw string, no error | L495 |
+
+### 8.2 Sampling and enumeration (section 2)
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-020 | One visible window "Notepad", process `notepad.exe` | `windows = {"Notepad": ids=[1], name=notepad.exe}` | L157-L172 |
+| CB-021 | Window with empty title | excluded | L165 |
+| CB-022 | Window of process in ignore set | excluded; name compare is case-insensitive | L165 |
+| CB-023 | Hidden (non-visible) window | excluded | L68 |
+| CB-024 | Dialog "Open File" owned by window "Editor" | reported as title "Editor" (root owner), not "Open File" | L160-L163 |
+| CB-025 | Two windows, same title | one entry, `ids=[a,b]` | L168-L172 |
+| CB-026 | Two owned windows resolving to the same root | `ids` contains the root once (Rust fix) **[quirk]** | L171 |
+| CB-027 | Same title from two different processes | `name` = process of the first seen | L169 |
+| CB-028 | Root title non-empty but the dialog's own title empty | still included under root title | L163,L165 |
+| CB-029 | Watched `a.exe` -> "A", process running, no window titled "A" | entry "A": `ids=[], pid=<pid>, name=a.exe` | L176-L181 |
+| CB-030 | Watched process not running | no entry | L177 |
+| CB-031 | Watched process running, a real window already titled "A" | entry keeps `ids` and `name`, gains `pid` | L182-L185 |
+| CB-032 | Several instances of a watched process | one PID (the first) | L177-L180 |
+| CB-033 | Watched process is also in ignore set | still injected (ignore applies to windows only) | L165,L176 |
+| CB-034 | Windows "b", "A", "c" | request titles sent in sorted key order `A, b, c` (case-insensitive) | L200-L202 |
+| CB-035 | Request body for user `kevin`, last error `E`, titles `A`,`B` | `kevin\nE\nA\nB` | L210 |
+| CB-036 | No windows, no last error | body `kevin\n` | L198-L210 |
+| CB-037 | Title containing `\n` | newline replaced/stripped before sending (Rust fix) **[quirk]** | L198-L201 |
+| CB-038 | Request | `POST <url>/rx/` with basic auth, synchronous | L207-L210,L412 |
+
+### 8.3 Status flow (section 3)
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-040 | Response `1;0;600;3600;a;b;Games\n\n1` for title "Game" | limit 1 remaining 600, title "Game" -> limit 1; no GUI, nothing doomed | L231-L256,L288-L290 |
+| CB-041 | Limit line `1;1;600;3600;s1;s2;Name;with;semi` | `name = "Name;with;semi"` | L238 |
+| CB-042 | remaining = 300 | time low (inclusive) | L279 |
+| CB-043 | remaining = 301 | not low; `WARNED_LIMITS[id]` cleared | L288-L289 |
+| CB-044 | remaining = 1 | time low | L279 |
+| CB-045 | remaining = 0 | time up, doom (inclusive) | L272 |
+| CB-046 | remaining = -5 | time up, doom | L272 |
+| CB-047 | Title "T" maps to limits 1 and 2, both time up | `timeUp` has 2 rows; window doomed once | L273-L278,L442 |
+| CB-048 | Title "T" time-up on limit 1 and low on limit 2 | row in both `timeUp` and `timeLow`; doomed | L271-L287 |
+| CB-049 | Limit time up, no active titles | nothing doomed, no GUI | L275 |
+| CB-050 | Limit low, no active titles | no row, no warning, `WARNED_LIMITS` unchanged | L280-L287 |
+| CB-051 | Limit low with titles, first time | `newlyWarned`, `WARNED_LIMITS[id]=1`, TimeLow GUI + 1 beep | L282-L285,L360-L362 |
+| CB-052 | Limit low again next sample, same state | no re-show, no sound | L358-L359 |
+| CB-053 | Low -> remaining raised to 600 -> low again | warned again (flag cleared at 600) | L289 |
+| CB-054 | Limit low, a *new* title becomes active for an already-warned limit | no new warning (warn once per limit) | L282-L286 |
+| CB-055 | `timeLow` becomes empty | TimeLow GUI destroyed | L354-L356 |
+| CB-056 | `timeUp` becomes empty (no titles left exhausted) | TimeUp GUI destroyed | L366-L368 |
+| CB-057 | New doom while TimeUp GUI visible | GUI rebuilt with all rows, 3 beeps | L372-L374 |
+| CB-058 | `showStatusGui` true | Status window shown after classification | L297-L298 |
+| CB-059 | Response with no blank line (`section==1`) | `Invalid response...<body>` logged **with GUI**; nothing doomed or warned | L257-L259 |
+| CB-060 | Response with two blank lines (`section==3`) | same as CB-059 | L232-L235,L257 |
+| CB-061 | Empty response body | `section==1`: invalid | L257 |
+| CB-062 | Response lists title index beyond sent titles | empty title is used (`indexToTitle` out of range); Rust: ignore extra lines | L247 |
+| CB-063 | Title line `1,2` | title appended to limits 1 and 2 | L248-L254 |
+| CB-064 | Title with no limits sent as blank line | Rust: positional parse, no limits (AHK would reject, see section 9) **[quirk]** | L232-L235 |
+| CB-065 | Limit id unknown to section 1 appears in section 2 | no effect (AHK iterates `limits` only) | L271 |
+| CB-066 | Successful request | `NUM_CONSECUTIVE_FAILED_REQUESTS=0`, `LAST_SUCCESSFUL_REQUEST=now`, `LAST_ERROR=""` | L212-L215 |
+| CB-067 | Non-200 response | counts as failure -> `HandleOffline` | L211,L216-L219 |
+| CB-068 | Failed request | no parse, no enforcement this sample | L219 |
+| CB-069 | Limits processed in ascending id order | rows in `timeUp`/`timeLow` follow limit order | L271 |
+| CB-070 | `Ctrl+F12` while the loop is not sampling | shows placeholder GUI, then one extra `DoTheThing(true)` | L516-L525 |
+
+### 8.4 Termination (section 4)
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-080 | Window id 5 titled "T" doomed at t=0 | timer armed for t=G | L443-L446 |
+| CB-081 | Same id doomed again at t=15 | not re-armed, `newlyDoomed=false` | L442 |
+| CB-082 | Two new ids for a title | both doomed, one timer each | L441-L448 |
+| CB-083 | Watched pid doomed at t=0 | process kill timer at t=G+K | L450-L458 |
+| CB-084 | Same pid doomed twice | one timer only | L452 |
+| CB-085 | Window with ids and pid | both armed (window at G, process at G+K), `newlyDoomed=true` | L441-L459 |
+| CB-086 | Timer fires, title unchanged, closes within K | window closed gracefully, no kill; id removed | L110-L111,L125 |
+| CB-087 | Timer fires, window survives close wait | process killed at ~G+K | L110-L121 |
+| CB-088 | Timer fires, title changed (browser tab) | no close; id removed from doomed set | L100,L125 |
+| CB-089 | Timer fires, window already gone | no action, id removed | L100,L125 |
+| CB-090 | Title compare | case-sensitive exact equality | L100 |
+| CB-091 | Offline doom (`title=""`) | no title check; close happens regardless of title | L95-L99 |
+| CB-092 | `disable_enforcement=1`, timer fires | nothing closed; debug GUI `enforcement disabled: close/kill '<title>' (<id>)` | L101-L104 |
+| CB-093 | `disable_enforcement=1`, process timer fires | debug GUI `enforcement disabled: kill process <pid>`; pid removed | L129-L136 |
+| CB-094 | Window re-appears over limit after its doom was cleared | re-doomed at next sample, new G | L125,L442 |
+| CB-095 | Process timer fires | killed without title check; pid removed | L134-L136 |
+| CB-096 | Killed pid belongs to shared host process | Rust: never kill shared/protected processes **[quirk]** | L112-L121 |
+| CB-097 | `kill_after_seconds` = 0 | graceful close wait of 0, kill follows immediately if window remains | L110 |
+
+### 8.5 Offline and errors (section 5)
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-100 | One failed request after success | logged silently, nothing doomed | L424,L426 |
+| CB-101 | 2 consecutive failures, `offline <= O` | logged, nothing doomed (boundary: exactly 60 s not doomed) | L426 |
+| CB-102 | 2 consecutive failures, `offline = O+1` | all sampled windows doomed with `title=""`; Error GUI `Server is unreachable, please close all programs!` + TimeUp beeps | L426-L433 |
+| CB-103 | 10 consecutive failures but `offline <= O` | not doomed (both conditions needed) | L426 |
+| CB-104 | `offline > O` but only 1 consecutive failure | not doomed | L426 |
+| CB-105 | Failure N+1 with all windows already doomed | no new GUI/sound | L430 |
+| CB-106 | Failure with new window opened since | only the new window doomed, GUI shown again | L428-L433 |
+| CB-107 | Watched process during offline dooming | process doomed by pid | L450-L459 |
+| CB-108 | Request succeeds after failures | counters reset, normal flow resumes | L212-L215 |
+| CB-109 | Offline-doomed window, server returns with time left | AHK still closes at G (Rust: cancel) **[quirk]** | L443-L446 |
+| CB-110 | Failed request message | `LogError("<line> <message> (<extra>)", false)` | L424,L533-L538 |
+| CB-111 | `LogError("m", ...)` for user `kevin` at 2026-01-02 03:04:05 | line `20260102 030405 kevin m` appended + `\n` | L542-L548 |
+| CB-112 | Message `a\r\nb\n\nc` | `LAST_ERROR = "<prefix> a // b // c"` (runs of CR/LF -> one ` // `) | L544 |
+| CB-113 | `showGui=true` | Error GUI text `Please get your parents to look at this error:\n<message>\nFull details logged to <LOGFILE>` | L549-L550 |
+| CB-114 | `showGui=false` | no GUI, no sound | L549 |
+| CB-115 | Log file > 1 MiB | file deleted before append (Rust: rotate) **[quirk]** | L545-L548 |
+| CB-116 | Log file <= 1 MiB | appended | L545-L548 |
+| CB-117 | Log file with several lines | last line is returned in full | L553-L560 |
+| CB-118 | Log file missing | `""` | L554-L559 |
+| CB-119 | Error then next `/rx` succeeds | body line 2 contains it, then cleared | L210,L214 |
+| CB-120 | Error then `/rx` fails | `LAST_ERROR` kept and resent | L216-L219 |
+| CB-121 | Uncaught runtime error | logged with GUI, app keeps running | L13,L527-L531 |
+| CB-122 | Error GUI shown | `SoundError` 2000 Hz/1000 ms | L570 |
+| CB-123 | `ExceptionToString` with Extra | `<line> <msg> (<extra>)`; without: `<line> <msg>` | L533-L538 |
+
+### 8.6 GUIs and sounds (section 6)
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-130 | `FormatSeconds(0)` | `0:00:00` | L77-L87 |
+| CB-131 | `FormatSeconds(59)` / `(60)` / `(3599)` | `0:00:59` / `0:01:00` / `0:59:59` | L83-L87 |
+| CB-132 | `FormatSeconds(3600)` / `(3661)` | `1:00:00` / `1:01:01` | L83-L87 |
+| CB-133 | `FormatSeconds(360000)` | `100:00:00` (no day rollover) | L83 |
+| CB-134 | `FormatSeconds(-5)` / `(-3661)` | `-0:00:05` / `-1:01:01` | L79-L82 |
+| CB-135 | Row for locked limit | first column `L`, else empty | L302 |
+| CB-136 | Row layout | `[lock, name, title, FormatSeconds(remaining), currentSlot, nextSlot, FormatSeconds(total)]` | L301-L309 |
+| CB-137 | Table with 25 rows | shows 20 visible rows; with 3 rows shows 3 | L379 |
+| CB-138 | TimeLow GUI | title `Wasted Youth Tracker 0.1.1 - Time Low`, message `Time is low for:`, AlwaysOnTop, at X42 Y42, no activate | L360-L361 |
+| CB-139 | TimeUp GUI | title `... - Time Up`, message `Time is up for:`, AlwaysOnTop, x-centered Y42, no activate | L372-L373 |
+| CB-140 | Status GUI | title `... - Status`, no message, not AlwaysOnTop | L349-L350 |
+| CB-141 | Sound TimeLow | one beep 523 Hz, 500 ms | L401-L403 |
+| CB-142 | Sound TimeUp | three beeps 1000 Hz, 500 ms | L391-L395 |
+| CB-143 | Sound Error | one beep 2000 Hz, 1000 ms | L397-L399 |
+| CB-144 | Status rows | limits sorted by name; limits with active titles first (one row per title), limits without titles last with empty title | L330-L347 |
+| CB-145 | Two limits with same name | AHK drops one; Rust keeps both **[quirk]** | L331-L333 |
+| CB-146 | `OK` button or `Escape` | destroys that GUI (Status, TimeLow, TimeUp, Error, Debug) | L616-L639 |
+| CB-147 | Error GUI | AlwaysOnTop, read-only text 700 wide, OK focused | L564-L568 |
+| CB-148 | `Ctrl+F12` | placeholder `Requesting status, please wait...` then status | L518-L523,L643-L645 |
+| CB-149 | `Ctrl+Shift+F12` | debug dump with sections listed in 6.7 | L582-L611,L649-L651 |
+| CB-150 | Debug dump window line | `title=<t> ids=<a/b> name=<proc>` | L589 |
+| CB-151 | Debug dump footer | `Last successful request: <h:mm:ss> ago, duration <ms>ms`, `Log file:`, `Last error:` | L606-L609 |
+| CB-152 | Tray icon | hidden unless `disable_enforcement` | L73-L74 |
+
+### 8.7 ShutdownTime (section 7)
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-160 | Registry bytes `00 80 3E D5 DE B1 9D 01` (FILETIME 116444736000000000) | `0` (Unix epoch) | SD:7-12 |
+| CB-161 | FILETIME 116444736000000000 + 10_000_000 * 86400 | `86400` | SD:11-12 |
+| CB-162 | Value read little-endian from 8 bytes | `int64` LE | SD:7-11 |
+| CB-163 | Registry value missing | AHK returns garbage (`-11644473600`); Rust: `None` **[quirk]** | SD:6,11 |
+| CB-164 | Server comparison of last shutdown vs last activity (#52) | not implemented in AHK; behavior to be defined (not a parity test) | SD:2-4 |
+| CB-165 | Sub-second FILETIME | integer division truncates toward zero | SD:11 |
+
+## 9. AHK TODOs: resolve, don't copy
+
+Every TODO or known weakness in the AHK source. None is parity: the Rust client resolves each one deliberately.
+
+| # | AHK location | TODO / weakness | Resolution direction |
+|---|---|---|---|
+| T1 | L50 | "Consider moving these defaults [ignore_processes] to the server." | Server-owned default ignore list; client keeps only a minimal built-in safety list |
+| T2 | L67 | "Is this a loophole?" (`DetectHiddenWindows, Off`) | Enumerate hidden but real top-level windows too; decide explicitly (P3-5) |
+| T3 | L118-L119 | Real PID of window vs shared host (UWP/Application Frame Host); send process name to server | Resolve true owner process; deny-list protected processes |
+| T4 | L279 | `300` low-time threshold -> config option | Configurable `time_low_seconds`, default 300 |
+| T5 | L407 | HTTP caching on `MSXML2.XMLHTTP` for config retrieval | Explicit no-cache; no stale config |
+| T6 | L569 | "Should we use (possibly disabled) system sounds instead? Or bundle mp3-s?" | Decide in P3-8 (GUI/sounds) |
+| T7 | SD:2-4 (#52) | Send last shutdown time to server; alert if latest activity log is older than a few minutes | Define threshold and wire field in the v1 protocol |
+| T8 | L18-L20,L101 | Offline = dooming everything; no cache (not a TODO but a design gap) | Cached enforcement while offline (P3-10.3) |
+
+Additional undocumented weaknesses listed above (not TODOs in source but covered by `[quirk]` cases): duplicate
+root ids (CB-026), newline in titles (CB-037), parse of blank title lines (CB-064), shared-PID kill (CB-096),
+offline dooms not cancelled on reconnect (CB-109), log deletion at 1 MiB (CB-115), same-named limits in status
+(CB-145), missing registry value (CB-163), unvalidated config types (section 1.1), no HTTP timeout (section 2.3),
+missing INI keys (section 1).
+
+## 10. Coverage check
+
+Every `CB-nnn` row above carries at least one AHK line reference (L-number in the AHK file or `SD:` for the
+snippet) in its last column. CB-nnn ids are stable: later tasks (P3-4.x core tests, P3-14 parity sign-off) cite
+them. New ids are only appended; do not renumber. The ids start with `CB-001` and some numbers are skipped
+between groups on purpose (CB-020, CB-040, CB-080, CB-100, CB-130, CB-160) so groups can grow.
