@@ -366,7 +366,8 @@ return [
             \Zieren\WYT\Application\Service\Contract\ConfigManagementServiceInterface $configManagementService,
             \Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface $userManagementService,
             \Zieren\WYT\Application\Service\Contract\RuleFromActivityServiceInterface $ruleFromActivityService,
-            \Zieren\WYT\Application\Service\Contract\PruningServiceInterface $pruningService
+            \Zieren\WYT\Application\Service\Contract\PruningServiceInterface $pruningService,
+            \Zieren\WYT\Application\Command\LoginHandler $loginHandler
         ): \Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
@@ -468,8 +469,28 @@ return [
                 $pruningService->prune($command->date);
             });
 
+            $bus->register(\Zieren\WYT\Application\Command\LoginCommand::class, $loginHandler(...));
+
             return $bus;
         }),
+
+    \Zieren\WYT\Domain\Repository\ParentRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoParentRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Domain\Security\PasswordHasherInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Security\PasswordHasher::class),
+
+    \Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Http\NativeParentSession::class),
+
+    \Zieren\WYT\Application\Command\LoginHandler::class =>
+        create(\Zieren\WYT\Application\Command\LoginHandler::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\ParentRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Security\PasswordHasherInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class)
+            ),
 
     \Zieren\WYT\Application\Command\FormCommandFactory::class =>
         create(\Zieren\WYT\Application\Command\FormCommandFactory::class),
