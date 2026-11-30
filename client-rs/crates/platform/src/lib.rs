@@ -6,6 +6,7 @@
 pub mod control;
 pub mod error;
 pub mod fakes;
+pub mod hostname;
 pub mod input;
 pub mod watch;
 pub mod windows_enum;
@@ -16,6 +17,10 @@ pub mod win;
 pub use control::{guard, is_protected_process, CloseOutcome, ProcessKiller, WindowCloser};
 pub use error::{ErrorKind, PlatformError, Result};
 pub use fakes::FakeDesktop;
+pub use hostname::{
+    host_from_title, host_from_url_text, hostname_for, is_browser_process, strip_browser_suffix,
+    AddressBarSource, NoAddressBar,
+};
 pub use input::{idle_from_ticks, ForegroundSource, ForegroundWindow, IdleSource};
 pub use watch::{first_pid_by_name, sample_with_watch, ProcessInfo, ProcessLister};
 pub use windows_enum::{should_enumerate, HiddenPolicy, WindowEnumerator, WindowFlags};
