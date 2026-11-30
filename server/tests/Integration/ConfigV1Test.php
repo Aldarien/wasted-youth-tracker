@@ -1,0 +1,87 @@
+<?php
+
+namespace Zieren\WYT\Tests\Integration;
+
+use Nyholm\Psr7\Response;
+use Nyholm\Psr7\ServerRequest;
+use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
+use Zieren\WYT\Application\Service\ClientConfigService;
+use Zieren\WYT\Infrastructure\Clock\FrozenClock;
+use Zieren\WYT\Infrastructure\Persistence\PdoConfigRepository;
+
+final class ConfigV1Test extends IntegrationTestCase
+{
+    private PdoConfigRepository $config;
+    private GetConfigV1Action $action;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->config = new PdoConfigRepository($this->connection);
+        $this->action = new GetConfigV1Action(
+            new ClientConfigService($this->config),
+            new FrozenClock(new \DateTimeImmutable('@1767225600'))
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function get(string $query = 'sid=S-1-5-21-1-2-3-1001'): array
+    {
+        parse_str($query, $params);
+        $response = ($this->action)((new ServerRequest('GET', '/v1/config'))->withQueryParams($params), new Response());
+        $this->assertStringStartsWith('application/json', $response->getHeaderLine('Content-Type'));
+        return ['status' => $response->getStatusCode()]
+            + json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    public function testDefaultsWhenNothingIsConfigured(): void
+    {
+        $r = $this->get();
+
+        $this->assertSame(200, $r['status']);
+        $this->assertSame(1767225600, $r['server_time']);
+        $this->assertSame(['status' => 'mapped'], $r['account']);
+        $this->assertSame([
+            'sample_interval_seconds' => 15,
+            'grace_period_seconds' => 30,
+            'kill_after_seconds' => 10,
+            'offline_grace_period_seconds' => 60,
+            'warn_seconds' => 300,
+        ], $r['settings']);
+        $this->assertSame(
+            ['explorer.exe', 'AutoHotkey.exe', 'Wasted Youth Tracker.exe', 'LogiOverlay.exe'],
+            $r['ignore_processes']
+        );
+        $this->assertSame([], $r['watch_processes']);
+    }
+
+    public function testConfiguredValuesOverrideDefaults(): void
+    {
+        $this->config->setGlobalConfig('grace_period_seconds', '45');
+        $this->config->setGlobalConfig('warn_seconds', 'abc');
+        $this->config->setGlobalConfig('ignore_process', 'foo.exe');
+        $this->config->setGlobalConfig('ignore_process2', ' bar.exe ');
+        $this->config->setGlobalConfig('watch_process1', ' a=b.exe = My Title ');
+        $this->config->setGlobalConfig('watch_process2', 'noequals');
+        $this->config->setGlobalConfig('minutes_day', '60');
+
+        $r = $this->get();
+
+        $this->assertSame(45, $r['settings']['grace_period_seconds']);
+        $this->assertSame(300, $r['settings']['warn_seconds']);
+        $this->assertSame(['foo.exe', 'bar.exe'], $r['ignore_processes']);
+        $this->assertSame([['process' => 'a=b.exe', 'title' => 'My Title']], $r['watch_processes']);
+        $this->assertArrayNotHasKey('minutes_day', $r['settings']);
+    }
+
+    public function testMissingSidIsRejected(): void
+    {
+        $r = $this->get('');
+
+        $this->assertSame(400, $r['status']);
+        $this->assertSame('invalid_request', $r['error']['code']);
+        $this->assertSame(['sid'], $r['error']['details']['fields']);
+    }
+}

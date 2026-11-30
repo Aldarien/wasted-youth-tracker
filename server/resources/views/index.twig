@@ -617,6 +617,19 @@
             <input type="submit" value="DELETE" name="prune"
                 onclick="return submitWithUiState(this, 'Delete activity and server logs?');" />
         </form>
+        {% if clientSettings|default(null) %}
+        <h3>Client settings (read-only)</h3>
+        <p class="help-text">Served to the installed client by <code>/v1/config</code>. Change them with the <code>global_config</code> keys of the same name.</p>
+        <table class="config-table">
+            <tbody>
+            {% for key, value in clientSettings.settings %}
+                <tr><th>{{ key }}</th><td>{{ value }}</td></tr>
+            {% endfor %}
+                <tr><th>ignore_processes</th><td>{{ clientSettings.ignore_processes|join(', ') }}</td></tr>
+                <tr><th>watch_processes</th><td>{% for w in clientSettings.watch_processes %}{{ w.process }} = {{ w.title }}{{ not loop.last ? ', ' }}{% else %}none{% endfor %}</td></tr>
+            </tbody>
+        </table>
+        {% endif %}
         </div>
         </div>
         <div class="workspace-panel compact-panel" id="sites" hidden>

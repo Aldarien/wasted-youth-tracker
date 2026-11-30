@@ -5,6 +5,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 use Zieren\WYT\Application\Service\AdminViewService;
+use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
 use Zieren\WYT\Domain\Clock;
 
@@ -14,7 +15,8 @@ class GetIndex
         private readonly Twig $view,
         private readonly AdminViewService $adminViewService,
         private readonly Clock $clock,
-        private readonly ?RetentionServiceInterface $retention = null
+        private readonly ?RetentionServiceInterface $retention = null,
+        private readonly ?ClientConfigService $clientConfigService = null
     ) {
     }
 
@@ -25,6 +27,7 @@ class GetIndex
             [
                 'pruneFromDate' => $this->clock->now(),
                 'retention' => $this->retention?->getStatus(),
+                'clientSettings' => $this->clientConfigService?->getClientSettings(),
             ]
         ));
     }
