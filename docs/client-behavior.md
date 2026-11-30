@@ -187,3 +187,43 @@ t0+40s   (+kill_after_seconds)    window still there -> Process Close (kill)
 
 Re-sampling during the grace period does not restart the timer (the id is already in `DOOMED_WINDOWS`).
 
+## 4. Termination (`DoomWindow` L437-L461, `TerminateWindow` L94-L126, `TerminateProcess` L128-L137)
+
+### 4.1 `DoomWindow(window, title)` -> bool newlyDoomed
+
+- For each window id in `window.ids`: if not in `DOOMED_WINDOWS`, add it, set `newlyDoomed`, and arm a
+  **one-shot timer** `TerminateWindow(id, title)` after `grace_period_seconds * 1000` ms (L441-L448). The timer
+  binds the doomed `title` (`""` for offline dooming).
+- If `window.pid` is set (watched process) and the pid is not in `DOOMED_PROCESSES`: add it, set `newlyDoomed`,
+  arm `TerminateProcess(pid)` after `(grace_period_seconds + kill_after_seconds) * 1000` ms (L450-L459), i.e. the
+  kill lands when a window kill would.
+- Returns true iff at least one new id or pid was doomed.
+
+### 4.2 `TerminateWindow(id, title)`
+
+1. If `title != ""` read the window's **current** title; if `title == ""` skip the check (L95-L99).
+2. Terminate only if `currentTitle == title` (L100; AHK `==` is case-sensitive). Rationale (L90-L93): browsers
+   keep the id but change the title when the tab changes, so a mismatch means "the user moved on; don't close
+   the new tab". A destroyed window reads as an empty title and so mismatches (no action). With `title == ""`
+   (offline) the check always passes and `WinClose` on a missing id is a no-op.
+3. If `disable_enforcement`: show the debug GUI `enforcement disabled: close/kill '<title>' (<id>)` and do
+   nothing else (L101-L104).
+4. Otherwise `WinClose ahk_id <id>` waiting up to `kill_after_seconds` (L110). If the window still exists
+   (L111), re-read its PID and `Process Close <pid>` (kill) (L120-L121). (A first PID read at L106 is unused.)
+5. **Always** remove `id` from `DOOMED_WINDOWS` (L125), including on title mismatch. If the window is still
+   over its limit it is re-doomed at the next sample (a new grace period and GUI follow).
+
+Resolve, don't copy (L112-L119, TODO): killing the reported PID can hit a shared host process (UWP
+"Application Frame Host") and non-ignored system/driver processes; the `WinClose` wait blocks the single AHK
+thread; an app that only shows a "save?" prompt counts as not closed (L107-L109). The Rust client should resolve
+the real owning process, refuse protected/system processes, post `WM_CLOSE`, wait, then terminate.
+
+### 4.3 `TerminateProcess(pid)`
+
+If `disable_enforcement`: debug GUI `enforcement disabled: kill process <pid>`; otherwise `Process Close <pid>`
+(L128-L136). Always remove `pid` from `DOOMED_PROCESSES` (L136). No title check.
+
+### 4.4 Interaction with the sampler
+
+Timers run on the same pseudo-thread scheduler as the main loop, so a termination can fire between samples
+(`Critical` covers only `DoTheThing`). The Rust client models this as a clock-driven state machine (P3-4.1).
