@@ -6,6 +6,9 @@ use std::time::Duration;
 
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, BOOL, FALSE, HANDLE, HWND, LPARAM, TRUE, WPARAM};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
@@ -25,6 +28,7 @@ use crate::control::{
 };
 use crate::error::{ErrorKind, PlatformError, Result};
 use crate::input::{idle_from_ticks, ForegroundSource, ForegroundWindow, IdleSource};
+use crate::watch::{ProcessInfo, ProcessLister};
 use crate::windows_enum::{should_enumerate, HiddenPolicy, WindowEnumerator, WindowFlags};
 
 pub(crate) fn hwnd_from_id(id: u64) -> HWND {
@@ -320,6 +324,41 @@ impl WindowEnumerator for Win32Windows {
                 title: window_title(root),
                 process,
             });
+        }
+        Ok(out)
+    }
+}
+
+/// Process snapshot via ToolHelp.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Win32Processes;
+
+impl ProcessLister for Win32Processes {
+    fn processes(&self) -> Result<Vec<ProcessInfo>> {
+        // SAFETY: no pointers are passed; failure is an `Err`.
+        let snapshot = OwnedHandle(
+            unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
+                .map_err(|e| os_error("CreateToolhelp32Snapshot", &e))?,
+        );
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        // SAFETY: `entry` is valid for writes with `dwSize` set, as the API requires.
+        let mut more = unsafe { Process32FirstW(snapshot.0, &mut entry) }.is_ok();
+        while more {
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
+            out.push(ProcessInfo {
+                pid: entry.th32ProcessID,
+                name: String::from_utf16_lossy(&entry.szExeFile[..len]),
+            });
+            // SAFETY: same buffer and snapshot as above.
+            more = unsafe { Process32NextW(snapshot.0, &mut entry) }.is_ok();
         }
         Ok(out)
     }

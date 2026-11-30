@@ -10,6 +10,7 @@ use wyt_core::{RawWindow, WindowLookup};
 use crate::control::{guard, is_protected_process, CloseOutcome, ProcessKiller, WindowCloser};
 use crate::error::{ErrorKind, PlatformError, Result};
 use crate::input::{ForegroundSource, ForegroundWindow, IdleSource};
+use crate::watch::{ProcessInfo, ProcessLister};
 use crate::windows_enum::WindowEnumerator;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,6 +179,20 @@ impl ProcessKiller for FakeDesktop {
             return Err(PlatformError::new(ErrorKind::NotFound, "kill_window_owner"));
         };
         Self::kill_locked(&mut st, pid)
+    }
+}
+
+impl ProcessLister for FakeDesktop {
+    fn processes(&self) -> Result<Vec<ProcessInfo>> {
+        Ok(self
+            .st()
+            .processes
+            .iter()
+            .map(|p| ProcessInfo {
+                pid: p.pid,
+                name: p.name.clone(),
+            })
+            .collect())
     }
 }
 
