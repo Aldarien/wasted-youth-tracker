@@ -21,6 +21,21 @@ W = "{http://schemas.microsoft.com/wix/2006/wi}"
 STOCK_DIALOGS = {
     "WelcomeDlg", "VerifyReadyDlg", "MaintenanceWelcomeDlg", "MaintenanceTypeDlg", "CancelDlg",
     "ExitDialog", "ProgressDlg", "ResumeDlg", "FatalError", "UserExit", "ErrorDlg",
+    "FilesInUse", "MsiRMFilesInUse", "PrepareDlg",
+}
+# What the stock sets reference themselves (WixUI_Minimal.wxs, WixUI_InstallDir.wxs, WiX 3.14);
+# a custom <UI> must repeat it, WixUI_Common does not.
+REQUIRED_DIALOG_REFS = {
+    "ErrorDlg", "FatalError", "FilesInUse", "MsiRMFilesInUse", "PrepareDlg", "ProgressDlg",
+    "ResumeDlg", "UserExit",
+}
+# Controls of the stock dialogs that our Publish rows attach to (from the WiX 3.14 sources).
+STOCK_CONTROLS = {
+    "WelcomeDlg": {"Next", "Back", "Cancel"},
+    "VerifyReadyDlg": {"Install", "Back", "Cancel"},
+    "MaintenanceWelcomeDlg": {"Next", "Cancel"},
+    "MaintenanceTypeDlg": {"RepairButton", "RemoveButton", "ChangeButton", "Back", "Cancel"},
+    "ExitDialog": {"Finish", "Back", "Cancel"},
 }
 STOCK_BINARIES = {"WixCA", "WixUI_Bmp_Banner"}
 errors = []
@@ -124,11 +139,118 @@ for e in all_el:
         if "[ENROLL_TOKEN]" in text or "[UNINSTALL_CODE]" in text:
             err(f"control {e.get('Id')} would display a secret")
 
-# 8. The build script loads the extensions the file needs
+# 8. The build script calls candle and light directly and loads the extensions the file needs
 build = (HERE / "build-msi.ps1").read_text(encoding="utf-8")
-for ext in ("WixUtilExtension", "WixUIExtension"):
-    if build.count(ext) < 2:
-        err(f"build-msi.ps1 must pass {ext} to candle (-C) and light (-L)")
+for ext in ("WixUtilExtension.dll", "WixUIExtension.dll"):
+    if build.count(ext) != 1:
+        err(f"build-msi.ps1 must name {ext} exactly once (one list, passed to candle and light)")
+for needle in ("candle.exe", "light.exe", "-arch", "-dVersion=", "-dBin=", "-cultures:en-us"):
+    if needle not in build:
+        err(f"build-msi.ps1 does not use {needle}")
+if re.search(r"cargo\s+wix|'wix'", build):
+    err("build-msi.ps1 still calls cargo-wix")
+if len(re.findall(r"foreach \(\$e in \$extensions\)", build)) != 2:
+    err("build-msi.ps1 must add the extension list to candle and to light, once each")
+
+# 9. Things candle and light reject on a first build (WiX 3 error classes)
+WIX_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
+GUID = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+ID_KINDS = {"Property", "Component", "File", "Directory", "CustomAction", "Binary", "Feature", "Dialog",
+            "Control", "ServiceInstall", "ServiceControl", "DirectorySearch", "FileSearch", "TextStyle"}
+for e in all_el:
+    if tag(e) in ID_KINDS and e.get("Id") and e.get("Id") != "*":
+        i = e.get("Id")
+        if not WIX_ID.match(i):
+            err(f"{tag(e)} Id '{i}' has characters WiX refuses (CNDL0014)")
+        if len(i) > 72:
+            err(f"{tag(e)} Id '{i}' is longer than 72 characters")
+        if tag(e) == "Property" and i != i.upper() and e.get("Secure") == "yes":
+            err(f"public Property {i} must be upper case")
+for e in all_el:
+    if tag(e) == "Product" and not GUID.match(e.get("UpgradeCode", "")):
+        err("Product UpgradeCode is not a GUID")
+    if tag(e) == "Component" and e.get("Guid") not in ("*",) and not GUID.match(e.get("Guid", "")):
+        err(f"Component {e.get('Id')}: Guid must be * or a GUID")
+    if tag(e) == "Publish" and not (e.get("Event") or e.get("Property")):
+        err("Publish without Event or Property")
+
+# Preprocessor variables: every $(var.X) must be defined by build-msi.ps1 (CNDL0150)
+text = WXS.read_text(encoding="windows-1252")
+used = set(re.findall(r"\$\(var\.(\w+)\)", text))
+for v in used:
+    if f"-d{v}=" not in build:
+        err(f"main.wxs uses $(var.{v}) but build-msi.ps1 does not pass -d{v}=")
+if any(ord(ch) > 127 for ch in text):
+    err("main.wxs has non-ASCII characters (the file is declared windows-1252)")
+
+# Extension namespaces: util: elements need the declared namespace and WixUtilExtension
+UTIL_NS = "http://schemas.microsoft.com/wix/UtilExtension"
+if UTIL_NS not in text:
+    err("xmlns:util is not declared")
+if any(e.tag.startswith("{" + UTIL_NS + "}") for e in all_el) and "WixUtilExtension.dll" not in build:
+    err("util: elements need -ext WixUtilExtension")
+for e in all_el:  # WiX 3 has no other namespaces than wi and util here
+    ns = e.tag[1:].split("}")[0] if e.tag.startswith("{") else ""
+    if ns not in (NS["w"], UTIL_NS):
+        err(f"element {e.tag} is in an unexpected namespace")
+
+# A custom WixUI set must supply what the stock sets (WixUI_Minimal, WixUI_InstallDir) supply
+# themselves; WixUI_Common holds only bitmaps and UI texts.
+ui = next((e for e in all_el if tag(e) == "UI" and e.get("Id")), None)
+if ui is None:
+    err("no <UI Id=...> element")
+else:
+    refs = {e.get("Id") for e in ui.iter() if tag(e) == "DialogRef"}
+    for needed in sorted(REQUIRED_DIALOG_REFS):
+        if needed not in refs:
+            err(f"UI is missing <DialogRef Id='{needed}'/> (light: unresolved reference; ICE20)")
+    used_stock = set()
+    for e in all_el:
+        if tag(e) == "Publish":
+            for v in (e.get("Dialog"), e.get("Value") if e.get("Event") in ("NewDialog", "SpawnDialog") else None):
+                if v in STOCK_DIALOGS:
+                    used_stock.add(v)
+        if tag(e) == "Show" and e.get("Dialog") in STOCK_DIALOGS:
+            used_stock.add(e.get("Dialog"))
+    for d in sorted(used_stock - refs):
+        err(f"stock dialog {d} is used but not referenced with <DialogRef/>")
+    styles = {e.get("Id") for e in ui.iter() if tag(e) == "TextStyle"}
+    for e in all_el:
+        for m in re.findall(r"\{\\(\w+)\}", e.get("Text") or ""):
+            if m not in styles:
+                err(f"control text uses font {m} but the UI has no <TextStyle Id='{m}'/>")
+    prop = {e.get("Id"): e.get("Value") for e in ui.iter() if tag(e) == "Property"}
+    if prop.get("DefaultUIFont") not in styles:
+        err("UI needs <Property Id='DefaultUIFont' Value=...> naming a TextStyle")
+    if not any(tag(e) == "Publish" and e.get("Dialog") == "ExitDialog" and e.get("Control") == "Finish"
+               and e.get("Event") == "EndDialog" for e in ui.iter()):
+        err("ExitDialog/Finish never ends the dialog (stock sets publish EndDialog Return, Order 999)")
+    if "ARPNOMODIFY" in {e.get("Id") for e in all_el if tag(e) == "Property"} and not any(
+            tag(e) == "Publish" and e.get("Dialog") == "MaintenanceTypeDlg" and e.get("Control") == "RepairButton"
+            for e in ui.iter()):
+        err("MaintenanceTypeDlg/RepairButton has no Publish")
+    # Publish on controls of stock dialogs: the control must exist in the stock dialog
+    for e in ui.iter():
+        if tag(e) == "Publish" and e.get("Dialog") in STOCK_CONTROLS:
+            if e.get("Control") not in STOCK_CONTROLS[e.get("Dialog")]:
+                err(f"Publish on stock dialog {e.get('Dialog')}: it has no control {e.get('Control')}")
+
+# Sequence tables: every Custom/Show has a position, deferred actions sit between
+# InstallInitialize and InstallFinalize, and nothing is anchored on an action that is not there.
+STD_ACTIONS = {"InstallInitialize", "InstallFinalize", "InstallFiles", "ProgressDlg", "InstallExecute"}
+for e in all_el:
+    if tag(e) in ("Custom", "Show"):
+        pos = e.get("Before") or e.get("After") or e.get("Sequence") or e.get("OnExit")
+        if not pos:
+            err(f"{tag(e)} {e.get('Action') or e.get('Dialog')} has no Before/After/Sequence/OnExit")
+        anchor = e.get("Before") or e.get("After")
+        if anchor and anchor not in (STD_ACTIONS | actions | known_dialogs):
+            err(f"{tag(e)} anchored on unknown action {anchor}")
+for e in all_el:
+    if tag(e) == "CustomAction" and e.get("Execute") == "deferred":
+        users = [c for c in all_el if tag(c) == "Custom" and c.get("Action") == e.get("Id")]
+        if not users or any(c.get("After") not in ("InstallInitialize", "InstallFiles") for c in users):
+            err(f"deferred action {e.get('Id')} must be scheduled after InstallInitialize/InstallFiles")
 
 if errors:
     print("\n".join("FAIL: " + m for m in errors))
