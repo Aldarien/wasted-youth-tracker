@@ -126,6 +126,18 @@ class DatabaseInitializer
             . 'UNIQUE KEY parents_username (username) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // Failed sign-ins, for the login lockout. CREATE IF NOT EXISTS is also the upgrade path.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS login_attempts ('
+            . 'id BIGINT NOT NULL AUTO_INCREMENT, '
+            . 'username VARCHAR(64) NOT NULL, '
+            . 'ip VARCHAR(45) NOT NULL, '
+            . 'attempted_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'KEY login_attempts_lookup (username, ip, attempted_at), '
+            . 'KEY login_attempts_time (attempted_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
         $this->insertDefaultRows();
     }

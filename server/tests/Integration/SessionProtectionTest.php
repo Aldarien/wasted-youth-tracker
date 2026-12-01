@@ -63,8 +63,9 @@ final class SessionProtectionTest extends WebTestCase
         $this->createParent();
         $app = $this->buildApp('session');
 
-        $response = $this->request($app, $method, $path);
+        $response = $this->request($app, $method, $path, null, false);
 
+        $this->assertNotSame(403, $response->getStatusCode(), "$method $path must stay exempt from CSRF");
         $this->assertNotSame('/login', $response->getHeaderLine('Location'), "$method $path must stay exempt");
         $this->assertNotSame(303, $response->getStatusCode());
     }

@@ -11,6 +11,7 @@ final class ArrayParentSession implements ParentSessionInterface
     public int $regenerations = 0;
     public bool $started = false;
     private ?int $parentId = null;
+    private ?string $csrf = null;
 
     public function start(ServerRequestInterface $request): void
     {
@@ -20,6 +21,11 @@ final class ArrayParentSession implements ParentSessionInterface
     public function parentId(): ?int
     {
         return $this->parentId;
+    }
+
+    public function csrfToken(): string
+    {
+        return $this->csrf ??= bin2hex(random_bytes(16));
     }
 
     public function login(int $parentId): void
