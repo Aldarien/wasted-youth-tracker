@@ -82,6 +82,14 @@ fn serve_one(stream: &TcpStream, mock: &Mutex<Mock>) {
     let mut m = mock
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !req.target.starts_with("/_mock/") && matches!(m.net.as_str(), "drop" | "hang") {
+        let hang = m.net == "hang";
+        drop(m);
+        if hang {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        }
+        return; // the connection is closed without an answer
+    }
     let now = unix_now() + m.clock_offset;
     let path = req.target.split('?').next().unwrap_or("");
     let res = if path.starts_with("/_mock/") {

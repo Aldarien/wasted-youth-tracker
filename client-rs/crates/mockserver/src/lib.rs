@@ -153,6 +153,9 @@ pub struct Mock {
     limit_minutes: Option<i64>,
     /// Added to the real time by the caller (`/_mock/clock`), to test clock-skew handling.
     pub clock_offset: i64,
+    /// `ok`, `drop` (close the connection without answering) or `hang` (hold it for 30 s): a
+    /// stand-in for a server that is down or a network that is cut (`/_mock/net`).
+    pub net: String,
     /// One entry per request: method, path (no query), status, error code, device. Never a body.
     log: Vec<Value>,
 }
@@ -356,6 +359,14 @@ impl Mock {
             ("POST", "/_mock/clock") => {
                 self.clock_offset = i("offset").unwrap_or(0);
                 ok(200, json!({ "offset": self.clock_offset }))
+            }
+            ("POST", "/_mock/net") => {
+                let mode = body["mode"].as_str().unwrap_or("ok");
+                if !["ok", "drop", "hang"].contains(&mode) {
+                    return invalid(&["mode"]);
+                }
+                self.net = mode.into();
+                ok(200, json!({ "mode": mode }))
             }
             ("POST", "/_mock/config") => {
                 // {"global": {"warn_seconds": "120"}} merges into the global config.

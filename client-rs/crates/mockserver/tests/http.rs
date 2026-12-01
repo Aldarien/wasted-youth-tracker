@@ -53,3 +53,20 @@ fn serves_health_control_and_json_errors() {
         "{state}"
     );
 }
+
+#[test]
+fn net_drop_closes_connections_without_an_answer() {
+    let addr = start();
+    call(&addr, "POST", "/_mock/net", r#"{"mode":"drop"}"#);
+    let mut s = TcpStream::connect(&addr).unwrap();
+    write!(
+        s,
+        "GET /health HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n"
+    )
+    .unwrap();
+    let mut out = String::new();
+    let _ = s.read_to_string(&mut out);
+    assert!(out.is_empty(), "{out}");
+    call(&addr, "POST", "/_mock/net", r#"{"mode":"ok"}"#);
+    assert_eq!(call(&addr, "GET", "/health", "").0, 200);
+}
