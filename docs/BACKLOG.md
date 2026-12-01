@@ -84,13 +84,13 @@ database run only against a disposable test DB (never the dev DB).
 - P1-5.10 Revoke-device command + UI button; revoked key is rejected.
 - P1-5.11 Devices list in the UI (name, last seen, status).
 
-### P1-6 Account mapping (after: P1-5)
+### P1-6 Account mapping (after: P1-5) (`feature/account-mapping`, done; P1-6.7 = P4-4)
 - P1-6.1 Migration: `device_accounts` (device_id, windows_sid, windows_name, user_id nullable, mode `tracked|untracked|unassigned`).
 - P1-6.2 Entity/repository for device accounts + tests.
-- P1-6.3 Resolve the child in `RxService` from (device, SID) instead of the posted user name; unit tests for tracked, untracked, unassigned.
-- P1-6.4 Auto-create an `unassigned` row on first sight of an unknown SID.
+- P1-6.3 Resolve the child from (device, SID) in `/v1/rx` and `/v1/config` (via `DeviceAccountService`, not the posted name); tests for tracked, untracked, unassigned.
+- P1-6.4 Auto-create an `unassigned` row on first sight of an unknown SID; keep last-seen and name fresh. The interim `devices.default_user_id` is consumed by the first SID that reports (documented in v1.md).
 - P1-6.5 UI: map account to a child / mark untracked.
-- P1-6.6 Default limit option for unassigned accounts (config key + enforcement in `/v1/config`).
+- P1-6.6 Default limit option for unassigned accounts: `global_config` key `unassigned_daily_minutes` (default 30), served as `account.default_limit.daily_seconds` by `/v1/config`; the client enforces it (P3-4).
 - P1-6.7 Dashboard card "Unassigned accounts" (also P4-4).
 - P1-6.8 Docs: "one Windows account per child".
 
@@ -236,7 +236,7 @@ database run only against a disposable test DB (never the dev DB).
 - P4-3.3 Side-by-side children comparison.
 - P4-3.4 CSV export of activity history.
 
-### P4-4 Unassigned accounts prompt (= P1-6.7)
+### P4-4 Unassigned accounts prompt (= P1-6.7, done in `feature/account-mapping`)
 
 ### P4-5 Rule suggestions
 - P4-5.1 Suggest a regex from the most common unclassified titles.
