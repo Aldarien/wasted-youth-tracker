@@ -32,9 +32,7 @@ return [
         ]);
         $twig->getEnvironment()->addGlobal('authMode', $authMode->value);
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
-        $twig->getEnvironment()->addFunction(
-            new \Twig\TwigFunction('csrf_field', $csrf->field(...), ['is_safe' => ['html']])
-        );
+        $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
         return $twig;
     },
 

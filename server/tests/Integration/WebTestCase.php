@@ -46,10 +46,18 @@ abstract class WebTestCase extends IntegrationTestCase
         );
     }
 
-    /** @param array<string, string>|null $form */
-    protected function request(App $app, string $method, string $path, ?array $form = null): ResponseInterface
+    /**
+     * Sends the request with the session's CSRF token on POSTs unless $csrf is false.
+     *
+     * @param array<string, string>|null $form
+     */
+    protected function request(App $app, string $method, string $path, ?array $form = null, bool $csrf = true): ResponseInterface
     {
         $request = new ServerRequest($method, $path);
+        if ($csrf && $method === 'POST') {
+            // Behave like a browser that loaded the form: send this session's token.
+            $form = ($form ?? []) + ['_csrf' => $this->session->csrfToken()];
+        }
         if ($form !== null) {
             $request = $request
                 ->withHeader('Content-Type', 'application/x-www-form-urlencoded')
