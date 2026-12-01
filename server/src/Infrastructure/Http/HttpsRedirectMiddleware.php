@@ -16,7 +16,12 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final class HttpsRedirectMiddleware implements MiddlewareInterface
 {
-    private const EXEMPT_PATHS = ['/health', '/ready'];
+    /**
+     * /metrics is scraped by Prometheus from inside the cluster or compose network over plain
+     * HTTP, where a redirect would just fail the scrape. It is not public (the reverse proxy must
+     * not route it, see docs/operations.md) and is guarded by a bearer token.
+     */
+    private const EXEMPT_PATHS = ['/health', '/ready', '/metrics'];
 
     public function __construct(
         private readonly bool $forceHttps

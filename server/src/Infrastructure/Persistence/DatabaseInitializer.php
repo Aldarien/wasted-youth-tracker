@@ -11,6 +11,7 @@ class DatabaseInitializer
         'users', 'classes', 'activity', 'classification', 'limits', 'mappings', 'limit_config',
         'user_config', 'global_config', 'overrides', 'parents', 'devices', 'enrollment_tokens',
         'device_accounts', 'request_nonces', 'login_attempts', 'audit_log', 'sessions', 'alerts',
+        'metrics_http', 'metrics_events',
     ];
 
     public function __construct(
@@ -261,6 +262,24 @@ class DatabaseInitializer
             . 'PRIMARY KEY (id), '
             . 'UNIQUE KEY alerts_condition (condition_key), '
             . 'KEY alerts_created (created_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        // P5-1 metrics, shared by every replica (see MetricsStore). Bounded size, no personal data.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS metrics_http ('
+            . 'route_group VARCHAR(32) NOT NULL, '
+            . 'status_class CHAR(3) NOT NULL, '
+            . 'bucket TINYINT UNSIGNED NOT NULL, '
+            . 'hits BIGINT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'sum_us BIGINT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'PRIMARY KEY (route_group, status_class, bucket) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS metrics_events ('
+            . 'name VARCHAR(32) NOT NULL, '
+            . 'hits BIGINT UNSIGNED NOT NULL DEFAULT 0, '
+            . 'PRIMARY KEY (name) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
