@@ -67,7 +67,7 @@ is not restarted while its process lives; the helper's image path is not verifie
 run their own copy of `wyt-helper`, but only ever talks as themselves).
 
 **What needs a real Windows PC** (nothing of the Windows glue was run): see
-`../platform/MANUAL-CHECKS.md`, rows HI-1 to HI-15 (pipe DACL and remote refusal, squatting,
+`../../../docs/client-parity.md`, rows HI-1 to HI-15 (pipe DACL and remote refusal, squatting,
 helper start in console/RDP/fast-user-switching sessions, helper killed by the child, spoof
 attempt, service restart, logoff, bad `helper_path`).
 
@@ -174,58 +174,4 @@ This only proves the Windows code compiles. It was **not executed**.
 
 ## Manual verification on a real Windows PC
 
-Everything below was NOT run in the Linux/Docker environment. Use a throwaway machine or VM and a
-dev server with a mapped test account.
-
-**Key protection (P3-7.2)**
-
-- [ ] `enroll` as Administrator (no `WYT_DATA_DIR`) creates `C:\ProgramData\WYT\device.key`.
-- [ ] `icacls C:\ProgramData\WYT` lists only `NT AUTHORITY\SYSTEM` and `BUILTIN\Administrators`
-      with full control (no `Users`, inheritance disabled); the same on `device.key`.
-- [ ] A standard user cannot read `device.key` or `service.toml`.
-- [ ] `device.key` is 100+ bytes of DPAPI blob, not 32 raw bytes; `Format-Hex` shows no seed
-      pattern; copying the file to another machine does not decrypt (machine scope).
-- [ ] Running enroll twice refuses ("already enrolled"); the token file is gone after success.
-
-**Enrollment and signing (P3-7.3, P3-6.3), needs the real server**
-
-- [ ] A valid token enrolls: the server lists the device with the machine name, `service.toml`
-      has `device_id`, no token anywhere on disk (`findstr /s /m <token> C:\ProgramData\WYT\*`).
-- [ ] The same token again: `403 token_invalid`. An expired token: `403 token_expired`.
-- [ ] After enrollment, `--console` posts: the server sees `/v1/config` and `/v1/rx` with valid
-      signatures (no `bad_signature`, `nonce_replayed`, `timestamp_out_of_window` in its log).
-- [ ] Set the PC clock 10 minutes off: the first request is rejected with
-      `timestamp_out_of_window`, the client corrects itself and carries on.
-- [ ] Revoke the device in the parent UI: the client logs the 401s, keeps retrying, and closes
-      windows once two failures and 60 s have passed (spec section 5).
-- [ ] HTTPS with a certificate from a private CA installed in "Trusted Root Certification
-      Authorities": connects. With an untrusted certificate: fails (log shows the TLS error).
-- [ ] Unplug the network or stop the server: requests fail within about 20 s (timeout), the loop
-      keeps running; nothing is closed during the first 60 s.
-
-**Service skeleton (P3-6.1)**
-
-- [ ] `sc create` / `sc start`: state Running, runs as LocalSystem, `wyt-service.log` appears
-      and rotates (set a tiny limit or fill it) without losing the service.
-- [ ] `sc stop`: stops within a couple of seconds, state Stopped, log says "stopped".
-- [ ] Reboot with `start= auto`: the service starts without a logged-on user (log shows "no
-      interactive account" or nothing to do) and picks up the user after logon.
-- [ ] Fast user switching / logoff: no crash, requests stop while nobody is on the console.
-- [ ] The account SID and name in `/v1/rx` match `whoami /user` of the logged-on user.
-
-**Sampling and enforcement (P3-6.2, P3-6.4), in `--console` as the logged-on user**
-
-- [ ] Open Notepad and a browser: the server shows both titles; Notepad `process` is
-      `notepad.exe`; the log shows the rx interval equal to `sample_interval_seconds`.
-- [ ] Change the interval and `warn_seconds` on the server: the client follows within 5 minutes.
-- [ ] A limit with 0 s left on Notepad: after `grace_period_seconds` the window gets `WM_CLOSE`;
-      with an unsaved-changes prompt it is killed `kill_after_seconds` later.
-- [ ] A watched windowless process (`watch_processes`) is reported with its synthetic title.
-
-**Standby/resume (P3-6.5)**
-
-- [ ] Sleep the PC for 10+ minutes with the service running, wake it with Wi-Fi taking a while
-      to reconnect: no windows are closed, the log shows "resume from standby detected".
-- [ ] Hibernate and resume: same.
-- [ ] With the server stopped for real, windows are still closed about 60 s after wake-up (the
-      grace period restarts at resume; it does not disappear).
+Nothing in the service was run on Windows in the Linux/Docker environment. The rows (SV-1 to SV-24: key protection, enrollment and signing, service lifecycle, enforcement, standby) are in [docs/client-parity.md](../../../docs/client-parity.md), sections 2 and 3.

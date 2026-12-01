@@ -6,7 +6,7 @@ Technical notes for whoever builds and maintains the Windows MSI. Parents read
 Status: everything is written and the logic is unit tested on Linux (`wyt-installer`,
 `wyt-service::uninstall`). **The MSI itself has never been built or run**: there was no Windows
 machine, so WiX, signing and every install/upgrade/uninstall behaviour are listed in
-[`client-rs/crates/installer/MANUAL-CHECKS.md`](../client-rs/crates/installer/MANUAL-CHECKS.md).
+[`docs/client-parity.md`](../docs/client-parity.md).
 
 ## Layout
 

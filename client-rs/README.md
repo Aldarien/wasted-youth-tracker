@@ -9,7 +9,7 @@ behavior spec in `../docs/client-behavior.md`).
 | `wyt-ipc` | Message types and codec for the service <-> session helper named pipe. |
 | `wyt-service` | Windows service (runs as SYSTEM): sampling, server communication, enforcement. See `crates/service/README.md` (also the Windows-target lint recipe and the manual Windows checklist). |
 | `wyt-helper` | Per-session helper: dialogs, sounds, status window, reports the Windows account. |
-| `wyt-installer` | MSI custom actions (enroll at install, parent-only uninstall), WiX source, build/sign scripts. See `../docs/client-installer.md` and `crates/installer/MANUAL-CHECKS.md`. |
+| `wyt-installer` | MSI custom actions (enroll at install, parent-only uninstall), WiX source, build/sign scripts. See `../docs/client-installer.md` and `../docs/client-parity.md`. |
 
 ## Checks
 

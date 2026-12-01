@@ -172,14 +172,14 @@ database run only against a disposable test DB (never the dev DB).
 - P3-7.2 Store the private key SYSTEM-only (DPAPI machine scope); ACL on `%ProgramData%\WYT\`.
 - P3-7.3 Enrollment: send token + public key to `/v1/enroll`; persist device id; delete the token.
 
-### P3-8 Session helper and IPC (`feature/client-helper-ipc`, done except Windows verification, see `client-rs/crates/platform/MANUAL-CHECKS.md` HI-*)
+### P3-8 Session helper and IPC (`feature/client-helper-ipc`, done except Windows verification, see `docs/client-parity.md` HI-*)
 - P3-8.1 Named-pipe server in the service with ACL restricted to the interactive user + SYSTEM.
 - P3-8.2 Helper process per session (launched at logon): connects, reports the Windows account SID/name (read from the process token).
 - P3-8.3 Service reads the account from the session token itself, not from the helper's claim; helper claims are ignored.
 - P3-8.4 IPC messages: `ShowWarning`, `ShowTimeUp`, `ShowStatus`, `CloseWindow(hwnd)` with tests over the codec.
 - P3-8.5 Helper auto-restart/launch via the service when a session starts (`WTSQuerySessionInformation` + `CreateProcessAsUser`).
 
-### P3-9 Helper UI (`feature/client-helper-ui`, done except Windows verification, see `client-rs/crates/platform/MANUAL-CHECKS.md` UI-*; the service does not yet pass `--show-errors` to the helper)
+### P3-9 Helper UI (`feature/client-helper-ui`, done except Windows verification, see `docs/client-parity.md` UI-*; the service does not yet pass `--show-errors` to the helper)
 - P3-9.1 Time-low dialog (parity CB ids).
 - P3-9.2 Time-up dialog listing the doomed windows (parity CB ids).
 - P3-9.3 Status window with remaining time per limit.
@@ -195,7 +195,7 @@ database run only against a disposable test DB (never the dev DB).
 - P3-11.1 Accept batches (`idempotency_key` + `samples[{ts, windows}]`) on `/v1/rx`; reject clock skew over `RX_BATCH_MAX_SKEW_SECONDS` and samples older than `RX_BATCH_MAX_AGE_SECONDS` (`clock_skew`, `sample_too_old`).
 - P3-11.2 Idempotency key dedupe: `rx_batches` table (created by `DatabaseInitializer`), claimed in the same transaction as the samples; replay answers 200 with `batch.duplicate`.
 
-### P3-12 Installer (`feature/client-installer`, written and unit tested; the MSI itself is unbuilt/untested, see `client-rs/crates/installer/MANUAL-CHECKS.md` MI-*; design in `docs/client-installer.md`, parent guide `docs/installing-client.md`)
+### P3-12 Installer (`feature/client-installer`, written and unit tested; the MSI itself is unbuilt/untested, see `docs/client-parity.md` MI-*; design in `docs/client-installer.md`, parent guide `docs/installing-client.md`)
 - P3-12.1 `cargo-wix` MSI: installs service + helper, registers the service, autostart, `%ProgramData%` ACLs. (done: `wix/main.wxs`, `scripts/build-msi.ps1`, `.github/workflows/client-msi.yml`; not built on Windows)
 - P3-12.2 MSI properties `ENROLL_TOKEN` and `SERVER`; enrollment runs at install end. (done: `wyt_installer.dll` action `WytEnroll`, token hidden and never logged, idempotent)
 - P3-12.3 Parent-only uninstall (requires a server-issued uninstall code; document the offline case). (client done: `UNINSTALL_CODE`, `wyt_service::uninstall`; offline = refused by design; **needs P3-12.6**)
@@ -209,7 +209,7 @@ database run only against a disposable test DB (never the dev DB).
 - P3-13.3 "Download installer" button in the UI.
 
 ### P3-14 Parity sign-off and AHK retirement (after: P3-1 to P3-12)
-- P3-14.1 Manual checklist on a real Windows PC, one row per `CB-xxx` ID, recorded in `docs/client-parity.md`.
+- P3-14.1 Manual checklist on a real Windows PC, recorded in `docs/client-parity.md`. (Checklist assembled there, 108 rows plus a CB coverage map and sign-off table; it has not been run yet. `ShutdownTime` CB-160..165 has no manual row: decide in section 8.)
 - P3-14.2 Fix gaps found; re-run only failed rows.
 - P3-14.3 Delete `client/` (AHK script, `wasted.ini.example`, `snippets/`).
 - P3-14.4 Remove the legacy endpoints (P2-5).
