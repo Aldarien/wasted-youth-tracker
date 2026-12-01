@@ -8,6 +8,14 @@ name: Client MSI
 
 on:
   workflow_dispatch:
+  # Used by windows-checks.yml, which also needs the binaries and two newer packages (upgrade,
+  # downgrade checks). Secrets are not passed: that run is always UNSIGNED.
+  workflow_call:
+    inputs:
+      test-versions:
+        description: "Also build 0.x.(y+1) and 0.x.(y+2) MSIs and upload the binaries (for client-rs/ci)"
+        type: boolean
+        default: false
   push:
     tags:
       - 'client-v*'
@@ -49,4 +57,24 @@ jobs:
         with:
           name: ${{ steps.label.outputs.name }}
           path: client-rs/target/wix/wasted-youth-tracker.msi
+          if-no-files-found: error
+      # Only for windows-checks.yml: newer MSIs for the upgrade/downgrade rows (MI-10..MI-12),
+      # same binaries, version bumped with cargo-wix --install-version, and the raw binaries.
+      - name: Build newer test versions
+        if: inputs.test-versions
+        run: |
+          $v = [version](Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          foreach ($i in 1, 2) {
+            $n = "$($v.Major).$($v.Minor).$($v.Build + $i)"
+            ./crates/installer/scripts/build-msi.ps1 -InstallVersion $n -Output "target\wix-test\wasted-youth-tracker-$n.msi"
+          }
+      - uses: actions/upload-artifact@v4
+        if: inputs.test-versions
+        with:
+          name: wyt-test-packages
+          path: |
+            client-rs/target/wix-test/*.msi
+            client-rs/target/release/wyt-service.exe
+            client-rs/target/release/wyt-helper.exe
+            client-rs/target/release/wyt_installer.dll
           if-no-files-found: error
