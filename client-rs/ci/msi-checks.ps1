@@ -190,6 +190,11 @@ Invoke-Row 'HI-1' {
     for ($i = 0; $i -lt 40 -and -not $acl; $i++) {
         try { $acl = Get-Acl -LiteralPath $pipe -ErrorAction Stop } catch { $lastErr = $_.Exception.Message; Start-Sleep -Milliseconds 500 }
     }
+    if (-not $acl -and $lastErr -match '(?i)unauthorized|denied|access') {
+        # The pipe only admits SYSTEM and INTERACTIVE users; a runner account that is neither is
+        # refused, which is the DACL working. The SDDL itself is unit tested (pipe.rs).
+        throw "PARTIAL: this runner account is not allowed to open the pipe to read its DACL ($lastErr); the SDDL constant is checked by a unit test, a real helper session must read it (accesschk)"
+    }
     Assert-That ($null -ne $acl) "could not read the DACL of $pipe in 20 s: $lastErr (pipes now: $((Get-ChildItem '\\.\pipe\' -ErrorAction SilentlyContinue | Where-Object Name -like 'wyt*' | ForEach-Object Name) -join ', '))"
     $ids = @($acl.Access | ForEach-Object { $_.IdentityReference.Value })
     foreach ($bad in 'Everyone', 'NT AUTHORITY\NETWORK', 'NT AUTHORITY\ANONYMOUS LOGON') {
@@ -202,6 +207,32 @@ Invoke-Row 'HI-1' {
     $extra = @($ids | Where-Object { $_ -notin 'NT AUTHORITY\SYSTEM', 'NT AUTHORITY\INTERACTIVE' })
     Assert-That ($extra.Count -eq 0) "unexpected pipe DACL entries: $($extra -join ', ')"
     "NOTE: DACL read with Get-Acl on the running service's pipe"
+}
+Invoke-Row 'HI-23' {
+    # Two clients at once, then connect-and-close five times (the case that used to wedge the
+    # pipe with ERROR_NO_DATA and answer every later client with 231), then one more client.
+    Add-Type -AssemblyName System.Core
+    function Connect-Helper {
+        $c = New-Object System.IO.Pipes.NamedPipeClientStream('.', 'wyt-helper-v1', [System.IO.Pipes.PipeDirection]::InOut)
+        try { $c.Connect(10000) } catch {
+            $c.Dispose()
+            if ($_.Exception.Message -match '(?i)unauthorized|denied|access') { throw "SKIP: this runner account may not open the helper pipe ($($_.Exception.Message))" }
+            throw "no free pipe instance within 10 s: $($_.Exception.Message)"
+        }
+        $c
+    }
+    $a = $null; $b = $null; $d = $null
+    try {
+        $a = Connect-Helper
+        $b = Connect-Helper
+        $a.Dispose(); $b.Dispose(); $a = $null; $b = $null
+        for ($i = 1; $i -le 5; $i++) { (Connect-Helper).Dispose() }
+        $d = Connect-Helper
+    } finally { foreach ($x in $a, $b, $d) { if ($x) { $x.Dispose() } } }
+    Start-Sleep -Seconds 2
+    $log = Read-Text (Join-Path $script:DataDir 'wyt-service.log')
+    Assert-That ($log -notmatch 'pipe accept failed') 'the service log shows "pipe accept failed"'
+    "NOTE: 2 simultaneous clients, 5 connect-and-close, then another client all connected"
 }
 Invoke-Row 'HI-3' {
     Stop-Service $script:Svc -ErrorAction Stop
