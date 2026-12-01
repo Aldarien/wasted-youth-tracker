@@ -1,6 +1,7 @@
 name: Client MSI
 
-# Builds the Windows installer with cargo-wix (WiX 3 is preinstalled on windows-latest).
+# Builds the Windows installer with candle.exe and light.exe of WiX 3 (preinstalled on
+# windows-latest, found through %WIX%; crates/installer/scripts/build-msi.ps1).
 # Signing needs two repository secrets, kept in the CI secret store only (never in the server):
 #   WINDOWS_SIGN_PFX_BASE64    base64 of the code signing .pfx
 #   WINDOWS_SIGN_PFX_PASSWORD  its password
@@ -44,8 +45,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: client-rs
-      - name: Install cargo-wix
-        run: cargo install cargo-wix --locked --version 0.3.9
       - name: Build, sign and package
         run: ./crates/installer/scripts/build-msi.ps1
       - name: Label the artifact
@@ -59,7 +58,7 @@ jobs:
           path: client-rs/target/wix/wasted-youth-tracker.msi
           if-no-files-found: error
       # Only for windows-checks.yml: newer MSIs for the upgrade/downgrade rows (MI-10..MI-12),
-      # same binaries, version bumped with cargo-wix --install-version, and the raw binaries.
+      # same binaries, version bumped with build-msi.ps1 -InstallVersion, and the raw binaries.
       - name: Build newer test versions
         if: inputs.test-versions
         run: |
