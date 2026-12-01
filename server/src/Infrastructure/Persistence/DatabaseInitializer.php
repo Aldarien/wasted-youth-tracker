@@ -157,6 +157,29 @@ class DatabaseInitializer
             . 'FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // Windows accounts seen on a device (docs/api/v1.md section 2). The child is resolved from
+        // (device, SID); user_id is NULL until a parent decides. mode: tracked (user_id set),
+        // untracked (parent, not recorded) or unassigned (new, waiting for a decision). SIDs are
+        // stored exactly as sent (binary collation). Removing a child sets user_id to NULL, which
+        // the entity then treats as unassigned. CREATE IF NOT EXISTS is also the upgrade path.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS device_accounts ('
+            . 'id INT NOT NULL AUTO_INCREMENT, '
+            . 'device_id INT NOT NULL, '
+            . 'windows_sid VARCHAR(184) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'windows_name VARCHAR(256) CHARACTER SET utf8mb4 NOT NULL DEFAULT \'\', '
+            . 'user_id VARCHAR(32) DEFAULT NULL, '
+            . 'mode ENUM(\'tracked\', \'untracked\', \'unassigned\') NOT NULL DEFAULT \'unassigned\', '
+            . 'first_seen_at BIGINT NOT NULL, '
+            . 'last_seen_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'UNIQUE KEY device_accounts_device_sid (device_id, windows_sid), '
+            . 'KEY device_accounts_user (user_id), '
+            . 'KEY device_accounts_mode (mode, first_seen_at), '
+            . 'FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE, '
+            . 'FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         // Request nonces seen inside the 5 minute window (docs/api/v1.md section 3.3 step 5).
         // device_id 0 is used for /v1/enroll, which has no device yet. No foreign key on purpose:
         // rows expire on their own and must not block device deletion or slow the hot path.
