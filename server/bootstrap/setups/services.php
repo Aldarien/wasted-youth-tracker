@@ -23,11 +23,18 @@ return [
                 get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)
             ),
 
-    Twig::class => static function (\Zieren\WYT\Infrastructure\Config\AuthMode $authMode): Twig {
+    Twig::class => static function (
+        \Zieren\WYT\Infrastructure\Config\AuthMode $authMode,
+        \Zieren\WYT\Application\Service\CsrfTokenService $csrf
+    ): Twig {
         $twig = Twig::create(__DIR__ . '/../../resources/views', [
             'cache' => false,
         ]);
         $twig->getEnvironment()->addGlobal('authMode', $authMode->value);
+        // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
+        $twig->getEnvironment()->addFunction(
+            new \Twig\TwigFunction('csrf_field', $csrf->field(...), ['is_safe' => ['html']])
+        );
         return $twig;
     },
 

@@ -17,7 +17,7 @@
         </header>
         <main id="main-content">
             <section class="welcome-panel">
-                <form method="post" action="/setup" class="settings-form">
+                <form method="post" action="/setup" class="settings-form">{{ csrf_field() }}
                     {% if error %}
                     <p role="alert"><strong>{{ error }}</strong></p>
                     {% endif %}
