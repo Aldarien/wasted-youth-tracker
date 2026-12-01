@@ -45,6 +45,15 @@ impl<C: Clock> OfflineTracker<C> {
     pub fn consecutive_failures(&self) -> u32 {
         self.consecutive_failures
     }
+
+    /// The machine woke from standby or hibernation: the time since the last success says
+    /// nothing about the network (it was off). Restart the offline measurement from now and
+    /// forget earlier failures, so the first requests after resume - which often fail until the
+    /// network is back - cannot doom anything on their own.
+    pub fn resume(&mut self) {
+        self.last_success = self.clock.now();
+        self.consecutive_failures = 0;
+    }
 }
 
 #[cfg(test)]
@@ -55,6 +64,31 @@ mod tests {
     fn tracker() -> (FakeClock, OfflineTracker<FakeClock>) {
         let clock = FakeClock::new(10_000);
         (clock.clone(), OfflineTracker::new(clock, 60))
+    }
+
+    #[test]
+    fn resume_restarts_the_offline_measurement() {
+        let (clock, mut t) = tracker();
+        clock.advance(3_600); // asleep for an hour
+        t.resume();
+        // Network not up yet: failures right after resume are tolerated...
+        assert!(!t.record_failure());
+        clock.advance(15);
+        assert!(!t.record_failure());
+        assert_eq!(t.offline_seconds(), 15);
+        // ...until the outage really lasts longer than the grace period.
+        clock.advance(46);
+        assert!(t.record_failure());
+    }
+
+    #[test]
+    fn resume_clears_earlier_failures() {
+        let (clock, mut t) = tracker();
+        clock.advance(100);
+        t.record_failure();
+        t.resume();
+        assert_eq!(t.consecutive_failures(), 0);
+        assert!(!t.record_failure());
     }
 
     #[test]
