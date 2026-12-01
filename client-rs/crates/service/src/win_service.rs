@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows_service::service::{
     PowerEventParam, ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState,
@@ -17,6 +17,9 @@ use windows_service::{define_windows_service, service_dispatcher};
 use crate::{app, logging, paths};
 
 pub const SERVICE_NAME: &str = "WytService";
+
+/// How long a stop request waits for the loop to finish its current round.
+const STOP_GRACE: Duration = Duration::from_secs(2);
 
 define_windows_service!(ffi_service_main, service_main);
 
@@ -51,11 +54,14 @@ fn run_service() -> Result<(), String> {
     let _ = logging::init(&data_dir, false);
 
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let stopping = Arc::new(AtomicBool::new(false));
+    let stopping_for_handler = Arc::clone(&stopping);
     let resume = Arc::new(AtomicBool::new(false));
     let resume_for_handler = Arc::clone(&resume);
 
     let handler = move |control| match control {
         ServiceControl::Stop | ServiceControl::Shutdown => {
+            stopping_for_handler.store(true, Ordering::SeqCst);
             let _ = stop_tx.send(());
             ServiceControlHandlerResult::NoError
         }
@@ -82,7 +88,37 @@ fn run_service() -> Result<(), String> {
         .set_service_status(status(ServiceState::Running, accept, 0))
         .map_err(|e| e.to_string())?;
 
-    let result = app::run_loop(&data_dir, stop_rx, resume);
+    // The loop runs on a worker so that a stop request is honoured within `STOP_GRACE` even when
+    // the loop is inside a blocking call (an HTTP request waits up to its timeout, a helper up to
+    // the window-list timeout). It normally finishes its round, flushes its state and returns at
+    // once; only when it does not is the process left to end with the service.
+    let (done_tx, done_rx) = mpsc::channel::<Result<(), String>>();
+    let worker_dir = data_dir.clone();
+    std::thread::spawn(move || {
+        let _ = done_tx.send(app::run_loop(&worker_dir, stop_rx, resume));
+    });
+    let mut stop_seen: Option<Instant> = None;
+    let result = loop {
+        match done_rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(r) => break r,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break Err("the service loop died".into()),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if stopping.load(Ordering::SeqCst) {
+            let since = *stop_seen.get_or_insert_with(|| {
+                // Tell the control manager we are on it.
+                let mut s = status(ServiceState::StopPending, ServiceControlAccept::empty(), 0);
+                s.wait_hint = STOP_GRACE + Duration::from_secs(2);
+                let _ = handle.set_service_status(s);
+                Instant::now()
+            });
+            if since.elapsed() >= STOP_GRACE {
+                log::warn!("wyt-service stopping: the loop is still busy after {STOP_GRACE:?}, ending anyway");
+                log::info!("wyt-service stopped");
+                break Ok(());
+            }
+        }
+    };
 
     let exit = u32::from(result.is_err());
     let _ = handle.set_service_status(status(
