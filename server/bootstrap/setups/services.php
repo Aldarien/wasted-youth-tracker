@@ -181,6 +181,20 @@ return [
         create(\Zieren\WYT\Infrastructure\Persistence\PdoEnrollmentTokenRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
+    \Zieren\WYT\Domain\Repository\UninstallCodeRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoUninstallCodeRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Application\Service\UninstallCodeService::class =>
+        create(\Zieren\WYT\Application\Service\UninstallCodeService::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\UninstallCodeRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\TransactionManagerInterface::class),
+                get(\Zieren\WYT\Domain\Audit\AuditLogger::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
     \Zieren\WYT\Domain\Security\SignatureVerifierInterface::class =>
         create(\Zieren\WYT\Infrastructure\Security\SodiumSignatureVerifier::class)
             ->constructor(get(\Zieren\WYT\Domain\Clock::class)),
@@ -531,6 +545,7 @@ return [
             \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
             \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler,
             \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler,
+            \Zieren\WYT\Application\Command\IssueUninstallCodeHandler $issueUninstallCodeHandler,
             \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
@@ -653,6 +668,10 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\AddDeviceCommand::class, $addDeviceHandler(...));
             $bus->register(\Zieren\WYT\Application\Command\RevokeDeviceCommand::class, $revokeDeviceHandler(...));
             $bus->register(
+                \Zieren\WYT\Application\Command\IssueUninstallCodeCommand::class,
+                $issueUninstallCodeHandler(...)
+            );
+            $bus->register(
                 \Zieren\WYT\Application\Command\AssignDeviceAccountCommand::class,
                 $deviceAccountHandler->assign(...)
             );
@@ -687,6 +706,10 @@ return [
             ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
             ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class))
             ->constructorParameter('devices', get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class))
+            ->constructorParameter(
+                'uninstallCodes',
+                get(\Zieren\WYT\Domain\Repository\UninstallCodeRepositoryInterface::class)
+            )
             ->constructorParameter(
                 'deviceAccounts',
                 get(\Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface::class)

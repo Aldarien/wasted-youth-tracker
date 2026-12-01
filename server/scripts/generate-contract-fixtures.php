@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Regenerates docs/api/fixtures/{enroll,config,rx}.json (P2-4).
+ * Regenerates docs/api/fixtures/{enroll,config,rx,rx-batch,uninstall}.json (P2-4).
  *
  * The cases (state, request, expected response) are written below; this script only adds what
  * cannot be written by hand: the Ed25519 signatures and the body hashes. Keys, clock and nonces
@@ -467,6 +467,73 @@ $files['rx-batch'] = [
                 'samples' => [['ts' => NOW, 'windows' => []], ['ts' => NOW - 1, 'windows' => []]],
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             'response' => $error(400, 'invalid_request', ['fields' => ['idempotency_key', 'windows', 'samples[1].ts']]),
+        ]),
+    ]),
+];
+
+// POST /v1/uninstall (P3-12.6): a parent-issued code, redeemed by the device itself.
+$uninstallCode = 'K7QM2-9XWPD';
+$uninstallBody = static fn (string $code): string => json_encode(['code' => $code], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$liveCode = ['device_id' => 1, 'code' => $uninstallCode, 'expires_at' => NOW + 1200, 'failed_attempts' => 0, 'used_at' => null];
+$uninstall = static fn (array $c): array => $c + ['method' => 'POST', 'target' => '/v1/uninstall', 'device' => 1];
+$files['uninstall'] = [
+    'description' => 'POST /v1/uninstall (docs/api/v1.md section 4.4). Signed by the enrolled device; the code was issued for it by a parent.',
+    'state' => ['users' => ['kevin'], 'devices' => [$enrolledDevice], 'uninstall_codes' => [$liveCode]],
+    'cases' => array_map($build, [
+        $uninstall([
+            'name' => 'uninstall_ok', 'description' => 'The live code of this device: accepted, the device is revoked afterwards.',
+            'nonce' => 1, 'body' => $uninstallBody($uninstallCode),
+            'response' => ['status' => 200, 'body' => ['ok' => true]],
+        ]),
+        $uninstall([
+            'name' => 'uninstall_code_is_forgiving', 'description' => 'Case, spaces and dashes in the typed code do not matter.',
+            'nonce' => 2, 'body' => $uninstallBody(' k7qm2 9xwpd '),
+            'response' => ['status' => 200, 'body' => ['ok' => true]],
+        ]),
+        $uninstall([
+            'name' => 'uninstall_wrong_code', 'description' => 'A code that does not match. Counts as a failed attempt (5 burn the code).',
+            'nonce' => 3, 'body' => $uninstallBody('AAAAA-AAAAA'),
+            'response' => $error(403, 'uninstall_code_invalid'),
+        ]),
+        $uninstall([
+            'name' => 'uninstall_no_code_issued', 'description' => 'No code was issued for this device: the same answer as a wrong code.',
+            'nonce' => 4, 'body' => $uninstallBody($uninstallCode),
+            'state' => ['uninstall_codes' => []],
+            'response' => $error(403, 'uninstall_code_invalid'),
+        ]),
+        $uninstall([
+            'name' => 'uninstall_used_code', 'description' => 'The code was already redeemed.',
+            'nonce' => 5, 'body' => $uninstallBody($uninstallCode),
+            'state' => ['uninstall_codes' => [['used_at' => NOW - 60] + $liveCode]],
+            'response' => $error(403, 'uninstall_code_invalid'),
+        ]),
+        $uninstall([
+            'name' => 'uninstall_burned_code', 'description' => 'Five wrong attempts burned the code; even the right one is refused.',
+            'nonce' => 6, 'body' => $uninstallBody($uninstallCode),
+            'state' => ['uninstall_codes' => [['failed_attempts' => 5] + $liveCode]],
+            'response' => $error(403, 'uninstall_code_invalid'),
+        ]),
+        $uninstall([
+            'name' => 'uninstall_expired_code', 'description' => 'The right code, but more than 30 minutes after it was issued.',
+            'nonce' => 7, 'body' => $uninstallBody($uninstallCode),
+            'state' => ['uninstall_codes' => [['expires_at' => NOW - 1] + $liveCode]],
+            'response' => $error(403, 'uninstall_code_expired'),
+        ]),
+        $uninstall([
+            'name' => 'uninstall_missing_code', 'description' => 'code is required.',
+            'nonce' => 8, 'body' => '{}',
+            'response' => $error(400, 'invalid_request', ['fields' => ['code']]),
+        ]),
+        $uninstall([
+            'name' => 'uninstall_revoked_device', 'description' => 'A revoked device cannot redeem anything.',
+            'nonce' => 9, 'body' => $uninstallBody($uninstallCode),
+            'state' => ['devices' => [['revoked' => true] + $enrolledDevice]],
+            'response' => $error(401, 'device_revoked'),
+        ]),
+        $uninstall([
+            'name' => 'uninstall_unsigned', 'description' => 'Without X-WYT-Timestamp, Nonce and Signature the request is refused.',
+            'nonce' => 10, 'body' => $uninstallBody($uninstallCode), 'signer' => 'none',
+            'response' => $error(401, 'signature_missing'),
         ]),
     ]),
 ];

@@ -17,9 +17,15 @@
         {% for device in devices %}
             <tr>
                 <td>{{ device.name }}</td>
-                <td>{{ device.status }}</td>
+                <td>{{ device.uninstalled ? 'uninstalled' : device.status }}</td>
                 <td>{{ device.lastSeenAt ? device.lastSeenAt|date('Y-m-d H:i') : 'never' }}</td>
                 <td>
+                    {% if device.status == 'active' %}
+                        <form method="post" action="/devices/{{ device.id }}/uninstall-code" class="form-inline">{{ csrf_field() }}
+                            <input type="submit" value="Uninstall code"
+                                title="Shows a one-time code that lets the Windows program be removed from this PC (needs the PC to reach this server).">
+                        </form>
+                    {% endif %}
                     {% if device.status != 'revoked' %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="deviceId" value="{{ device.id }}">

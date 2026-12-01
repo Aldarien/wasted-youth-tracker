@@ -10,7 +10,7 @@ class DatabaseInitializer
     public const TABLES = [
         'users', 'classes', 'activity', 'classification', 'limits', 'mappings', 'limit_config',
         'user_config', 'global_config', 'overrides', 'parents', 'devices', 'enrollment_tokens',
-        'device_accounts', 'request_nonces', 'login_attempts', 'audit_log', 'sessions', 'alerts',
+        'uninstall_codes', 'device_accounts', 'request_nonces', 'login_attempts', 'audit_log', 'sessions', 'alerts',
         'metrics_http', 'metrics_events',
     ];
 
@@ -162,6 +162,20 @@ class DatabaseInitializer
             . 'expires_at BIGINT NOT NULL, '
             . 'used_at BIGINT DEFAULT NULL, '
             . 'PRIMARY KEY (token_hash), '
+            . 'FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        // Parent-issued uninstall codes (P3-12.6): one row per device, only the hash is stored.
+        // Redeeming one revokes the device; failed_attempts burns the code after too many guesses.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS uninstall_codes ('
+            . 'device_id INT NOT NULL, '
+            . 'code_hash CHAR(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'failed_attempts INT NOT NULL DEFAULT 0, '
+            . 'used_at BIGINT DEFAULT NULL, '
+            . 'PRIMARY KEY (device_id), '
             . 'FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);

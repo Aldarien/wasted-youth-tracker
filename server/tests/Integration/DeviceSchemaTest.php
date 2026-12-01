@@ -15,6 +15,7 @@ final class DeviceSchemaTest extends IntegrationTestCase
     public function testInitializeUpgradesADatabaseCreatedBeforeDevicesExisted(): void
     {
         $this->connection->rawQuery('DROP TABLE device_accounts');
+        $this->connection->rawQuery('DROP TABLE uninstall_codes');
         $this->connection->rawQuery('DROP TABLE enrollment_tokens');
         $this->connection->rawQuery('DROP TABLE devices');
         $this->assertNotContains('devices', $this->connection->tableList());
