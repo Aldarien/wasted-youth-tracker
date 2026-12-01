@@ -1,0 +1,52 @@
+name: Client MSI
+
+# Builds the Windows installer with cargo-wix (WiX 3 is preinstalled on windows-latest).
+# Signing needs two repository secrets, kept in the CI secret store only (never in the server):
+#   WINDOWS_SIGN_PFX_BASE64    base64 of the code signing .pfx
+#   WINDOWS_SIGN_PFX_PASSWORD  its password
+# Without them (e.g. pull requests from forks) the MSI is built UNSIGNED and labelled as such.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'client-v*'
+  pull_request:
+    paths:
+      - 'client-rs/**'
+      - '.github/workflows/client-msi.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: client-rs
+    shell: pwsh
+
+jobs:
+  msi:
+    runs-on: windows-latest
+    env:
+      WINDOWS_SIGN_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 }}
+      WINDOWS_SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client-rs
+      - name: Install cargo-wix
+        run: cargo install cargo-wix --locked --version 0.3.9
+      - name: Build, sign and package
+        run: ./crates/installer/scripts/build-msi.ps1
+      - name: Label the artifact
+        id: label
+        run: |
+          $signed = if ($env:WINDOWS_SIGN_PFX_BASE64) { 'signed' } else { 'UNSIGNED' }
+          "name=wasted-youth-tracker-msi-$signed" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.label.outputs.name }}
+          path: client-rs/target/wix/wasted-youth-tracker.msi
+          if-no-files-found: error
