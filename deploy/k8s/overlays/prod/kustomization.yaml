@@ -1,0 +1,31 @@
+# Production: external MySQL 8 (managed or your own), TLS at the ingress, real Secret created
+# out of band (see ../../base/secret.example.yaml). Edit the three marked values.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: wyt
+
+resources:
+  - ../../base
+
+configMapGenerator:
+  - name: wyt-config
+    behavior: merge
+    literals:
+      - DB_HOST=mysql.example.internal   # <- your database host
+
+images:
+  - name: ghcr.io/aldarien/wasted-youth-tracker
+    newTag: v0.1.0                        # <- pin a release tag, never "latest"
+
+patches:
+  - target:
+      kind: Ingress
+      name: wyt
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: wyt.home.example            # <- your host name
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: wyt.home.example
