@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: wyt-db
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: wyt-db
+  ports:
+    - { name: mysql, port: 3306 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: wyt-db
+spec:
+  serviceName: wyt-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wyt-db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wyt-db
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: mysql
+          image: docker.io/library/mysql:8.0
+          env:
+            - { name: MYSQL_DATABASE, value: wasted_youth_tracker }
+            - { name: MYSQL_USER, value: wyt }
+            - name: MYSQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: wyt-secrets, key: DB_PASS } }
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: wyt-secrets, key: MYSQL_ROOT_PASSWORD } }
+          ports:
+            - { name: mysql, containerPort: 3306 }
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 --silent"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

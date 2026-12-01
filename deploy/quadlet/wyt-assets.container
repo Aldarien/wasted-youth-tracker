@@ -1,0 +1,16 @@
+# Copies the static files baked into the application image into a volume that nginx serves.
+# Runs on every (re)start, so upgrading the image upgrades the assets too.
+[Unit]
+Description=Wasted Youth Tracker - publish static assets
+
+[Container]
+Image=ghcr.io/aldarien/wasted-youth-tracker:latest
+ContainerName=wyt-assets
+Volume=wyt-public.volume:/srv/public
+Exec=sh -c "cp -a /app/public/. /srv/public/"
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes

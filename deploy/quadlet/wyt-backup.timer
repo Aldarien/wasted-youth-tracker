@@ -1,0 +1,11 @@
+[Unit]
+Description=Wasted Youth Tracker - daily database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10m
+Persistent=true
+Unit=wyt-backup.service
+
+[Install]
+WantedBy=timers.target

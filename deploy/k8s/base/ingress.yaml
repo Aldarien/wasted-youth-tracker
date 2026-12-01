@@ -1,0 +1,24 @@
+# TLS terminates at the ingress controller, which sets X-Forwarded-Proto (the app needs it for
+# FORCE_HTTPS). The web UI has no login of its own yet: add authentication at the ingress
+# (for example the ingress-nginx basic-auth annotations) until parent login (P1-1) is enabled.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wyt
+  labels:
+    app.kubernetes.io/name: wyt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["wyt.example.org"]
+      secretName: wyt-tls
+  rules:
+    - host: wyt.example.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: wyt
+                port: { name: http }

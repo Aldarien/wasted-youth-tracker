@@ -1,0 +1,35 @@
+# Local cluster (kind / k3d / minikube): in-cluster MySQL, no TLS, throwaway passwords.
+# NEVER use this overlay for real data.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: wyt-dev
+
+resources:
+  - ../../base
+  - mysql.yaml
+
+secretGenerator:
+  - name: wyt-secrets
+    literals:
+      - DB_PASS=dev-only-password
+      - MYSQL_ROOT_PASSWORD=dev-only-root-password
+    options:
+      disableNameSuffixHash: true
+
+configMapGenerator:
+  - name: wyt-config
+    behavior: merge
+    literals:
+      - FORCE_HTTPS=false
+
+patches:
+  - target:
+      kind: Ingress
+      name: wyt
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: wyt.localhost
+      - op: remove
+        path: /spec/tls
