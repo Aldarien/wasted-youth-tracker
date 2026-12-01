@@ -1,0 +1,552 @@
+//! The helper hub (P3-8.1, P3-8.3): accepts helper connections, registers each under the
+//! session and account the *operating system* reports for the pipe client, and routes enforcer
+//! actions to the helper of the right account.
+//!
+//! A helper's own words are never used for identity: `Hello.session` and `Hello.account` are only
+//! compared with the verified identity to log a mismatch (an honest helper always matches; a
+//! mismatch means a modified helper trying something).
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard};
+
+use wyt_core::protocol::AccountRef;
+use wyt_core::Action;
+use wyt_ipc::{HelperMessage, LimitRow, ServiceMessage};
+
+use crate::pipe::{Connection, PipeServer};
+use crate::runner::{AccountSource, HelperUi};
+
+/// Session 0 is the services session: no child can sit there, and a "helper" claiming to be
+/// there is not one.
+const SERVICES_SESSION: u32 = 0;
+/// An accepted client that does not say `Hello` within this many polls is dropped.
+const HELLO_POLLS: u32 = 30;
+/// More unidentified clients than this are refused outright.
+const MAX_PENDING: usize = 8;
+/// Shown when the server cannot be reached and windows are doomed (CB-102).
+pub const OFFLINE_TEXT: &str = "Server is unreachable, please close all programs!";
+
+/// Which session is in front (the console session; RDP is added by the session planner).
+pub trait SessionSource: Send + Sync {
+    fn active_session(&self) -> Option<u32>;
+}
+
+/// Fixed answer, for tests.
+#[derive(Debug, Clone, Copy)]
+pub struct FixedSession(pub Option<u32>);
+
+impl SessionSource for FixedSession {
+    fn active_session(&self) -> Option<u32> {
+        self.0
+    }
+}
+
+struct Helper {
+    conn: Box<dyn Connection>,
+    account: AccountRef,
+    pid: u32,
+}
+
+struct Pending {
+    conn: Box<dyn Connection>,
+    polls: u32,
+}
+
+struct Inner<S> {
+    server: S,
+    pending: Vec<Pending>,
+    helpers: BTreeMap<u32, Helper>,
+}
+
+pub struct HelperHub<S: PipeServer> {
+    inner: Mutex<Inner<S>>,
+    sessions: Box<dyn SessionSource>,
+}
+
+impl<S: PipeServer> std::fmt::Debug for HelperHub<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HelperHub").finish_non_exhaustive()
+    }
+}
+
+/// The message that shows an enforcer action to the child, if it is a UI action.
+pub fn message_for(action: &Action) -> Option<ServiceMessage> {
+    let rows = |r: &[wyt_core::action::LimitTitle]| {
+        r.iter()
+            .map(|l| LimitRow {
+                limit_id: l.limit_id,
+                title: l.title.clone(),
+            })
+            .collect()
+    };
+    match action {
+        Action::Warn(r) => Some(ServiceMessage::ShowWarning { rows: rows(r) }),
+        Action::AskClose(r) => Some(ServiceMessage::ShowTimeUp {
+            rows: rows(r),
+            message: None,
+        }),
+        Action::OfflineNotice => Some(ServiceMessage::ShowTimeUp {
+            rows: Vec::new(),
+            message: Some(OFFLINE_TEXT.to_owned()),
+        }),
+        Action::Close { id, title } => Some(ServiceMessage::CloseWindow {
+            hwnd: *id,
+            title: title.clone(),
+        }),
+        Action::Kill { .. } | Action::KillProcess { .. } | Action::Skipped(_) => None,
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl<S: PipeServer> HelperHub<S> {
+    pub fn new(server: S, sessions: Box<dyn SessionSource>) -> Self {
+        Self {
+            inner: Mutex::new(Inner {
+                server,
+                pending: Vec::new(),
+                helpers: BTreeMap::new(),
+            }),
+            sessions,
+        }
+    }
+
+    /// Sessions that currently have a registered helper (ascending).
+    pub fn connected_sessions(&self) -> Vec<u32> {
+        lock(&self.inner).helpers.keys().copied().collect()
+    }
+
+    /// Send `msg` to the helper of `session`; a dead connection is dropped. True if delivered.
+    pub fn send_to_session(&self, session: u32, msg: &ServiceMessage) -> bool {
+        let mut inner = lock(&self.inner);
+        let Some(h) = inner.helpers.get_mut(&session) else {
+            return false;
+        };
+        match h.conn.send(msg) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!("helper in session {session} is gone ({e})");
+                inner.helpers.remove(&session);
+                false
+            }
+        }
+    }
+
+    /// The session whose verified account is `sid`; the active session wins a tie.
+    fn session_of(&self, inner: &Inner<S>, sid: &str) -> Option<u32> {
+        let active = self.sessions.active_session();
+        let matching = |s: &u32| inner.helpers.get(s).is_some_and(|h| h.account.sid == sid);
+        active
+            .filter(matching)
+            .or_else(|| inner.helpers.keys().copied().find(matching))
+    }
+}
+
+impl<S: PipeServer> AccountSource for HelperHub<S> {
+    /// The verified account of the helper in the active session.
+    fn account(&self) -> Option<AccountRef> {
+        let active = self.sessions.active_session()?;
+        lock(&self.inner)
+            .helpers
+            .get(&active)
+            .map(|h| h.account.clone())
+    }
+}
+
+impl<S: PipeServer> HelperUi for HelperHub<S> {
+    fn poll(&self) {
+        let mut inner = lock(&self.inner);
+        let inner = &mut *inner;
+        // Accept.
+        loop {
+            match inner.server.try_accept() {
+                Ok(Some(conn)) => {
+                    if inner.pending.len() >= MAX_PENDING {
+                        log::warn!("too many unidentified pipe clients, refusing one");
+                    } else {
+                        inner.pending.push(Pending { conn, polls: 0 });
+                    }
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    log::warn!("pipe accept failed: {e}");
+                    break;
+                }
+            }
+        }
+        // Identify.
+        let pending = std::mem::take(&mut inner.pending);
+        for mut p in pending {
+            match p.conn.try_recv() {
+                Ok(Some(HelperMessage::Hello {
+                    pid,
+                    session: claimed_session,
+                    account: claimed_account,
+                })) => register(inner, p.conn, pid, claimed_session, claimed_account),
+                Ok(Some(other)) => log::warn!("pipe client sent {other:?} before Hello, dropped"),
+                Ok(None) if p.polls < HELLO_POLLS => {
+                    p.polls += 1;
+                    inner.pending.push(p);
+                }
+                Ok(None) => log::warn!("pipe client never said Hello, dropped"),
+                Err(e) => log::debug!("pipe client dropped before Hello: {e}"),
+            }
+        }
+        // Read from the registered helpers.
+        let mut dead = Vec::new();
+        for (session, h) in &mut inner.helpers {
+            loop {
+                match h.conn.try_recv() {
+                    Ok(None) => break,
+                    Ok(Some(HelperMessage::Ack)) => {}
+                    Ok(Some(HelperMessage::Error { message })) => {
+                        log::warn!(
+                            "helper (session {session}, pid {}) failed: {message}",
+                            h.pid
+                        );
+                    }
+                    Ok(Some(HelperMessage::Hello { .. })) => {
+                        log::warn!("helper in session {session} sent a second Hello, dropped");
+                        dead.push(*session);
+                        break;
+                    }
+                    Err(e) => {
+                        log::info!("helper in session {session} disconnected ({e})");
+                        dead.push(*session);
+                        break;
+                    }
+                }
+            }
+        }
+        for s in dead {
+            inner.helpers.remove(&s);
+        }
+    }
+
+    fn dispatch(&self, sid: &str, action: &Action) -> bool {
+        let Some(msg) = message_for(action) else {
+            return false;
+        };
+        let session = {
+            let inner = lock(&self.inner);
+            match self.session_of(&inner, sid) {
+                Some(s) => s,
+                None => return false,
+            }
+        };
+        self.send_to_session(session, &msg)
+    }
+}
+
+/// Register a helper under what the OS says it is.
+fn register<S>(
+    inner: &mut Inner<S>,
+    mut conn: Box<dyn Connection>,
+    pid: u32,
+    claimed_session: u32,
+    claimed_account: Option<wyt_ipc::AccountClaim>,
+) {
+    let peer = match conn.peer() {
+        Ok(p) => p,
+        Err(e) => {
+            log::warn!("could not verify a pipe client, dropped: {e}");
+            return;
+        }
+    };
+    if peer.session == SERVICES_SESSION {
+        log::warn!("pipe client in session 0 refused");
+        return;
+    }
+    let claim_matches = claimed_session == peer.session
+        && !matches!(&claimed_account, Some(a) if a.sid != peer.account.sid);
+    if !claim_matches {
+        log::warn!(
+            "helper pid {pid} claimed session {claimed_session} / account {:?}, but the OS says \
+             session {} / {}: using the OS values",
+            claimed_account.map(|a| a.sid),
+            peer.session,
+            peer.account.sid
+        );
+    }
+    if conn.send(&ServiceMessage::Ack).is_err() {
+        return;
+    }
+    log::info!(
+        "helper connected: session {}, account {} ({}), pid {}",
+        peer.session,
+        peer.account.name,
+        peer.account.sid,
+        peer.pid
+    );
+    // A new helper replaces an older one of the same session (it was restarted).
+    inner.helpers.insert(
+        peer.session,
+        Helper {
+            conn,
+            account: peer.account,
+            pid: peer.pid,
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipe::{FakeClient, FakePipeHandle, FakePipeServer, PeerIdentity};
+    use wyt_core::action::LimitTitle;
+    use wyt_ipc::AccountClaim;
+
+    const KID: &str = "S-1-5-21-1-2-3-1001";
+    const PARENT: &str = "S-1-5-21-1-2-3-1000";
+
+    fn acct(sid: &str, name: &str) -> AccountRef {
+        AccountRef {
+            sid: sid.into(),
+            name: name.into(),
+        }
+    }
+
+    fn identity(session: u32, sid: &str, name: &str) -> PeerIdentity {
+        PeerIdentity {
+            session,
+            account: acct(sid, name),
+            pid: 4000 + session,
+        }
+    }
+
+    fn hello(session: u32, claim: Option<(&str, &str)>) -> HelperMessage {
+        HelperMessage::Hello {
+            pid: 1,
+            session,
+            account: claim.map(|(sid, name)| AccountClaim {
+                sid: sid.into(),
+                name: name.into(),
+            }),
+        }
+    }
+
+    fn setup(active: Option<u32>) -> (HelperHub<FakePipeServer>, FakePipeHandle) {
+        let (server, handle) = FakePipeServer::new();
+        (
+            HelperHub::new(server, Box::new(FixedSession(active))),
+            handle,
+        )
+    }
+
+    fn connect(
+        hub: &HelperHub<FakePipeServer>,
+        h: &FakePipeHandle,
+        os: PeerIdentity,
+        hello_msg: HelperMessage,
+    ) -> FakeClient {
+        let c = h.connect(os);
+        c.send(hello_msg);
+        hub.poll();
+        c
+    }
+
+    fn warn() -> Action {
+        Action::Warn(vec![LimitTitle {
+            limit_id: 3,
+            title: "Game".into(),
+        }])
+    }
+
+    #[test]
+    fn a_helper_is_registered_under_the_os_identity_and_acked() {
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        assert_eq!(hub.connected_sessions(), vec![1]);
+        assert_eq!(hub.account(), Some(acct(KID, "kid")));
+        assert_eq!(c.received(), vec![ServiceMessage::Ack]);
+    }
+
+    #[test]
+    fn spoofed_account_and_session_in_hello_are_ignored() {
+        // The child's helper (really session 2, account kid) claims to be the parent in session 1.
+        let (hub, h) = setup(Some(2));
+        connect(
+            &hub,
+            &h,
+            identity(2, KID, "kid"),
+            hello(1, Some((PARENT, "parent"))),
+        );
+        assert_eq!(hub.connected_sessions(), vec![2]);
+        assert_eq!(hub.account(), Some(acct(KID, "kid")));
+    }
+
+    #[test]
+    fn a_spoofed_session_cannot_take_over_another_sessions_helper() {
+        let (hub, h) = setup(Some(1));
+        let parent = connect(&hub, &h, identity(1, PARENT, "parent"), hello(1, None));
+        // The kid's helper claims session 1.
+        connect(
+            &hub,
+            &h,
+            identity(2, KID, "kid"),
+            hello(1, Some((PARENT, "parent"))),
+        );
+        assert_eq!(hub.connected_sessions(), vec![1, 2]);
+        // The account of the active session 1 is still the parent's.
+        assert_eq!(hub.account(), Some(acct(PARENT, "parent")));
+        // And a warning for the kid goes to the kid's helper only.
+        assert!(hub.dispatch(KID, &warn()));
+        assert_eq!(parent.received(), vec![ServiceMessage::Ack]);
+    }
+
+    #[test]
+    fn session_zero_is_refused_even_if_the_os_says_so() {
+        let (hub, h) = setup(Some(0));
+        connect(&hub, &h, identity(0, KID, "kid"), hello(0, None));
+        assert!(hub.connected_sessions().is_empty());
+        assert_eq!(hub.account(), None);
+    }
+
+    #[test]
+    fn no_account_without_a_helper_in_the_active_session() {
+        let (hub, h) = setup(Some(1));
+        assert_eq!(hub.account(), None);
+        connect(&hub, &h, identity(2, KID, "kid"), hello(2, None));
+        assert_eq!(hub.account(), None, "session 2 is not the active one");
+        let (hub, _h) = setup(None);
+        assert_eq!(hub.account(), None);
+    }
+
+    #[test]
+    fn a_message_before_hello_gets_the_client_dropped() {
+        let (hub, h) = setup(Some(1));
+        let c = h.connect(identity(1, KID, "kid"));
+        c.send(HelperMessage::Ack);
+        hub.poll();
+        assert!(hub.connected_sessions().is_empty());
+        hub.poll();
+        assert!(c.is_closed());
+    }
+
+    #[test]
+    fn a_silent_client_is_dropped_after_a_while() {
+        let (hub, h) = setup(Some(1));
+        let c = h.connect(identity(1, KID, "kid"));
+        for _ in 0..HELLO_POLLS {
+            hub.poll();
+        }
+        assert!(!c.is_closed());
+        hub.poll();
+        assert!(c.is_closed());
+    }
+
+    #[test]
+    fn actions_go_to_the_helper_of_the_account_they_belong_to() {
+        let (hub, h) = setup(Some(1));
+        let kid = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        let other = connect(&hub, &h, identity(2, PARENT, "parent"), hello(2, None));
+        assert!(hub.dispatch(KID, &warn()));
+        assert_eq!(kid.received().len(), 2); // Ack + warning
+        assert_eq!(other.received(), vec![ServiceMessage::Ack]);
+        assert!(
+            !hub.dispatch("S-1-5-21-9-9-9-1", &warn()),
+            "unknown account"
+        );
+    }
+
+    #[test]
+    fn the_active_session_wins_when_one_account_has_two_helpers() {
+        let (hub, h) = setup(Some(3));
+        let a = connect(&hub, &h, identity(2, KID, "kid"), hello(2, None));
+        let b = connect(&hub, &h, identity(3, KID, "kid"), hello(3, None));
+        assert!(hub.dispatch(KID, &warn()));
+        assert_eq!(a.received().len(), 1);
+        assert_eq!(b.received().len(), 2);
+    }
+
+    #[test]
+    fn non_ui_actions_are_not_sent() {
+        let (hub, h) = setup(Some(1));
+        connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        assert!(!hub.dispatch(KID, &Action::Kill { id: 5 }));
+        assert!(!hub.dispatch(KID, &Action::KillProcess { pid: 5 }));
+        assert!(!hub.dispatch(KID, &Action::Skipped("x".into())));
+    }
+
+    #[test]
+    fn a_hung_up_helper_is_forgotten_and_a_restart_replaces_it() {
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        c.hang_up();
+        hub.poll();
+        assert!(hub.connected_sessions().is_empty());
+        assert!(!hub.dispatch(KID, &warn()));
+        let c2 = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        assert_eq!(hub.connected_sessions(), vec![1]);
+        assert!(hub.dispatch(KID, &warn()));
+        assert_eq!(c2.received().len(), 2);
+    }
+
+    #[test]
+    fn a_second_helper_in_a_session_replaces_the_first() {
+        let (hub, h) = setup(Some(1));
+        let old = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        let new = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        assert!(old.is_closed());
+        assert!(hub.dispatch(KID, &warn()));
+        assert_eq!(new.received().len(), 2);
+    }
+
+    #[test]
+    fn a_second_hello_drops_the_helper() {
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        c.send(hello(1, None));
+        hub.poll();
+        assert!(hub.connected_sessions().is_empty());
+    }
+
+    #[test]
+    fn too_many_unidentified_clients_are_refused() {
+        let (hub, h) = setup(Some(1));
+        let clients: Vec<_> = (0..MAX_PENDING + 3)
+            .map(|_| h.connect(identity(1, KID, "kid")))
+            .collect();
+        hub.poll();
+        assert_eq!(clients.iter().filter(|c| c.is_closed()).count(), 3);
+    }
+
+    #[test]
+    fn actions_map_to_messages() {
+        assert_eq!(
+            message_for(&warn()),
+            Some(ServiceMessage::ShowWarning {
+                rows: vec![LimitRow {
+                    limit_id: 3,
+                    title: "Game".into()
+                }]
+            })
+        );
+        assert_eq!(
+            message_for(&Action::AskClose(vec![])),
+            Some(ServiceMessage::ShowTimeUp {
+                rows: vec![],
+                message: None
+            })
+        );
+        assert_eq!(
+            message_for(&Action::OfflineNotice),
+            Some(ServiceMessage::ShowTimeUp {
+                rows: vec![],
+                message: Some(OFFLINE_TEXT.into())
+            })
+        );
+        assert_eq!(
+            message_for(&Action::Close {
+                id: 9,
+                title: "t".into()
+            }),
+            Some(ServiceMessage::CloseWindow {
+                hwnd: 9,
+                title: "t".into()
+            })
+        );
+    }
+}

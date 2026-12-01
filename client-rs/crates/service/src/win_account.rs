@@ -90,7 +90,7 @@ impl AccountSource for ProcessTokenAccount {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ConsoleSessionAccount;
 
-fn session_user_name(session: u32) -> Option<String> {
+pub(crate) fn session_user_name(session: u32) -> Option<String> {
     let mut buffer = PWSTR::null();
     let mut bytes = 0u32;
     // SAFETY: out-pointers are valid locals; on success `buffer` holds a WTS allocation that is

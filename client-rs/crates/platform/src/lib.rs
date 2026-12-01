@@ -13,6 +13,8 @@ pub mod windows_enum;
 
 #[cfg(windows)]
 pub mod win;
+#[cfg(windows)]
+pub mod win_token;
 
 pub use control::{guard, is_protected_process, CloseOutcome, ProcessKiller, WindowCloser};
 pub use error::{ErrorKind, PlatformError, Result};

@@ -30,3 +30,28 @@ Windows version.
 | WP-5 | same | - | Watch `NOTEPAD.EXE` | Matches `notepad.exe` (case-insensitive) |
 | HN-1 | `host_from_title` (pure part is unit-tested) | - | In Chrome, Edge and Firefox open a normal page, an untitled page (a bare `.txt`/image URL), and a page whose title contains a URL | Normal page: `None`. Untitled: host. Record the real suffix strings each browser uses (incl. Edge with profile, "and N more pages") and compare with `strip_browser_suffix` |
 | HN-2 | `AddressBarSource` | - | Not implemented yet | n/a: decide whether UI Automation is worth adding after seeing HN-1 |
+
+## Session helper and IPC (P3-8), real Windows PC
+
+None of this was run: the Windows code was only type-checked and linted for
+`x86_64-pc-windows-gnu`. Use a VM with the service installed as in `crates/service/README.md`, the
+helper next to it (or `helper_path` in `service.toml`), and a dev server with two mapped accounts
+(a child and a parent/admin). `wyt-service` runs as LocalSystem, no `--console`.
+
+| # | What | Steps | Expected |
+|---|---|---|---|
+| HI-1 | Pipe DACL | `Get-ChildItem \.\pipe\ \| ? Name -like wyt-helper*`; with Sysinternals `pipelist`/`accesschk \.\pipe\wyt-helper-v1` | Only `SYSTEM` (all) and `INTERACTIVE` (read/write, no "create pipe instance"). No `Everyone`, `NETWORK`, `ANONYMOUS`. |
+| HI-2 | No remote client | From a second PC run `Get-Content \<pc>\pipe\wyt-helper-v1` (SMB open, firewall off) | Access denied / pipe not found; nothing in the service log. |
+| HI-3 | Squatting | Stop the service, start a PowerShell `NamedPipeServerStream('wyt-helper-v1')` as an admin, start the service | Service logs the `CreateNamedPipeW` failure and stops with an error instead of serving a pipe someone else owns. |
+| HI-4 | Helper per session | Log on as the child on the console | Within about 2 s the log shows `helper: Launched { session: N, .. }` and `helper connected: session N, account <child> (<SID>)`; `Get-Process wyt-helper` shows it with owner = the child (`-IncludeUserName`), no console window. |
+| HI-5 | No helper for session 0 / logon screen | Reboot, stay at the logon screen | No `wyt-helper` process, no `Launched` event; `wyt-service` keeps running. |
+| HI-6 | Verified account in `/v1/rx` | With the child logged on, read the rx body on the server (or `wyt-service.log` debug) | `account.sid` and `account.name` equal `whoami /user` of the child, not the SYSTEM account. |
+| HI-7 | Spoof attempt | As the child, run a copy of `wyt-helper` patched (or a script using `NamedPipeClientStream`) that sends `Hello` with the parent's SID/name and session id 0 or the parent's session | Service logs `claimed session ... but the OS says ...: using the OS values`; `/v1/rx` still carries the child's SID; nothing is shown in the parent's session. A script that skips `Hello` and sends other data is dropped after the log line `before Hello`. |
+| HI-8 | Helper killed by the child | `Stop-Process wyt-helper` as the child (Task Manager), repeat 6 times quickly | Respawned each time (first at once, then after 2, 4, 8 ... s, capped at 60 s); after 30 s of stability the delay resets. The service never crashes. While no helper is connected nothing is sampled (log: `no interactive account`). |
+| HI-9 | Dialogs reach the child's session | Give the child a limit with 0 s left and an open Notepad | The helper writes `TIME UP: ...` (placeholder: look in the helper's stderr/attached debugger; real dialogs are P3-9); after the grace period Notepad gets `WM_CLOSE` from the helper (`CloseWindow`), not from the service. |
+| HI-10 | Fast user switching | Child logged on, switch user to the parent (Win+L, "Switch user"), log on as parent | Child session shows `Disconnected`: its helper stays alive (no respawn storm). Parent session gets its own helper; tracked account follows the console session (parent) and returns to the child after switching back. Child's dialog never appears on the parent's desktop. |
+| HI-11 | RDP | RDP in as the child while another user is on the console, then close the RDP window without logging off | Helper starts in the RDP session; after disconnect it keeps running (state Disconnected). The tracked account is the console user while one is logged on, otherwise the lone active RDP user. Known limit: one tracked account at a time. |
+| HI-12 | Logoff | Child logs off | `SessionGone` / the helper exits; no new helper is started for the session while it has no user; the id reused by the next logon gets one at once. |
+| HI-13 | Service restart | `sc stop` / `sc start` with the child logged on | The old helper sees the pipe close and exits; the new service starts one fresh helper (`Get-Process wyt-helper` count is 1 afterwards, never 2). If the service is down when a helper starts, it retries every 2 s. |
+| HI-14 | Helper path | Set `helper_path` to a non-absolute path / a missing file | `LaunchFailed` logged with a backoff; service keeps running. Make sure `helper_path` points into a folder the child cannot write to (`icacls`). |
+| HI-15 | `win_token` | Run the helper as the child and as an admin | `Hello` log line shows the right pid, session id and SID of that user. |

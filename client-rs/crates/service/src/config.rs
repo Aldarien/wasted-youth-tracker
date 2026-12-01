@@ -17,6 +17,10 @@ pub struct ServiceConfig {
     /// Set by enrollment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<u64>,
+    /// Absolute path of `wyt-helper.exe`, started in every user session (P3-8.5). Default: next
+    /// to the service executable. Must be in a directory ordinary users cannot write to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helper_path: Option<String>,
 }
 
 #[derive(Debug)]
@@ -58,6 +62,14 @@ impl ServiceConfig {
             )));
         }
         Ok(())
+    }
+
+    /// The helper executable: the configured path, else `wyt-helper.exe` next to `service_exe`.
+    pub fn helper_path(&self, service_exe: &Path) -> std::path::PathBuf {
+        match &self.helper_path {
+            Some(p) => p.into(),
+            None => service_exe.with_file_name("wyt-helper.exe"),
+        }
     }
 
     /// `(origin, path prefix)`: `https://h:8443/wyt/` gives `("https://h:8443", "/wyt")`.
@@ -110,6 +122,26 @@ mod tests {
     }
 
     #[test]
+    fn helper_path_defaults_next_to_the_service_and_can_be_overridden() {
+        let mut c = ServiceConfig {
+            server_url: "http://h".into(),
+            device_id: None,
+            helper_path: None,
+        };
+        let exe = Path::new("C:/Program Files/WYT/wyt-service.exe");
+        assert_eq!(
+            c.helper_path(exe),
+            Path::new("C:/Program Files/WYT/wyt-helper.exe")
+        );
+        c.helper_path = Some("D:/x/helper.exe".into());
+        assert_eq!(c.helper_path(exe), Path::new("D:/x/helper.exe"));
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("service.toml");
+        c.save(&p).unwrap();
+        assert_eq!(ServiceConfig::load(&p).unwrap().unwrap(), c);
+    }
+
+    #[test]
     fn missing_file_is_none() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
@@ -125,6 +157,7 @@ mod tests {
         let mut c = ServiceConfig {
             server_url: "https://wyt.example.org".into(),
             device_id: None,
+            helper_path: None,
         };
         c.save(&p).unwrap();
         assert_eq!(ServiceConfig::load(&p).unwrap().unwrap(), c);
