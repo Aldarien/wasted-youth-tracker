@@ -399,8 +399,9 @@ return [
             \Zieren\WYT\Application\Service\Contract\PruningServiceInterface $pruningService,
             \Zieren\WYT\Application\Service\Contract\RetentionServiceInterface $retentionService,
             \Zieren\WYT\Application\Command\LoginHandler $loginHandler,
-            \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler
-        ): \Zieren\WYT\Application\Command\CommandBus {
+            \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
+            \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler
+        ):\Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
             $bus->register(\Zieren\WYT\Application\Command\AddClassCommand::class, static function (\Zieren\WYT\Application\Command\AddClassCommand $command) use ($classManagementService): void {
@@ -510,6 +511,7 @@ return [
                 \Zieren\WYT\Application\Command\CreateFirstParentCommand::class,
                 $createFirstParentHandler(...)
             );
+            $bus->register(\Zieren\WYT\Application\Command\AddDeviceCommand::class, $addDeviceHandler(...));
 
             return $bus;
         }),
