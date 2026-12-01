@@ -10,6 +10,7 @@ final class NativeParentSession implements ParentSessionInterface
 {
     public const COOKIE_NAME = 'WYTSESSID';
     private const KEY = 'parent_id';
+    private const CSRF_KEY = 'csrf_token';
     private const LIFETIME_SECONDS = 28800;
 
     /**
@@ -47,6 +48,16 @@ final class NativeParentSession implements ParentSessionInterface
     {
         $id = $_SESSION[self::KEY] ?? null;
         return is_int($id) ? $id : null;
+    }
+
+    public function csrfToken(): string
+    {
+        $token = $_SESSION[self::CSRF_KEY] ?? null;
+        if (!is_string($token) || $token === '') {
+            $token = bin2hex(random_bytes(32));
+            $_SESSION[self::CSRF_KEY] = $token;
+        }
+        return $token;
     }
 
     public function login(int $parentId): void
