@@ -17,8 +17,8 @@ HealthInterval=30s
 HealthRetries=3
 ReadOnly=true
 Tmpfs=/tmp
-# The entrypoint renders the template into conf.d at start.
-Tmpfs=/etc/nginx/conf.d
+# The entrypoint (user 101) renders the template into conf.d at start, so the tmpfs must be owned by it.
+Tmpfs=/etc/nginx/conf.d:uid=101,gid=101
 DropCapability=ALL
 NoNewPrivileges=true
 
