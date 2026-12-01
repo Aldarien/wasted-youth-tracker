@@ -55,6 +55,9 @@ spec:
           env:
             - name: DB_PASS
               valueFrom: { secretKeyRef: { name: wyt-secrets, key: DB_PASS } }
+            # Optional: /metrics answers 404 until this key exists in the Secret (docs/operations.md).
+            - name: METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: wyt-secrets, key: METRICS_TOKEN, optional: true } }
           ports:
             - { name: fpm, containerPort: 9000 }
           readinessProbe:
@@ -72,6 +75,7 @@ spec:
             - { name: PHP_UPSTREAM, value: "127.0.0.1:9000" }
           ports:
             - { name: http, containerPort: 8080 }
+            - { name: metrics, containerPort: 9145 }
           # /health is served by the app without touching the database; /ready checks the database.
           livenessProbe:
             httpGet: { path: /health, port: http }

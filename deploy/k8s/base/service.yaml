@@ -12,3 +12,7 @@ spec:
     - name: http
       port: 80
       targetPort: http
+    # /metrics only (nginx listener 9145). Cluster-internal: the Ingress routes the http port alone.
+    - name: metrics
+      port: 9145
+      targetPort: metrics

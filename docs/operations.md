@@ -210,3 +210,103 @@ static files are copied out of the app image into a shared volume at start (`wyt
 `assets` init container), which avoids a second image to build and keeps the files in sync with
 the app version. Assets are not fingerprinted, so they are cached for 7 days rather than a year.
 `/health` and `/ready` are both passed to PHP (`/health` does not touch the database).
+
+## Metrics (P5-1)
+
+`GET /metrics` returns Prometheus text format (0.0.4). It is **off by default**: with `METRICS_TOKEN`
+unset (or shorter than 16 characters, which is logged as an error) it answers 404. Set a random
+token (`openssl rand -hex 24`), also available as `METRICS_TOKEN_FILE` like every secret, and send
+it as `Authorization: Bearer <token>`; a wrong or missing token gets 401. The comparison is
+constant-time. The endpoint does not use the parent session (a scraper has none).
+
+| Metric | Type | Labels | Meaning |
+|--------|------|--------|---------|
+| `wyt_http_requests_total` | counter | `route_group`, `status_class` | requests per group (`index`, `devices`, `legacy_client`, `v1_enroll`, `v1_config`, `v1_rx`, `auth`, `admin`, `other`) and `2xx`..`5xx` |
+| `wyt_http_request_duration_seconds` | histogram | same | application time per request (buckets 5 ms to 10 s) |
+| `wyt_http_exceptions_total` | counter | none | requests that ended in an unhandled exception (counted as `5xx`) |
+| `wyt_db_errors_total` | counter | none | those exceptions whose cause is a PDO error |
+| `wyt_devices_enrolled` | gauge | none | enrolled, not revoked devices |
+| `wyt_device_last_seen_lag_seconds` | gauge | `device` (numeric id) | seconds since each enrolled device last contacted the server; devices that never reported are absent |
+
+Nothing personal is exposed: labels are a fixed route vocabulary (unknown paths collapse into
+`other`, so a scanner cannot create series) and numeric device ids. Child names, device names,
+hostnames and window titles never appear. `/health`, `/ready` and `/metrics` are not counted.
+404/405 raised by routing count as `4xx`, not as exceptions. Database errors that the code catches
+itself (for example alert evaluation, which logs and continues) are not counted; failed probes
+show up as `wyt_http_requests_total{status_class="5xx"}` and in the logs.
+
+**Storage and cost.** Counters live in the database (tables `metrics_http`, `metrics_events`), so
+every php-fpm replica adds to the same totals and a restart loses nothing. A per-replica
+in-memory or APCu counter would need a replica label and would reset on every php-fpm worker
+recycle. Recording a request is one `INSERT ... ON DUPLICATE KEY UPDATE` on a primary key
+(group x status class x duration bucket, a few hundred rows in total, never growing), about one
+extra millisecond of query time per request. Concurrent requests that hit the same row serialize
+for the duration of that single statement; at household scale (a few devices posting about once a
+minute) that is negligible, and it would need a different design (per-replica rows, batching)
+before it matters at hundreds of requests per second. Recording is best effort: a failure
+(database down, table missing before migration) is logged as a warning and never changes the
+response. The counters are cumulative from the first request after `bin/migrate.php`; Prometheus
+`rate()` and `increase()` handle that. To reset them: `TRUNCATE metrics_http; TRUNCATE metrics_events;`.
+
+### Network exposure
+
+`/metrics` must be reachable by the scraper and not by the public.
+
+- **nginx**: the public listener (8080) answers `/metrics` with 404. A second listener on **9145**
+  serves nothing but `/metrics`. Never publish port 9145 to the host or route it in the ingress.
+- **Quadlet**: `wyt-web` does not publish 9145; a Prometheus container on the `wyt.network` network
+  scrapes `wyt-web:9145`. Put `METRICS_TOKEN=...` in `~/.config/wyt/wyt.env` (mode 600) and restart `wyt-php`.
+- **Kubernetes**: the Service has a `metrics` port (9145), cluster-internal; the Ingress routes only
+  `http`. `networkpolicy.yaml` allows 9145 only from the `monitoring` namespace (patch the selector in
+  your overlay) and keeps 8080 open as before; it needs a CNI that enforces NetworkPolicy, otherwise the
+  bearer token is the only protection. Add `METRICS_TOKEN` to the `wyt-secrets` Secret (the key is optional).
+- **HTTPS redirect**: `/metrics` is exempt from `FORCE_HTTPS`, like `/health`, because scrapers call
+  the pod or container over plain HTTP inside the private network (a 308 would just fail the scrape and
+  Prometheus does not follow it to a different scheme by default). Because the token then travels in
+  clear text, never expose the endpoint beyond that network; if you must scrape across an untrusted
+  network, terminate TLS in front of port 9145 yourself.
+
+### Scrape config and alerts
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: wyt
+    metrics_path: /metrics
+    scrape_interval: 30s
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/wyt-metrics-token   # file holds the token
+    static_configs:
+      - targets: ["wyt-web:9145"]          # Kubernetes: wyt.wyt.svc:9145
+```
+
+```yaml
+# wyt-alerts.rules.yml
+groups:
+  - name: wyt
+    rules:
+      - alert: WytDown
+        expr: up{job="wyt"} == 0
+        for: 5m
+        annotations: { summary: "Wasted Youth Tracker is not scrapeable (down, database down or wrong token)" }
+      - alert: WytServerErrors
+        expr: sum(rate(wyt_http_requests_total{status_class="5xx"}[10m])) > 0.02
+        for: 10m
+        annotations: { summary: "The tracker is returning 5xx responses" }
+      - alert: WytDatabaseErrors
+        expr: increase(wyt_db_errors_total[15m]) > 0
+        annotations: { summary: "Requests are failing on database errors" }
+      - alert: WytSlowRx
+        expr: histogram_quantile(0.95, sum by (le) (rate(wyt_http_request_duration_seconds_bucket{route_group="v1_rx"}[15m]))) > 1
+        for: 15m
+        annotations: { summary: "p95 of /v1/rx is over one second" }
+      - alert: WytDeviceSilent
+        expr: wyt_device_last_seen_lag_seconds > 3600
+        for: 10m
+        annotations: { summary: "Device {{ $labels.device }} has not reported for over an hour" }
+```
+
+`WytDeviceSilent` overlaps with the in-app device-offline alert (see "Weekly report and alerts");
+use whichever channel you read. A PC that is switched off overnight will trip it, so restrict it
+to the hours you care about or raise the threshold.
