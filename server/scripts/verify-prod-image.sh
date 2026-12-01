@@ -67,4 +67,4 @@ echo "== php container stderr (last lines)"
 docker logs "$PHP" 2>&1 | tail -15
 echo "== php container: user and writes"
 docker exec "$PHP" id -u
-docker exec "$PHP" sh -c 'touch /app/x 2>&1 || echo "root fs read-only: ok"; ls /tmp/logs 2>&1 || true'
+docker exec "$PHP" sh -c 'touch /app/x 2>&1 || echo "root fs read-only: ok"; ls /tmp/wyt/logs 2>&1 || true'

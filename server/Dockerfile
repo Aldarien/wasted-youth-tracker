@@ -47,6 +47,9 @@ RUN groupadd --gid 10001 wyt && useradd --uid 10001 --gid 10001 --no-create-home
 # Empty mount point for the static-asset volume: a new named volume inherits this ownership,
 # so the unprivileged user can fill it (see deploy/quadlet/wyt-assets.container).
 RUN mkdir -p /srv/public && chown 10001:10001 /srv/public
+# Runtime defaults: logs as JSON on stderr, sessions in the database (any replica serves any request).
+# Nothing under /app is written; file logs and the Twig cache go to /tmp/wyt (mount a tmpfs there).
+ENV LOG_STDERR=true SESSION_DRIVER=database
 USER 10001:10001
 EXPOSE 9000
 CMD ["php-fpm"]
