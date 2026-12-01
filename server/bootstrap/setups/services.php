@@ -515,6 +515,13 @@ return [
             );
         }),
 
+    // PHP-DI skips optional constructor parameters, so the optional collaborators are named here.
+    \Zieren\WYT\Application\Action\GetIndex::class =>
+        \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
+            ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
+            ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
+            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class)),
+
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),

@@ -618,6 +618,20 @@
             <input type="submit" value="DELETE" name="prune"
                 onclick="return submitWithUiState(this, 'Delete activity and server logs?');" />
         </form>
+        <h3>Parent activity</h3>
+        <p class="help-text">The latest 50 changes made in this admin UI. Read-only.</p>
+        {% if auditEntries|default([]) is not empty %}
+        <table class="config-table audit-log">
+            <thead><tr><th>When</th><th>Parent</th><th>Action</th><th>Subject</th></tr></thead>
+            <tbody>
+            {% for entry in auditEntries %}
+                <tr title="{{ entry.detail }}"><td>{{ entry.createdAt|date('Y-m-d H:i') }}</td><td>{{ entry.parentName ?? '-' }}</td><td>{{ entry.action }}</td><td>{{ entry.subject }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty-state">No activity recorded yet.</p>
+        {% endif %}
         {% if clientSettings|default(null) %}
         <h3>Client settings (read-only)</h3>
         <p class="help-text">Served to the installed client by <code>/v1/config</code>. Change them with the <code>global_config</code> keys of the same name.</p>
