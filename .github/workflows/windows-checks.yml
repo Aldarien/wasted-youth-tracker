@@ -1,0 +1,101 @@
+name: Windows checks
+
+# Runs every row of docs/client-parity.md that a hosted Windows runner can show: the MSI
+# (silent install, repair, upgrade, downgrade, uninstall with and without a code), the service
+# registration, ACLs, DPAPI key shape, enrollment and signed requests, token-never-logged, queue
+# and limit-cache protection. No interactive desktop, no second logon session, no reboot: those
+# rows stay manual (docs/windows-test-vm.md). The server is the test-only mock in
+# client-rs/crates/mockserver, not the PHP server (docs/client-parity.md, "Automated checks").
+#
+# Results: ci-results/results.txt ("MI-4 PASS|FAIL|SKIP reason" per row), the job summary and
+# the artifact `windows-checks-results`, plus client-parity-merged.md (the checklist with the
+# Result column filled in by client-rs/ci/merge-results.ps1) to paste back into the repository.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'client-rs/**'
+      - '.github/workflows/windows-checks.yml'
+      - '.github/workflows/client-msi.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    # Builds the MSI and two newer versions (upgrade/downgrade rows) and uploads the binaries.
+    uses: ./.github/workflows/client-msi.yml
+    with:
+      test-versions: true
+
+  checks:
+    needs: msi
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: client-rs
+        shell: pwsh
+    env:
+      WYT_RESULTS: ${{ github.workspace }}\client-rs\ci-results\results.txt
+      WYT_MOCK_EXE: ${{ github.workspace }}\client-rs\target\release\wyt-mockserver.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client-rs
+      - name: Build the mock server
+        run: cargo build --release --locked -p wyt-mockserver
+      - uses: actions/upload-artifact@v4
+        with:
+          # For the manual VM pass when no parent UI is needed (docs/windows-test-vm.md).
+          name: wyt-mockserver
+          path: client-rs/target/release/wyt-mockserver.exe
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{wasted-youth-tracker-msi-*,wyt-test-packages}'
+          path: client-rs/pkgs
+          merge-multiple: true
+      - name: Find the packages
+        run: |
+          Get-ChildItem pkgs -Recurse -File | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length + 1) }
+          $newer = @(Get-ChildItem pkgs\wix-test\*.msi | Sort-Object { [version]($_.BaseName -replace '^.*-(\d+\.\d+\.\d+)$', '$1') })
+          if ($newer.Count -ne 2) { throw "expected two newer test MSIs, found $($newer.Count)" }
+          "WYT_NEWER1=$($newer[0].FullName)" >> $env:GITHUB_ENV
+          "WYT_NEWER2=$($newer[1].FullName)" >> $env:GITHUB_ENV
+          "WYT_MSI=$((Resolve-Path pkgs\wasted-youth-tracker.msi).Path)" >> $env:GITHUB_ENV
+          "WYT_SERVICE=$((Resolve-Path pkgs\release\wyt-service.exe).Path)" >> $env:GITHUB_ENV
+      # Service and offline rows first: they enroll into the real %ProgramData%\WYT and clean it up.
+      - name: Service, enrollment and offline checks
+        run: ./ci/service-checks.ps1 -Service $env:WYT_SERVICE
+      - name: MSI checks
+        run: ./ci/msi-checks.ps1 -Msi $env:WYT_MSI -Newer1 $env:WYT_NEWER1 -Newer2 $env:WYT_NEWER2
+      - name: Fill the checklist
+        if: always()
+        run: |
+          Copy-Item ..\docs\client-parity.md ci-results\client-parity-merged.md
+          ./ci/merge-results.ps1 -Results ci-results\results.txt -Checklist ci-results\client-parity-merged.md -Label "CI run ${{ github.run_id }}, $env:ImageOS $env:ImageVersion"
+      - name: Keep the service logs
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force ci-results\service-logs | Out-Null
+          Get-ChildItem ci-results\svc-work -Recurse -Filter 'wyt-service.log*' -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName ("ci-results\service-logs\" + $_.Directory.Name + '-' + $_.Name) }
+          Get-ChildItem $env:ProgramData\WYT -Filter 'wyt-service.log*' -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName ci-results\service-logs\ }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-checks-results
+          # Not the temporary data directories (device keys, queue files of a throwaway device).
+          path: |
+            client-rs/ci-results
+            !client-rs/ci-results/svc-work
+          if-no-files-found: warn
+      - name: Fail on any FAIL row
+        if: always()
+        run: |
+          $f = @(Select-String -Path ci-results\results.txt -Pattern '^\S+ FAIL' -ErrorAction SilentlyContinue)
+          if ($f.Count) { $f | ForEach-Object { Write-Host $_.Line }; throw "$($f.Count) row(s) failed" }

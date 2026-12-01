@@ -1,3 +1,4 @@
 .agents/
 
 client-rs/target/
+client-rs/ci-results/

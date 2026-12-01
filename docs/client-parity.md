@@ -11,7 +11,7 @@ OF, MI) used in the code, the backlog and the READMEs are unchanged.
 
 ## How to run it
 
-1. Use a clean Windows 10/11 VM with a snapshot (take one before section 7, the installer).
+1. Use a clean Windows 10/11 VM with a snapshot (take one before section 7, the installer). The step-by-step recipe (Hyper-V, users, RDP, checkpoints, reaching the dev server) is [windows-test-vm.md](windows-test-vm.md). Rows marked as automated in "Automated checks (CI)" below have already been run by `windows-checks.yml`; run them by hand only to double-check or when the CI result is a FAIL or "partial".
 2. Get the Windows binaries from the `client-rs` workflow artifacts
    (`.github/workflows/client-rs.yml`, `client-msi.yml`) or build them locally with
    `cargo build --release --target x86_64-pc-windows-msvc`. Record which CI run or commit you used.
@@ -27,9 +27,70 @@ OF, MI) used in the code, the backlog and the READMEs are unchanged.
 
 Anything you decide differently from the AHK behaviour goes into section 8 with its `CB-nnn`.
 
+## Automated checks (CI)
+
+`.github/workflows/windows-checks.yml` (`workflow_dispatch`, and on pull requests that touch
+`client-rs/`) runs every row that a hosted `windows-latest` runner can show. It reuses
+`client-msi.yml` through `workflow_call`, so the MSI under test is the one the normal build makes
+(plus two newer versions for the upgrade rows, built with `cargo wix --install-version`). The
+scripts are in `client-rs/ci/`; every one prints one line per row, `MI-4 PASS`,
+`MI-4 FAIL <reason>` or `MI-4 SKIP <reason>`, appends it to `ci-results/results.txt`, writes a table to the
+job summary and uploads everything as the artifact `windows-checks-results`. The same artifact
+holds `client-parity-merged.md`: this file with the Result column filled in by
+`client-rs/ci/merge-results.ps1` (paste it back, or run the script yourself on a results file,
+`-WhatIf` to preview). A `SKIP partial: ...` line means the automated part passed and a human
+finishes the row; it is written as `CI partial (...)` and is **not** a sign-off. A human entry
+in a Result cell is never overwritten.
+
+Every row can still be run by hand exactly as written below. [windows-test-vm.md](windows-test-vm.md)
+is the recipe for the rest (and for re-checking a CI result on a real VM).
+
+**Which server.** The runner is Windows: it cannot run the Linux containers of the PHP server, and a
+second job could not be reached from it. The pipeline therefore uses `wyt-mockserver`
+(`client-rs/crates/mockserver`), a test-only mock of the v1 API (enroll, config, rx incl. offline
+batches, uninstall-code redeem, `/health`) with the real signature rules of `docs/api/v1.md` 3.3
+in that order. It is replayed against the shared fixtures `docs/api/fixtures/{enroll,config,rx,uninstall}.json`
+(and the shape/idempotency cases of `rx-batch.json`) and against the real `wyt-core` signer in its
+tests on Linux, which is what keeps it honest. It is **not** the server: one fake child with one
+limit, no database, no parent UI, no clock-skew/age rules for batches. A server behaviour that the
+contract fixtures do not pin down can differ; `server.yml` and `e2e.yml` remain the checks of the PHP
+side.
+
+**What the runner cannot show**, however green it is: windows, focus, input idle time and dialogs
+(no interactive desktop), anything with two logon sessions (fast user switching, RDP, helper
+per session, the HI-4 to HI-22 group), reboot, standby and hibernate, the Windows root store and a
+private CA (the mock speaks plain HTTP), a signed MSI, Defender and SmartScreen on a fresh PC,
+Apps and features, the wizard UI, and the UAC prompt. The service runs as SYSTEM in session 0
+there with no helper, so signed requests are exercised through `wyt-service --console` (SV-8) and
+not through the installed service (MI-3 is therefore partial). A result is also only as good as the
+runner image of that day; the label in the Result column carries the run id and image version.
+
+| Rows | Script | Automated | Left for a human |
+|---|---|---|---|
+| SV-1, SV-2, SV-5, SV-6, SV-7, SV-8, SV-9, SV-14 | `service-checks.ps1`, `msi-checks.ps1` | fully (SV-9 skews the *server's* clock 10 minutes instead of the PC's: same protocol effect) | |
+| SV-3 | `service-checks.ps1` | fully, SKIP if the runner refuses to start a process as a new local user | |
+| SV-4 | `service-checks.ps1` | DPAPI shape, machine-scope open, 32-byte seed not in clear | "does not decrypt on another machine" |
+| SV-10 | `service-checks.ps1` | revoked: 401s, keeps retrying | closing windows after 2 failures and 60 s |
+| SV-12 | `service-checks.ps1` | timeout, loop keeps running (mock `hang`) | nothing closed in the first 60 s |
+| SV-13 | `msi-checks.ps1` | Running as LocalSystem, log created | log rotation (unit tested) |
+| HI-1, HI-3 | `msi-checks.ps1` | pipe DACL via `Get-Acl`, squatting refused | |
+| OF-1 | `service-checks.ps1` | title in the decrypted queue (positive control) and in neither file as stored; SKIP when the runner shows no window to the console run | |
+| OF-2 | `service-checks.ps1` | ACL and standard-user denial | |
+| OF-3 | `service-checks.ps1` | flush after a 40 s outage, "sent N queued sample(s)" | 5-minute outage, dashboard times |
+| OF-7 | `service-checks.ps1` | corrupt files, log lines, service keeps running | |
+| MI-1, MI-25 | `msi-checks.ps1` | the pipeline built the MSI with the UI extension; `check-wix.py` | |
+| MI-2, MI-4, MI-5, MI-6, MI-8, MI-9, MI-10, MI-11, MI-12, MI-14, MI-15, MI-16, MI-17, MI-18, MI-22, MI-23, MI-24, MI-34 | `msi-checks.ps1` | fully, via `msiexec /qn` (MI-14 and MI-16 only the command-line side; MI-9 restores `service.toml` after the removal because MI-15 deletes it; MI-15 does not re-use the code) | |
+| MI-3 | `msi-checks.ps1` | install, `service.toml`, DPAPI key, Running, device listed | signed `/v1/config` calls of the installed service |
+| MI-20 | `msi-checks.ps1` | when the MSI is signed | unsigned CI build: SKIP |
+
+Everything else is SKIP in the results with the reason (desktop, second session, reboot, standby,
+wizard) so the artifact accounts for every row id.
+
 ## 1. Windows adapters (P3-5): windows, input, close, kill, watched processes
 
 Windows build: ____________
+
+> **CI:** nothing in this section is automated (no interactive desktop on a hosted runner).
 
 Nothing here could be run in Docker: Linux only type-checks and lints the Windows code. Run with a small test binary or the service.
 
@@ -65,6 +126,8 @@ Nothing here could be run in Docker: Linux only type-checks and lints the Window
 Windows build: ____________. Needs the real server. Run `wyt-service enroll` and `--console` as
 described in `client-rs/crates/service/README.md`.
 
+> **CI:** SV-1 to SV-9 are automated against the mock server (SV-4, SV-10 and SV-12 partially; SV-11 not). See "Automated checks (CI)".
+
 | # | Area | Steps | Expected | Result (pass/fail, Windows version, notes) |
 |---|---|---|---|---|
 | SV-1 | Key file | `enroll` as Administrator (no `WYT_DATA_DIR`) | Creates `C:\ProgramData\WYT\device.key` | |
@@ -84,6 +147,8 @@ described in `client-rs/crates/service/README.md`.
 
 Windows build: ____________
 
+> **CI:** SV-14 fully, SV-13 partially (`msi-checks.ps1`). The rest needs a session, a reboot or standby.
+
 | # | Area | Steps | Expected | Result (pass/fail, Windows version, notes) |
 |---|---|---|---|---|
 | SV-13 | Service start | `sc create` / `sc start` | State Running as LocalSystem; `wyt-service.log` appears and rotates (tiny limit) without losing the service | |
@@ -102,6 +167,8 @@ Windows build: ____________
 ## 4. Session helper and IPC (P3-8)
 
 Windows build: ____________
+
+> **CI:** HI-1 (pipe DACL) and HI-3 (squatting) only; everything with a user session is manual.
 
 None of this was run: the Windows code was only type-checked and linted for
 `x86_64-pc-windows-gnu`. Use a VM with the service installed as in `crates/service/README.md`, the
@@ -137,6 +204,8 @@ account (rows HI-16 to HI-22 need two child accounts on one PC). `wyt-service` r
 
 Windows build: ____________
 
+> **CI:** nothing in this section is automated (dialogs and sounds need a desktop).
+
 None of this was run: `crates/helper/src/win.rs` was only type-checked and linted for
 `x86_64-pc-windows-gnu`. The text, ordering and show/destroy rules are unit-tested in
 `crates/helper/src/{format,dialog}.rs`. Drive the helper by hand with a fake service (or through
@@ -164,6 +233,8 @@ every helper over IPC (`ShowErrors`), so the error window with the would-be-acti
 
 Windows build: ____________
 
+> **CI:** OF-1, OF-2 and OF-7 (and OF-3 partially) in `service-checks.ps1`; OF-4 to OF-6, OF-8 and OF-9 are manual.
+
 The queue and cache logic is unit tested on Linux against in-memory stores
 (`crates/service/src/queue.rs`, `crates/service/tests/offline.rs`, `crates/core/src/limit_cache.rs`) and the flush
 runs end to end against the production server image (`e2e/run.sh`, "offline" step). What no Linux run can show is
@@ -185,6 +256,8 @@ an outage. `queue.bin` and `limits.bin` live in `C:\ProgramData\WYT`.
 ## 7. MSI installer (P3-12)
 
 Windows build: ____________. Take a VM snapshot first and restore between destructive rows.
+
+> **CI:** MI-1 to MI-6, MI-8 to MI-12, MI-14 to MI-18, MI-20 (when signed), MI-22 to MI-25 and MI-34 run in `msi-checks.ps1` (MI-3 partially). MI-7, MI-13, MI-19, MI-21 and the wizard rows MI-26 to MI-33, MI-35 to MI-40 are manual.
 
 Nothing about the MSI could be built or run in Docker/Linux: the WiX source, `cargo-wix`, the
 custom action DLL inside `msiexec`, the service registration, ACLs, signing and the upgrade path
