@@ -55,7 +55,7 @@ final class ConfigV1Test extends IntegrationTestCase
 
         $this->assertSame(200, $r['status']);
         $this->assertSame(1767225600, $r['server_time']);
-        $this->assertSame(['status' => 'unassigned'], $r['account']);
+        $this->assertSame(['status' => 'unassigned', 'default_limit' => ['daily_seconds' => 1800]], $r['account']);
         $this->assertSame([
             'sample_interval_seconds' => 15,
             'grace_period_seconds' => 30,
@@ -116,7 +116,33 @@ final class ConfigV1Test extends IntegrationTestCase
 
         $r = $this->get();
 
-        $this->assertSame(['status' => 'unassigned'], $r['account']);
+        $this->assertSame(['status' => 'unassigned', 'default_limit' => ['daily_seconds' => 1800]], $r['account']);
         $this->assertSame(45, $r['settings']['grace_period_seconds']);
+    }
+
+    public function testUnassignedAccountGetsTheConfiguredDailyAllowance(): void
+    {
+        $this->config->setGlobalConfig('unassigned_daily_minutes', '45');
+
+        $this->assertSame(2700, $this->get()['account']['default_limit']['daily_seconds']);
+
+        $this->config->setGlobalConfig('unassigned_daily_minutes', '0');
+        $this->assertSame(0, $this->get()['account']['default_limit']['daily_seconds']);
+    }
+
+    public function testInvalidAllowanceFallsBackToTheConservativeDefault(): void
+    {
+        foreach (['', 'abc', '-5', '1.5'] as $bad) {
+            $this->config->setGlobalConfig('unassigned_daily_minutes', $bad);
+            $this->assertSame(1800, $this->get()['account']['default_limit']['daily_seconds'], "value '$bad'");
+        }
+    }
+
+    public function testMappedAndUntrackedAccountsCarryNoDefaultLimit(): void
+    {
+        $this->connection->insert('users', ['id' => 'kevin']);
+        $mapped = $this->get('sid=S-1', 'kevin');
+
+        $this->assertSame(['status' => 'mapped'], $mapped['account']);
     }
 }

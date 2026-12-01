@@ -15,6 +15,14 @@ final class ClientDefaults
     /** Replaces the constant 300 in the AutoHotkey client. */
     public const WARN_SECONDS = 300;
 
+    /**
+     * Daily allowance for an account no parent has decided about yet (`global_config` key
+     * `unassigned_daily_minutes`). Conservative on purpose: a new account gets half an hour a day
+     * until a parent maps it to a child or marks it untracked. 0 means no time at all.
+     */
+    public const UNASSIGNED_DAILY_MINUTES_KEY = 'unassigned_daily_minutes';
+    public const UNASSIGNED_DAILY_MINUTES = 30;
+
     /** @var string[] */
     public const IGNORE_PROCESSES = [
         'explorer.exe',

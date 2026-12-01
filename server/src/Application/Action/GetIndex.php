@@ -40,6 +40,9 @@ class GetIndex
                 'auditEntries' => $this->auditLog?->latest(50) ?? [],
                 'devices' => $devices = $this->deviceViews(),
                 'unassignedAccounts' => $this->unassignedAccounts($devices),
+                'unassignedDailyMinutes' => $this->clientConfigService === null
+                    ? null
+                    : intdiv($this->clientConfigService->getUnassignedDailySeconds(), 60),
             ]
         ));
     }

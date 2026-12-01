@@ -45,9 +45,16 @@ class GetConfigV1Action
         $account = $this->accounts->resolve($device, trim($sid), '');
         $tracked = $account->isTracked() && $account->userId !== null;
         $client = $this->clientConfigService->getClientSettings($tracked ? $account->userId : null);
+        $accountState = ['status' => $tracked ? 'mapped' : $account->effectiveMode()];
+        if ($account->isUnassigned()) {
+            // Until a parent decides, the client enforces this daily allowance itself.
+            $accountState['default_limit'] = [
+                'daily_seconds' => $this->clientConfigService->getUnassignedDailySeconds(),
+            ];
+        }
         $payload = [
             'server_time' => $this->clock->now()->getTimestamp(),
-            'account' => ['status' => $tracked ? 'mapped' : $account->effectiveMode()],
+            'account' => $accountState,
             'settings' => $client['settings'],
             'ignore_processes' => $client['ignore_processes'],
             'watch_processes' => $client['watch_processes'],

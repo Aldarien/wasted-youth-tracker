@@ -127,7 +127,7 @@ final class AccountMappingV1Test extends WebTestCase
         $this->assertSame([], $r['limits']);
         $this->assertSame([['limit_ids' => []]], $r['windows']);
         $this->assertSame(0, $this->recordedRows());
-        $this->assertSame(['status' => 'untracked'], $this->config()['account']);
+        $this->assertSame(['status' => 'untracked'], $this->config()['account'], 'no default limit when untracked');
     }
 
     public function testUnassignedAccountGetsNoLimitsAndNothingIsRecorded(): void
@@ -150,7 +150,7 @@ final class AccountMappingV1Test extends WebTestCase
         $this->accounts->assign((int) $this->account()->id, 'kevin');
         $after = $this->config();
 
-        $this->assertSame(['status' => 'unassigned'], $before['account']);
+        $this->assertSame('unassigned', $before['account']['status']);
         $this->assertSame(45, $before['settings']['grace_period_seconds']);
         $this->assertSame(['status' => 'mapped'], $after['account']);
         $this->assertSame(99, $after['settings']['grace_period_seconds']);
