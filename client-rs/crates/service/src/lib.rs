@@ -17,6 +17,7 @@ pub mod sessions;
 pub mod skew;
 pub mod store;
 pub mod transport;
+pub mod uninstall;
 #[cfg(windows)]
 pub mod win_account;
 #[cfg(windows)]

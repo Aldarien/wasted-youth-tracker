@@ -1,0 +1,149 @@
+<?xml version='1.0' encoding='windows-1252'?>
+<!--
+  Wasted Youth Tracker client installer (WiX 3, built by cargo-wix on windows-latest).
+
+  NOT BUILT OR RUN ON A WINDOWS PC YET: see crates/installer/MANUAL-CHECKS.md.
+
+  Variables (candle -d...):
+    Version   MSI version, set by cargo-wix from Cargo.toml (x.y.z)
+    Bin       directory with wyt-service.exe, wyt-helper.exe and wyt_installer.dll (release build)
+
+  Public properties (msiexec ... NAME=value):
+    SERVER          base URL of the server, e.g. https://wyt.example.org
+    ENROLL_TOKEN    single-use enrollment token from the parent UI (hidden in the MSI log)
+    UNINSTALL_CODE  one-time uninstall code from the parent UI (hidden in the MSI log)
+
+  Upgrade: a newer MSI with the same UpgradeCode replaces the old one (MajorUpgrade). Nothing in
+  %ProgramData%\WYT (device.key, service.toml, log) is owned by a component, so an upgrade
+  never touches the key or the device id.
+-->
+<Wix xmlns='http://schemas.microsoft.com/wix/2006/wi'
+     xmlns:util='http://schemas.microsoft.com/wix/UtilExtension'>
+
+  <Product Id='*'
+           Name='Wasted Youth Tracker'
+           UpgradeCode='7B3F2A64-5C1E-4D8B-9A47-2E6C0D1F8B35'
+           Manufacturer='Wasted Youth Tracker'
+           Language='1033' Codepage='1252'
+           Version='$(var.Version)'>
+
+    <Package Id='*' Keywords='Installer'
+             Description='Wasted Youth Tracker client'
+             Manufacturer='Wasted Youth Tracker'
+             InstallerVersion='500' Languages='1033' Compressed='yes'
+             InstallScope='perMachine' Platform='x64' SummaryCodepage='1252'/>
+
+    <MajorUpgrade
+      Schedule='afterInstallInitialize'
+      DowngradeErrorMessage='A newer version of Wasted Youth Tracker is already installed.'/>
+
+    <MediaTemplate EmbedCab='yes'/>
+
+    <Condition Message='Wasted Youth Tracker needs 64-bit Windows 10 or later.'><![CDATA[Installed OR VersionNT64 >= 603]]></Condition>
+
+    <!-- Public properties. Secure: kept when the install is elevated by the installer service. -->
+    <Property Id='SERVER' Secure='yes'/>
+    <Property Id='ENROLL_TOKEN' Secure='yes'/>
+    <Property Id='UNINSTALL_CODE' Secure='yes'/>
+    <!-- Masks the values in the Windows Installer log (msiexec /l*v) and in the data of the
+         deferred actions (a hidden property named like the action hides its CustomActionData). -->
+    <Property Id='MsiHiddenProperties'>ENROLL_TOKEN;UNINSTALL_CODE;WytEnroll;WytAuthorizeUninstall</Property>
+
+    <!-- Set when this PC already has an enrollment: upgrade or reinstall without a token still
+         starts the service. -->
+    <Property Id='WYT_ENROLLED'>
+      <DirectorySearch Id='WytDataDirSearch' Path='[%ProgramData]\WYT' Depth='0'>
+        <FileSearch Id='WytServiceToml' Name='service.toml'/>
+      </DirectorySearch>
+    </Property>
+
+    <Directory Id='TARGETDIR' Name='SourceDir'>
+      <Directory Id='ProgramFiles64Folder'>
+        <Directory Id='INSTALLDIR' Name='Wasted Youth Tracker'/>
+      </Directory>
+      <Directory Id='CommonAppDataFolder'>
+        <Directory Id='WytDataDir' Name='WYT'/>
+      </Directory>
+    </Directory>
+
+    <DirectoryRef Id='INSTALLDIR'>
+      <Component Id='ServiceExe' Guid='*' Win64='yes'>
+        <File Id='WytServiceExe' Name='wyt-service.exe' Source='$(var.Bin)\wyt-service.exe' KeyPath='yes'/>
+        <ServiceInstall Id='WytServiceInstall'
+                        Name='WytService'
+                        DisplayName='Wasted Youth Tracker'
+                        Description='Tracks and limits computer time as configured by a parent.'
+                        Type='ownProcess' Start='auto' ErrorControl='normal'
+                        Account='LocalSystem' Vital='yes'>
+          <util:ServiceConfig FirstFailureActionType='restart'
+                              SecondFailureActionType='restart'
+                              ThirdFailureActionType='restart'
+                              RestartServiceDelayInSeconds='30'
+                              ResetPeriodInDays='1'/>
+        </ServiceInstall>
+        <!-- Stop before files are replaced or removed; delete the registration on uninstall.
+             Starting is in ServiceStart below because it needs an enrollment. -->
+        <ServiceControl Id='WytServiceStopRemove' Name='WytService'
+                        Stop='both' Remove='uninstall' Wait='yes'/>
+      </Component>
+
+      <Component Id='HelperExe' Guid='*' Win64='yes'>
+        <File Id='WytHelperExe' Name='wyt-helper.exe' Source='$(var.Bin)\wyt-helper.exe' KeyPath='yes'/>
+      </Component>
+
+      <!-- Lives in Program Files, which ordinary users cannot write to (the service starts this
+           helper in every session, so users must not be able to replace it). -->
+      <Component Id='ServiceStart' Guid='*' Win64='yes'>
+        <Condition><![CDATA[ENROLL_TOKEN <> "" OR WYT_ENROLLED <> ""]]></Condition>
+        <RegistryValue Root='HKLM' Key='SOFTWARE\Wasted Youth Tracker' Name='ServiceStart'
+                       Type='integer' Value='1' KeyPath='yes'/>
+        <ServiceControl Id='WytServiceStart' Name='WytService' Start='install' Wait='no'/>
+      </Component>
+    </DirectoryRef>
+
+    <!-- %ProgramData%\WYT: only SYSTEM and Administrators (no inherited Users rights). The
+         service re-applies the same DACL whenever it opens its key store. The folder is not
+         removed on uninstall (log), and its files are never owned by the MSI. -->
+    <DirectoryRef Id='WytDataDir'>
+      <Component Id='DataDir' Guid='*' Win64='yes'>
+        <CreateFolder>
+          <util:PermissionEx User='SYSTEM' GenericAll='yes'/>
+          <util:PermissionEx User='Administrators' GenericAll='yes'/>
+        </CreateFolder>
+        <RegistryValue Root='HKLM' Key='SOFTWARE\Wasted Youth Tracker' Name='DataDir'
+                       Type='string' Value='[WytDataDir]' KeyPath='yes'/>
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id='Complete' Title='Wasted Youth Tracker' Level='1'>
+      <ComponentRef Id='ServiceExe'/>
+      <ComponentRef Id='HelperExe'/>
+      <ComponentRef Id='ServiceStart'/>
+      <ComponentRef Id='DataDir'/>
+    </Feature>
+
+    <!-- Custom actions: the Rust DLL (crates/installer). Deferred, as LocalSystem. Their input
+         is passed as CustomActionData, never on a command line. -->
+    <Binary Id='WytCA' SourceFile='$(var.Bin)\wyt_installer.dll'/>
+
+    <CustomAction Id='WytEnroll.SetData' Property='WytEnroll' Value='[SERVER]|[ENROLL_TOKEN]'/>
+    <CustomAction Id='WytEnroll' BinaryKey='WytCA' DllEntry='WytEnroll'
+                  Execute='deferred' Impersonate='no' Return='check'/>
+
+    <CustomAction Id='WytAuthorizeUninstall.SetData' Property='WytAuthorizeUninstall' Value='[UNINSTALL_CODE]'/>
+    <CustomAction Id='WytAuthorizeUninstall' BinaryKey='WytCA' DllEntry='WytAuthorizeUninstall'
+                  Execute='deferred' Impersonate='no' Return='check'/>
+
+    <InstallExecuteSequence>
+      <!-- Enroll after the files are in place and before the service is registered/started. -->
+      <Custom Action='WytEnroll.SetData' Before='WytEnroll'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
+      <Custom Action='WytEnroll' After='InstallFiles'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
+
+      <!-- Real uninstall only (not the removal of the old version during an upgrade): the server
+           must accept the code first, otherwise the whole removal rolls back. -->
+      <Custom Action='WytAuthorizeUninstall.SetData' Before='WytAuthorizeUninstall'><![CDATA[REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE]]></Custom>
+      <Custom Action='WytAuthorizeUninstall' After='InstallInitialize'><![CDATA[REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE]]></Custom>
+    </InstallExecuteSequence>
+
+  </Product>
+</Wix>

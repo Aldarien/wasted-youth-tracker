@@ -113,7 +113,7 @@ installer.
 Use an `https://` server URL outside development. Trust comes from the operating system's root
 store, so a private CA installed on the machine works.
 
-### As a service (manual, until the installer exists)
+### As a service (manual; the MSI in `crates/installer` does this, see `docs/client-installer.md`)
 
 ```powershell
 sc.exe create WytService binPath= "C:\path\wyt-service.exe" start= auto obj= LocalSystem
