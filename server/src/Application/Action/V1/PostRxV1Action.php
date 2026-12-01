@@ -4,6 +4,7 @@ namespace Zieren\WYT\Application\Action\V1;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Zieren\WYT\Application\Service\DeviceAccountService;
 use Zieren\WYT\Application\Service\RxService;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
@@ -14,8 +15,11 @@ use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
  */
 class PostRxV1Action
 {
-    public function __construct(private readonly RxService $rxService, private readonly Clock $clock)
-    {
+    public function __construct(
+        private readonly RxService $rxService,
+        private readonly Clock $clock,
+        private readonly DeviceAccountService $accounts
+    ) {
     }
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -36,17 +40,25 @@ class PostRxV1Action
             );
         }
 
-        // Interim child rule (until P1-6 account mapping): the child is the device's
-        // default_user_id, chosen when the parent added the device. account.sid and account.name
-        // are validated but not used. A device without a default child is "unassigned": no limits,
-        // nothing recorded.
+        // The child comes from (authenticated device, reported SID) via the parent-edited account
+        // mapping. Tracked: recorded for that child. Untracked and unassigned: nothing recorded and
+        // no limits (an unassigned account is waiting for a parent, see DeviceAccountService).
         $serverTime = $this->clock->now()->getTimestamp();
-        $userId = $this->device($request)->defaultUserId;
-        if ($userId === null) {
-            $payload = RxV1Response::unassigned($serverTime, count($parsed->titles));
-        } else {
-            $result = $this->rxService->process($userId, $parsed->lastError, $parsed->titles, $parsed->hostnames);
+        $account = $this->accounts->resolve($this->device($request), $parsed->sid, $parsed->accountName);
+        if ($account->isTracked() && $account->userId !== null) {
+            $result = $this->rxService->process(
+                $account->userId,
+                $parsed->lastError,
+                $parsed->titles,
+                $parsed->hostnames
+            );
             $payload = RxV1Response::toArray($result, $serverTime, count($parsed->titles));
+        } else {
+            $payload = RxV1Response::withoutChild(
+                $account->isUntracked() ? 'untracked' : 'unassigned',
+                $serverTime,
+                count($parsed->titles)
+            );
         }
         $response->getBody()->write(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         return $response->withHeader('Content-Type', 'application/json; charset=utf-8');

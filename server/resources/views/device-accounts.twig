@@ -1,0 +1,17 @@
+{# Windows accounts seen on one device. Expects `device` and `users`. #}
+{% if device.accounts %}
+    <table class="config-table account-table">
+        <tr><th>Windows account</th><th>State</th><th>Child</th><th>Last seen</th><th></th></tr>
+        {% for account in device.accounts %}
+            <tr>
+                <td>{{ account.name }}<br><small title="Windows account id (SID)">{{ account.sid }}</small></td>
+                <td>{{ account.mode == 'tracked' ? 'Tracked' : (account.mode == 'untracked' ? 'Parent / untracked' : 'Unassigned') }}</td>
+                <td>{{ account.childId ?: '-' }}</td>
+                <td>{{ account.lastSeenAt|date('Y-m-d H:i') }}</td>
+                <td>{% include 'account-actions.twig' %}</td>
+            </tr>
+        {% endfor %}
+    </table>
+{% else %}
+    <p class="empty-state">No Windows account has reported from this device yet.</p>
+{% endif %}

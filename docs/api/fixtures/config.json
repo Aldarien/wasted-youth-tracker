@@ -69,7 +69,7 @@
         },
         {
             "name": "config_unassigned_device",
-            "description": "Device without a child gets the global values and status unassigned.",
+            "description": "An account no parent has decided about gets the global values, status unassigned and the default daily allowance (global key unassigned_daily_minutes, default 30 = 1800 s).",
             "state": {
                 "devices": [
                     {
@@ -97,7 +97,124 @@
                 "body": {
                     "server_time": 1767225600,
                     "account": {
-                        "status": "unassigned"
+                        "status": "unassigned",
+                        "default_limit": {
+                            "daily_seconds": 1800
+                        }
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 30,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "explorer.exe",
+                        "AutoHotkey.exe",
+                        "Wasted Youth Tracker.exe",
+                        "LogiOverlay.exe"
+                    ],
+                    "watch_processes": []
+                }
+            }
+        },
+        {
+            "name": "config_unassigned_custom_allowance",
+            "description": "unassigned_daily_minutes changes the allowance the client enforces.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ],
+                "global_config": {
+                    "warn_seconds": "120",
+                    "unassigned_daily_minutes": "45"
+                }
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "FBQUFBQUFBQUFBQUFBQUFA",
+                    "X-WYT-Signature": "7QqCxueTy2ybX9welqyBsZK6jPQZAGbMomYLrGINJG0-uY9Goyn1TAEHfq5xBzlsR0XTtGMZWjlW--FfICfXDQ"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "unassigned",
+                        "default_limit": {
+                            "daily_seconds": 2700
+                        }
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 30,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "explorer.exe",
+                        "AutoHotkey.exe",
+                        "Wasted Youth Tracker.exe",
+                        "LogiOverlay.exe"
+                    ],
+                    "watch_processes": []
+                }
+            }
+        },
+        {
+            "name": "config_untracked_account",
+            "description": "A parent / untracked account gets the global values, status untracked and no default limit.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ],
+                "accounts": [
+                    {
+                        "device_id": 1,
+                        "sid": "S-1-5-21-1-2-3-1001",
+                        "name": "mum",
+                        "user_id": null,
+                        "mode": "untracked"
+                    }
+                ]
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "FRUVFRUVFRUVFRUVFRUVFQ",
+                    "X-WYT-Signature": "cZxh3TbTsQzo5iEa_QKTtFbOrBlHgzny_148hRLc-7PbX9eszs9MxwtpTw9KplEVg7P2_OwOk4fnVgggB3B8CA"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "untracked"
                     },
                     "settings": {
                         "sample_interval_seconds": 15,

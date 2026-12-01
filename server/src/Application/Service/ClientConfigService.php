@@ -27,6 +27,17 @@ class ClientConfigService
     }
 
     /**
+     * Daily allowance in seconds the client enforces for an `unassigned` account (the global key
+     * `unassigned_daily_minutes`). A blank, negative or non-numeric value falls back to the default.
+     */
+    public function getUnassignedDailySeconds(): int
+    {
+        $value = $this->configRepository->getGlobalConfig()[ClientDefaults::UNASSIGNED_DAILY_MINUTES_KEY] ?? null;
+        $valid = $value !== null && filter_var($value, FILTER_VALIDATE_INT) !== false && (int) $value >= 0;
+        return ($valid ? (int) $value : ClientDefaults::UNASSIGNED_DAILY_MINUTES) * 60;
+    }
+
+    /**
      * Typed client settings for GET /v1/config. Global config merged with the child's
      * overrides when a user id is given, else the global (device-level) values; configured
      * values that are not non-negative integers fall back to the defaults.

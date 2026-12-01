@@ -86,6 +86,18 @@ The server runs on any machine that can run Docker, e.g. a PC, a NAS or a Raspbe
 8. Check the installation: `/health` should answer `{"status":"ok"}` and `/ready` confirms the database connection. Make sure the `logs/` directory is writable by the PHP user.
 9. In the web UI, open the **Children** tab and add a child (use all lower case, no spaces and no special characters). Verify it shows up on the Dashboard.
 
+#### Shared computers: one Windows account per child
+
+A PC can be used by several children. The server tells them apart by the **Windows account** they log in with, so **give every child their own Windows account** (two children on one account cannot be told apart, and the activity cannot be split afterwards). Your own account should be a separate one as well.
+
+When a Windows account reports for the first time, it appears under **Dashboard → Unassigned accounts** (and under **Children → Devices → Windows accounts on …**). Until you decide, nothing is recorded for it and it only gets a short daily allowance (30 minutes, change it with the global setting `unassigned_daily_minutes`; 0 means no time at all). For each new account you can:
+
+- **This is `<child>`** (or *Assign to child*): from now on its activity counts for that child, with that child's time budgets.
+- **Parent / untracked**: the account is allowed, nothing is recorded and no limits apply (use it for your own account).
+- **Unassign**: send a decided account back to "waiting for a decision" (for example when you gave the account to someone else).
+
+*Unassign* and *Parent / untracked* only affect that one Windows account. **Revoke** stops the whole computer, every account on it. A child can use several computers; their time budgets are summed across them. If you pick a child when adding a device, the first Windows account that reports from that device is given to that child.
+
 #### Client Application
 
 The Windows client is currently an AutoHotkey script, `client/Wasted Youth Tracker.ahk`. An installable replacement (a Windows service with an MSI installer and per-device keys) is planned and will replace the steps below; see `docs/IMPROVEMENT-PLAN.md`.

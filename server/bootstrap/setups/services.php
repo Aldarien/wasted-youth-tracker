@@ -129,6 +129,10 @@ return [
         create(\Zieren\WYT\Infrastructure\Persistence\PdoDeviceRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
+    \Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoDeviceAccountRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
     \Zieren\WYT\Domain\Repository\EnrollmentTokenRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoEnrollmentTokenRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
@@ -433,6 +437,7 @@ return [
             \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
             \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler,
             \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler,
+            \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger
@@ -548,6 +553,18 @@ return [
             );
             $bus->register(\Zieren\WYT\Application\Command\AddDeviceCommand::class, $addDeviceHandler(...));
             $bus->register(\Zieren\WYT\Application\Command\RevokeDeviceCommand::class, $revokeDeviceHandler(...));
+            $bus->register(
+                \Zieren\WYT\Application\Command\AssignDeviceAccountCommand::class,
+                $deviceAccountHandler->assign(...)
+            );
+            $bus->register(
+                \Zieren\WYT\Application\Command\MarkDeviceAccountUntrackedCommand::class,
+                $deviceAccountHandler->untrack(...)
+            );
+            $bus->register(
+                \Zieren\WYT\Application\Command\UnassignDeviceAccountCommand::class,
+                $deviceAccountHandler->unassign(...)
+            );
 
             // Every successful command is recorded in the parent activity log, in this one place.
             return new \Zieren\WYT\Application\Audit\AuditingCommandBus(
@@ -566,7 +583,11 @@ return [
             ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
             ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
             ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class))
-            ->constructorParameter('devices', get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class)),
+            ->constructorParameter('devices', get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class))
+            ->constructorParameter(
+                'deviceAccounts',
+                get(\Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface::class)
+            ),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)

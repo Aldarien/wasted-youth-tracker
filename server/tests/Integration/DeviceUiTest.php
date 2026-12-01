@@ -88,7 +88,7 @@ final class DeviceUiTest extends WebTestCase
         $this->assertSame([], $this->devices()->all());
     }
 
-    public function testDevicesListShowsNameChildStatusAndLastSeen(): void
+    public function testDevicesListShowsNameStatusAndLastSeen(): void
     {
         $this->addDevice('Kevin laptop');
         $this->addDevice('Spare PC', '');

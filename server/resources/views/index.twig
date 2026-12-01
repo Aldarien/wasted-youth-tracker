@@ -103,6 +103,8 @@
             </ul>
         </section>
 
+        {% include 'unassigned-accounts.twig' %}
+
         <h3>Children</h3>
         {% if users %}
         <section class="child-cards">
@@ -641,6 +643,7 @@
             {% for key, value in clientSettings.settings %}
                 <tr><th>{{ key }}</th><td>{{ value }}</td></tr>
             {% endfor %}
+                <tr><th>unassigned_daily_minutes</th><td>{{ unassignedDailyMinutes|default(30) }} (daily allowance for Windows accounts you have not assigned yet)</td></tr>
                 <tr><th>ignore_processes</th><td>{{ clientSettings.ignore_processes|join(', ') }}</td></tr>
                 <tr><th>watch_processes</th><td>{% for w in clientSettings.watch_processes %}{{ w.process }} = {{ w.title }}{{ not loop.last ? ', ' }}{% else %}none{% endfor %}</td></tr>
             </tbody>

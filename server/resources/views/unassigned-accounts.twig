@@ -1,0 +1,26 @@
+{# Dashboard card: Windows accounts waiting for a parent's decision. Expects `unassignedAccounts` and `users`. #}
+{% if unassignedAccounts|default([]) %}
+<section class="needs-attention unassigned-accounts" id="unassigned-accounts">
+    <h3>Unassigned accounts</h3>
+    <p class="help-text">New Windows accounts that have reported but are not mapped to a child yet. Until you decide,
+        they only get a short daily allowance ({{ unassignedDailyMinutes|default(30) }} min) and nothing is recorded.</p>
+    <ul>
+        {% for account in unassignedAccounts %}
+            <li>
+                <strong>{{ account.name }}</strong> on {{ account.deviceName }}
+                <small title="{{ account.sid }}">(first seen {{ account.firstSeenAt|date('Y-m-d H:i') }})</small>
+                <form method="post" class="inline-form">{{ csrf_field() }}
+                    <input type="hidden" name="accountId" value="{{ account.id }}">
+                    <input type="hidden" name="assignAccount" value="1">
+                    {% for user in users %}
+                        <button type="submit" name="userId" value="{{ user.id }}">This is {{ user.id }}</button>
+                    {% endfor %}
+                    <input type="submit" name="untrackAccount" value="Parent / untracked"
+                        title="Accepted but never recorded and no limits, for example your own account">
+                </form>
+            </li>
+        {% endfor %}
+    </ul>
+    {% if not users %}<p class="empty-state">Add a child first (Children tab), then assign the account to them.</p>{% endif %}
+</section>
+{% endif %}

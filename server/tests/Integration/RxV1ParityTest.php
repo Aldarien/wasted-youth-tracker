@@ -24,6 +24,7 @@ use Zieren\WYT\Infrastructure\Persistence\PdoClassRepository;
 use Zieren\WYT\Infrastructure\Persistence\PdoClassificationRepository;
 use Zieren\WYT\Infrastructure\Persistence\PdoClassLimitMappingRepository;
 use Zieren\WYT\Infrastructure\Persistence\PdoConfigRepository;
+use Zieren\WYT\Infrastructure\Persistence\PdoDeviceRepository;
 use Zieren\WYT\Infrastructure\Persistence\PdoLimitRepository;
 use Zieren\WYT\Infrastructure\Persistence\PdoOverrideRepository;
 use Zieren\WYT\Infrastructure\Persistence\PdoTransactionManager;
@@ -40,6 +41,7 @@ final class RxV1ParityTest extends IntegrationTestCase
     private PostRxV1Action $v1;
     private int $totalLimitId;
     private int $gamesLimitId;
+    private Device $device;
 
     protected function setUp(): void
     {
@@ -93,8 +95,18 @@ final class RxV1ParityTest extends IntegrationTestCase
             $limits,
             new PdoOverrideRepository($this->connection)
         );
+        $this->device = (new PdoDeviceRepository($this->connection))
+            ->add(new Device(null, 'pc', null, 'u1', 1));
         $this->legacy = new PostRxAction($rx);
-        $this->v1 = new PostRxV1Action($rx, $this->clock);
+        $this->v1 = new PostRxV1Action(
+            $rx,
+            $this->clock,
+            new \Zieren\WYT\Application\Service\DeviceAccountService(
+                new \Zieren\WYT\Infrastructure\Persistence\PdoDeviceAccountRepository($this->connection),
+                new PdoDeviceRepository($this->connection),
+                $this->clock
+            )
+        );
     }
 
     public function testJsonRoundTripMatchesLegacyText(): void
@@ -118,7 +130,7 @@ final class RxV1ParityTest extends IntegrationTestCase
         }
         $v1Response = ($this->v1)(
             (new ServerRequest('POST', '/v1/rx'))
-                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, new Device(1, 'pc', null, 'u1', 1))
+                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, $this->device)
                 ->withBody(Stream::create(json_encode([
                 'account' => ['sid' => 'S-1-5-21-1-2-3-1001', 'name' => 'u1'],
                 'last_error' => '',
@@ -166,7 +178,7 @@ final class RxV1ParityTest extends IntegrationTestCase
     {
         $response = ($this->v1)(
             (new ServerRequest('POST', '/v1/rx'))
-                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, new Device(1, 'pc', null, 'u1', 1))
+                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, $this->device)
                 ->withBody(Stream::create('{"windows":[]}')),
             new Response()
         );

@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Action\V1;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Zieren\WYT\Application\Service\ClientConfigService;
+use Zieren\WYT\Application\Service\DeviceAccountService;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
 use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
@@ -16,14 +17,15 @@ class GetConfigV1Action
 {
     public function __construct(
         private readonly ClientConfigService $clientConfigService,
-        private readonly Clock $clock
+        private readonly Clock $clock,
+        private readonly DeviceAccountService $accounts
     ) {
     }
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $sid = $request->getQueryParams()['sid'] ?? '';
-        if (!is_string($sid) || trim($sid) === '') {
+        if (!is_string($sid) || trim($sid) === '' || strlen(trim($sid)) > RxV1Request::MAX_SID_BYTES) {
             return ApiError::response(
                 $response,
                 400,
@@ -33,17 +35,26 @@ class GetConfigV1Action
             );
         }
 
-        // Interim child rule (until P1-6 account mapping): the child is the device's
-        // default_user_id, so its per-child overrides apply and the account is "mapped". A device
-        // without one is "unassigned" and gets the global (device-level) values.
         $device = $request->getAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE);
         if (!$device instanceof Device) {
             throw new \LogicException('GET /v1/config must run behind DeviceAuthMiddleware.');
         }
-        $client = $this->clientConfigService->getClientSettings($device->defaultUserId);
+        // The child comes from (device, SID). Only a tracked account gets that child's overrides;
+        // unassigned and untracked accounts get the global (device-level) values. The name is not
+        // sent here, so a blank one leaves the stored display name alone.
+        $account = $this->accounts->resolve($device, trim($sid), '');
+        $tracked = $account->isTracked() && $account->userId !== null;
+        $client = $this->clientConfigService->getClientSettings($tracked ? $account->userId : null);
+        $accountState = ['status' => $tracked ? 'mapped' : $account->effectiveMode()];
+        if ($account->isUnassigned()) {
+            // Until a parent decides, the client enforces this daily allowance itself.
+            $accountState['default_limit'] = [
+                'daily_seconds' => $this->clientConfigService->getUnassignedDailySeconds(),
+            ];
+        }
         $payload = [
             'server_time' => $this->clock->now()->getTimestamp(),
-            'account' => ['status' => $device->defaultUserId === null ? 'unassigned' : 'mapped'],
+            'account' => $accountState,
             'settings' => $client['settings'],
             'ignore_processes' => $client['ignore_processes'],
             'watch_processes' => $client['watch_processes'],

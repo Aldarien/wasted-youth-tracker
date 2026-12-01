@@ -8,6 +8,8 @@ namespace Zieren\WYT\Application\Action\V1;
 final class RxV1Request
 {
     public const MAX_BODY_BYTES = 262144;
+    /** Width of device_accounts.windows_sid. */
+    public const MAX_SID_BYTES = 184;
 
     /**
      * @param string[] $titles
@@ -41,7 +43,7 @@ final class RxV1Request
         $account = $data['account'] ?? null;
         $sid = is_array($account) ? ($account['sid'] ?? null) : null;
         $name = is_array($account) ? ($account['name'] ?? null) : null;
-        if (!is_string($sid) || $sid === '') {
+        if (!is_string($sid) || $sid === '' || strlen($sid) > self::MAX_SID_BYTES) {
             $errors[] = 'account.sid';
         }
         if (!is_string($name) || trim($name) === '') {
@@ -82,6 +84,6 @@ final class RxV1Request
         if ($errors) {
             return $errors;
         }
-        return new self((string) $sid, trim((string) $name), (string) $lastError, $titles, $hostnames, $processes);
+        return new self((string) $sid, mb_substr(trim((string) $name), 0, 256), (string) $lastError, $titles, $hostnames, $processes);
     }
 }

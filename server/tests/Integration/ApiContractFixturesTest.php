@@ -137,6 +137,17 @@ final class ApiContractFixturesTest extends WebTestCase
                 'revoked_at' => $device['revoked'] ? $now - 10 : null,
             ]);
         }
+        foreach ($state['accounts'] ?? [] as $account) {
+            $this->connection->insert('device_accounts', [
+                'device_id' => $account['device_id'],
+                'windows_sid' => $account['sid'],
+                'windows_name' => $account['name'],
+                'user_id' => $account['user_id'],
+                'mode' => $account['mode'],
+                'first_seen_at' => $now - 500,
+                'last_seen_at' => $now - 500,
+            ]);
+        }
         foreach ($state['enrollment_tokens'] ?? [] as $token) {
             $this->connection->insert('enrollment_tokens', [
                 'token_hash' => hash('sha256', $token['token']),

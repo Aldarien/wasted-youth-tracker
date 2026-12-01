@@ -10,7 +10,9 @@ use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
 use Zieren\WYT\Domain\Audit\AuditLogQuery;
 use Zieren\WYT\Application\ViewModel\DeviceView;
 use Zieren\WYT\Domain\Clock;
-use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Application\ViewModel\DeviceAccountView;
+use Zieren\WYT\Domain\Entity\DeviceAccount;
+use Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface;
 use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
 
 class GetIndex
@@ -22,7 +24,8 @@ class GetIndex
         private readonly ?RetentionServiceInterface $retention = null,
         private readonly ?ClientConfigService $clientConfigService = null,
         private readonly ?AuditLogQuery $auditLog = null,
-        private readonly ?DeviceRepositoryInterface $devices = null
+        private readonly ?DeviceRepositoryInterface $devices = null,
+        private readonly ?DeviceAccountRepositoryInterface $deviceAccounts = null
     ) {
     }
 
@@ -35,11 +38,46 @@ class GetIndex
                 'retention' => $this->retention?->getStatus(),
                 'clientSettings' => $this->clientConfigService?->getClientSettings(),
                 'auditEntries' => $this->auditLog?->latest(50) ?? [],
-                'devices' => array_map(
-                    static fn (Device $d): array => DeviceView::fromDevice($d)->toArray(),
-                    $this->devices?->all() ?? []
-                ),
+                'devices' => $devices = $this->deviceViews(),
+                'unassignedAccounts' => $this->unassignedAccounts($devices),
+                'unassignedDailyMinutes' => $this->clientConfigService === null
+                    ? null
+                    : intdiv($this->clientConfigService->getUnassignedDailySeconds(), 60),
             ]
         ));
+    }
+
+    /** @return list<array<string, mixed>> devices with their Windows accounts */
+    private function deviceViews(): array
+    {
+        $views = [];
+        foreach ($this->devices?->all() ?? [] as $device) {
+            $view = DeviceView::fromDevice($device)->toArray();
+            $view['accounts'] = array_map(
+                static fn (DeviceAccount $a): array => DeviceAccountView::fromAccount($a)->toArray(),
+                $device->id === null ? [] : ($this->deviceAccounts?->findByDevice($device->id) ?? [])
+            );
+            $views[] = $view;
+        }
+        return $views;
+    }
+
+    /**
+     * Accounts waiting for a decision, with the name of the device they were seen on.
+     *
+     * @param list<array<string, mixed>> $devices
+     * @return list<array<string, mixed>>
+     */
+    private function unassignedAccounts(array $devices): array
+    {
+        $names = [];
+        foreach ($devices as $device) {
+            $names[$device['id']] = $device['name'];
+        }
+        return array_map(
+            static fn (DeviceAccount $a): array => DeviceAccountView::fromAccount($a)->toArray()
+                + ['deviceName' => $names[$a->deviceId] ?? '(unknown device)'],
+            $this->deviceAccounts?->findUnassigned() ?? []
+        );
     }
 }

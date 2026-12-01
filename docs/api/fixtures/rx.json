@@ -1,5 +1,5 @@
 {
-    "description": "POST /v1/rx (docs/api/v1.md section 4.3). Child is the device's default user (interim rule until P1-6). TEST KEYS ONLY. Regenerate with server/scripts/generate-contract-fixtures.php.",
+    "description": "POST /v1/rx (docs/api/v1.md section 4.3). The child is resolved from (device, account SID) via the parent-edited account mapping. TEST KEYS ONLY. Regenerate with server/scripts/generate-contract-fixtures.php.",
     "now": 1767225600,
     "window_seconds": 300,
     "client": {
@@ -153,7 +153,7 @@
         },
         {
             "name": "rx_unassigned_device",
-            "description": "A device without a child gets no limits and nothing is recorded.",
+            "description": "An account no parent has decided about (first sight) gets no limits and nothing is recorded.",
             "state": {
                 "devices": [
                     {
@@ -188,6 +188,159 @@
                         {
                             "limit_ids": []
                         },
+                        {
+                            "limit_ids": []
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "rx_untracked_account",
+            "description": "A parent / untracked account is accepted: no limits, nothing recorded.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ],
+                "accounts": [
+                    {
+                        "device_id": 1,
+                        "sid": "S-1-5-21-1-2-3-1001",
+                        "name": "kevin",
+                        "user_id": null,
+                        "mode": "untracked"
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "FBQUFBQUFBQUFBQUFBQUFA",
+                    "X-WYT-Signature": "N3QJDKbJ5ItAz0FugYmDelJUs3WYFaq_6EGNqVqdTRbbIrbhbVv85u20gypM1A3YMqqCkvg3MC6Dhlr0txm3Aw"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "untracked"
+                    },
+                    "limits": [],
+                    "windows": [
+                        {
+                            "limit_ids": []
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "rx_mapped_account",
+            "description": "A SID a parent mapped to a child is recorded for that child, whatever the device default is.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ],
+                "accounts": [
+                    {
+                        "device_id": 1,
+                        "sid": "S-1-5-21-1-2-3-1001",
+                        "name": "kevin",
+                        "user_id": "kevin",
+                        "mode": "tracked"
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "FRUVFRUVFRUVFRUVFRUVFQ",
+                    "X-WYT-Signature": "-GdWCxjYSCqH3YsCk36-sT3pYeLAmGfZwMSIsqq_0GdHopBvludgieM0syITZcdYcADJn_jqtDUeFGvQFB-bAA"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "mapped"
+                    },
+                    "limits": [
+                        {
+                            "id": 1,
+                            "name": "Total",
+                            "locked": false,
+                            "remaining_seconds": 3600,
+                            "total_seconds": 3600,
+                            "current_slot": null,
+                            "next_slot": null
+                        }
+                    ],
+                    "windows": [
+                        {
+                            "limit_ids": [
+                                1
+                            ]
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "rx_second_account_on_shared_pc",
+            "description": "Another Windows account on a PC that already has a mapped account starts unassigned: one account per child.",
+            "state": {
+                "accounts": [
+                    {
+                        "device_id": 1,
+                        "sid": "S-1-5-21-1-2-3-1001",
+                        "name": "kevin",
+                        "user_id": "kevin",
+                        "mode": "tracked"
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "FhYWFhYWFhYWFhYWFhYWFg",
+                    "X-WYT-Signature": "x2tbNP1N_xcDxXyKXzlCUJInMcxndUiXeQJCfIbEHGIJju0gtC8VU1ZJQ2-ZwkaikLySRa-OLpa6jWCCzeCZBw"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1002\",\"name\":\"guest\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "unassigned"
+                    },
+                    "limits": [],
+                    "windows": [
                         {
                             "limit_ids": []
                         }

@@ -29,6 +29,9 @@ interface DeviceRepositoryInterface
 
     public function touch(int $id, int $now): void;
 
+    /** Drops the legacy device-level default child (consumed when the first account is mapped). */
+    public function clearDefaultUser(int $id): void;
+
     /** Idempotent: an already revoked device keeps its original revocation time. */
     public function revoke(int $id, int $now): void;
 }
