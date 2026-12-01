@@ -1,4 +1,5 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
     <head>
         <title>Wasted Youth Tracker - Admin</title>
         <meta charset="iso-8859-1"/>
@@ -125,7 +126,7 @@
                         <p class="client-error"><strong>Client error:</strong> {{ dashboard.children[user.id].unackedError }}</p>
                     {% endif %}
                     {% if user.totalLimitId %}
-                    <form method="post" class="child-actions quick-block-form" style="display:inline">{{ csrf_field() }}
+                    <form method="post" class="child-actions quick-block-form form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <select name="duration" aria-label="Block duration">
@@ -136,7 +137,7 @@
                         <input type="submit" name="quickBlock" value="Quick block"
                             onClick="submitWithUiState(this, 'Quick block {{ user.id }}?');">
                     </form>
-                    <form method="post" class="child-actions" style="display:inline">{{ csrf_field() }}
+                    <form method="post" class="child-actions form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
@@ -182,7 +183,7 @@
                     for <span class="activity-duration">{{ row.duration }}</span>.
                 </p>
                 <div class="activity-actions">
-                    <form method="post" style="display:inline" class="rule-creation-form">{{ csrf_field() }}
+                    <form method="post" class="rule-creation-form form-inline">{{ csrf_field() }}
                         <input type="hidden" name="title" value="{{ row.title }}">
                         <select class="rule-template" data-rule-form="inline" aria-label="Rule template">
                             <option value="">Pick a template or type below</option>
@@ -196,13 +197,13 @@
                         <input type="hidden" name="priority" value="10">
                         <input type="submit" name="addRuleFromTitle" value="Create rule">
                     </form>
-                    <form method="post" style="display:inline" class="block-title-form">{{ csrf_field() }}
+                    <form method="post" class="block-title-form form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ row.user }}">
                         <input type="hidden" name="title" value="{{ row.title }}">
                         <input type="submit" name="blockTitle" value="Block"
                             onClick="submitWithUiState(this, 'Block {{ row.title }} for {{ row.user }}?');">
                     </form>
-                    <form method="post" style="display:inline">{{ csrf_field() }}
+                    <form method="post" class="form-inline">{{ csrf_field() }}
                         <select name="classId" required>
                             <option value="">Assign existing group</option>
                             {% for class in classes %}
@@ -273,7 +274,7 @@
                     <td><code>{{ key }}</code></td>
                     <td>{{ value }}</td>
                     <td>
-                        <form method="post" style="display:inline">{{ csrf_field() }}
+                        <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="configKey" value="{{ key }}">
                             <input type="submit" name="clearGlobalConfig" value="Delete"
                                 onclick="return submitWithUiState(this, 'Delete global config key {{ key }}?');">
@@ -335,7 +336,7 @@
                         <td><code>{{ key }}</code></td>
                         <td>{{ value }}</td>
                         <td>
-                            <form method="post" style="display:inline">{{ csrf_field() }}
+                            <form method="post" class="form-inline">{{ csrf_field() }}
                                 <input type="hidden" name="selectedUser" value="{{ userId }}">
                                 <input type="hidden" name="configKey" value="{{ key }}">
                                 <input type="submit" name="clearUserConfig" value="Delete"
@@ -370,7 +371,7 @@
                 {% for user in users %}
                     <div class="child-list-item">
                         <strong>{{ user.id }}</strong>
-                        <form method="post" style="display:inline">{{ csrf_field() }}
+                        <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
                             <input type="submit" name="removeUser" value="Remove"
                                 onclick="return submitWithUiState(this, 'Remove child {{ user.id }} and all their data?');">
@@ -406,7 +407,7 @@
                                 <h4>Default (catch-all)</h4>
                             {% else %}
                                 <h4>{{ class.name }}</h4>
-                                <form method="post" style="display:inline">{{ csrf_field() }}
+                                <form method="post" class="form-inline">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
                                     <input type="text" name="className" value="{{ class.name }}" required>
                                     <input type="submit" name="renameClass" value="Rename">
@@ -429,7 +430,7 @@
                                         <td>{{ classification.priority }}</td>
                                         <td><code>{{ classification.regex }}</code></td>
                                         <td>
-                                            <form method="post" style="display:inline">{{ csrf_field() }}
+                                            <form method="post" class="form-inline">{{ csrf_field() }}
                                                 <input type="hidden" name="classificationId" value="{{ classification.id }}">
                                                 <input type="number" name="priority" value="{{ classification.priority }}" required>
                                                 <input type="text" name="regex" value="{{ classification.regex }}" required>
@@ -457,7 +458,7 @@
                             <strong>Assign to time budgets</strong>
                             {% for mappingUser in users %}
                                 {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
-                                    <form method="post" style="display:inline">{{ csrf_field() }}
+                                    <form method="post" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="classId" value="{{ class.id }}">
                                         <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
                                         <span class="mapping-target">{{ mappingUser.id }}: {{ mappingLimit.name }}</span>
@@ -477,7 +478,7 @@
             <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating app groups.</p>
         {% endif %}
 
-        <form method="post" class="inline-form" style="margin-top: 24px;">{{ csrf_field() }}
+        <form method="post" class="inline-form form-spaced">{{ csrf_field() }}
             <label>Reclassify activity from
                 <input type="date" name="reclassifyFrom" required>
             </label>
@@ -498,7 +499,7 @@
                 <div class="child-budgets-card">
                     <header>
                         <h4>{{ user.id }}</h4>
-                        <form method="post" style="display:inline">{{ csrf_field() }}
+                        <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
                             <input type="text" name="limitName" required placeholder="New budget name">
                             <input type="submit" name="addLimit" value="Add budget">
@@ -534,7 +535,7 @@
                                                 <td><code>{{ key }}</code></td>
                                                 <td>{{ value }}</td>
                                                 <td>
-                                                    <form method="post" style="display:inline">{{ csrf_field() }}
+                                                    <form method="post" class="form-inline">{{ csrf_field() }}
                                                         <input type="hidden" name="userId" value="{{ user.id }}">
                                                         <input type="hidden" name="limitId" value="{{ limitId }}">
                                                         <input type="hidden" name="configKey" value="{{ key }}">

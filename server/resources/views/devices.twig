@@ -21,7 +21,7 @@
                 <td>{{ device.lastSeenAt ? device.lastSeenAt|date('Y-m-d H:i') : 'never' }}</td>
                 <td>
                     {% if device.status != 'revoked' %}
-                        <form method="post" style="display:inline">{{ csrf_field() }}
+                        <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="deviceId" value="{{ device.id }}">
                             <input type="submit" name="revokeDevice" value="Revoke"
                                 title="Stops every Windows account on this PC. To stop one account only, use Unassign or Parent / untracked below."

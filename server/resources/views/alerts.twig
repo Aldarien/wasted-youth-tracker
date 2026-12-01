@@ -26,7 +26,7 @@
                                     <td>{{ alert.createdAt|date('Y-m-d H:i') }}</td>
                                     <td>{{ alert.type.label }}</td>
                                     <td>{{ alert.message }}</td>
-                                    <td><form method="post" action="/alerts" style="display:inline">{{ csrf_field() }}
+                                    <td><form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="alertId" value="{{ alert.id }}">
                                         <input type="submit" name="acknowledgeAlert" value="Dismiss"></form></td>
                                 </tr>
