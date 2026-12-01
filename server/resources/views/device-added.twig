@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Wasted Youth Tracker - Device added</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <meta name="robots" content="noindex"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css">
+    </head>
+    <body>
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                <h1>Device added</h1>
+                <p class="subtitle">{{ deviceName ?: '(unnamed device)' }}{% if child %} - tracking {{ child }}{% endif %}</p>
+            </div>
+        </header>
+        <main id="main-content">
+            <section class="welcome-panel">
+                <h2>Enrollment token</h2>
+                <p><strong>Copy it now. It is shown only once</strong> and cannot be recovered; if you lose it, add the device again.</p>
+                <p><code id="enrollment-token" style="font-size:1.2em;word-break:break-all">{{ token }}</code></p>
+                <p class="help-text">Enter it in the Wasted Youth Tracker service on the child's PC, together with the server address
+                    <code>{{ serverUrl }}</code>. It works once and expires in {{ ttlHours }} hours.</p>
+                <p><a href="/">Back to the dashboard</a></p>
+            </section>
+        </main>
+    </body>
+</html>

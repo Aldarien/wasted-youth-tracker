@@ -125,6 +125,47 @@ return [
         create(\Zieren\WYT\Infrastructure\Persistence\PdoLimitRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
+    \Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoDeviceRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Domain\Repository\EnrollmentTokenRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoEnrollmentTokenRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Domain\Security\SignatureVerifierInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Security\SodiumSignatureVerifier::class)
+            ->constructor(get(\Zieren\WYT\Domain\Clock::class)),
+
+    \Zieren\WYT\Domain\Repository\NonceStoreInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoNonceStore::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Application\Service\NonceGuard::class =>
+        create(\Zieren\WYT\Application\Service\NonceGuard::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\NonceStoreInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
+    \Zieren\WYT\Application\Service\EnrollDeviceService::class =>
+        create(\Zieren\WYT\Application\Service\EnrollDeviceService::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Security\SignatureVerifierInterface::class),
+                get(\Zieren\WYT\Application\Service\NonceGuard::class),
+                get(\Zieren\WYT\Application\Service\EnrollmentTokenService::class),
+                get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\TransactionManagerInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
+    \Zieren\WYT\Application\Service\EnrollmentTokenService::class =>
+        create(\Zieren\WYT\Application\Service\EnrollmentTokenService::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\EnrollmentTokenRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
     \Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoClassLimitMappingRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
@@ -390,6 +431,8 @@ return [
             \Zieren\WYT\Application\Service\Contract\RetentionServiceInterface $retentionService,
             \Zieren\WYT\Application\Command\LoginHandler $loginHandler,
             \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
+            \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler,
+            \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger
@@ -503,6 +546,8 @@ return [
                 \Zieren\WYT\Application\Command\CreateFirstParentCommand::class,
                 $createFirstParentHandler(...)
             );
+            $bus->register(\Zieren\WYT\Application\Command\AddDeviceCommand::class, $addDeviceHandler(...));
+            $bus->register(\Zieren\WYT\Application\Command\RevokeDeviceCommand::class, $revokeDeviceHandler(...));
 
             // Every successful command is recorded in the parent activity log, in this one place.
             return new \Zieren\WYT\Application\Audit\AuditingCommandBus(
@@ -520,7 +565,8 @@ return [
         \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
             ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
             ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
-            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class)),
+            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class))
+            ->constructorParameter('devices', get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class)),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)

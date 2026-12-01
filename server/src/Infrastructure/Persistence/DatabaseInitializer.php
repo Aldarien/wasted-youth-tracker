@@ -126,6 +126,49 @@ class DatabaseInitializer
             . 'UNIQUE KEY parents_username (username) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // Household-level devices (docs/api/v1.md section 2). A row is created when a parent adds a
+        // device (public_key NULL = pending); /v1/enroll fills the key. Keys are case-sensitive
+        // base64url, hence the binary collation. default_user_id is the interim child mapping
+        // used until P1-6 (account mapping) exists.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS devices ('
+            . 'id INT NOT NULL AUTO_INCREMENT, '
+            . 'name VARCHAR(100) NOT NULL, '
+            . 'public_key VARCHAR(64) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL, '
+            . 'default_user_id VARCHAR(32) DEFAULT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'enrolled_at BIGINT DEFAULT NULL, '
+            . 'last_seen_at BIGINT DEFAULT NULL, '
+            . 'revoked_at BIGINT DEFAULT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'UNIQUE KEY devices_public_key (public_key), '
+            . 'FOREIGN KEY (default_user_id) REFERENCES users(id) ON DELETE SET NULL '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        // One-time enrollment tokens: only the SHA-256 hash is stored; used_at burns the token.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS enrollment_tokens ('
+            . 'token_hash CHAR(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'device_id INT NOT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'used_at BIGINT DEFAULT NULL, '
+            . 'PRIMARY KEY (token_hash), '
+            . 'FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        // Request nonces seen inside the 5 minute window (docs/api/v1.md section 3.3 step 5).
+        // device_id 0 is used for /v1/enroll, which has no device yet. No foreign key on purpose:
+        // rows expire on their own and must not block device deletion or slow the hot path.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS request_nonces ('
+            . 'device_id INT NOT NULL, '
+            . 'nonce VARCHAR(86) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (device_id, nonce), '
+            . 'KEY request_nonces_expires (expires_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         // Failed sign-ins, for the login lockout. CREATE IF NOT EXISTS is also the upgrade path.
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS login_attempts ('

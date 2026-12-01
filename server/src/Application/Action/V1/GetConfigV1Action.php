@@ -6,6 +6,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Domain\Clock;
+use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 
 /**
  * GET /v1/config, see docs/api/v1.md section 4.2.
@@ -31,12 +33,17 @@ class GetConfigV1Action
             );
         }
 
-        // TODO(P1-5): resolve the child from (device, SID) and use their overrides. Until the
-        // mapping exists the device-level (global) values are returned.
-        $client = $this->clientConfigService->getClientSettings();
+        // Interim child rule (until P1-6 account mapping): the child is the device's
+        // default_user_id, so its per-child overrides apply and the account is "mapped". A device
+        // without one is "unassigned" and gets the global (device-level) values.
+        $device = $request->getAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE);
+        if (!$device instanceof Device) {
+            throw new \LogicException('GET /v1/config must run behind DeviceAuthMiddleware.');
+        }
+        $client = $this->clientConfigService->getClientSettings($device->defaultUserId);
         $payload = [
             'server_time' => $this->clock->now()->getTimestamp(),
-            'account' => ['status' => 'mapped'],
+            'account' => ['status' => $device->defaultUserId === null ? 'unassigned' : 'mapped'],
             'settings' => $client['settings'],
             'ignore_processes' => $client['ignore_processes'],
             'watch_processes' => $client['watch_processes'],

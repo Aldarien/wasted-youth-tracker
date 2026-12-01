@@ -71,7 +71,7 @@ database run only against a disposable test DB (never the dev DB).
 - P1-4.4 Record block/rule/class/limit changes (command bus decorator, one place).
 - P1-4.5 Read-only "Activity of parents" view in the UI.
 
-### P1-5 Device enrollment, server side (after: P1-1, P2-1)
+### P1-5 Device enrollment, server side (after: P1-1, P2-1) (`feature/device-enrollment`, done; P1-5.7 earlier)
 - P1-5.1 Migration: `devices` (id, name, public_key, created_at, last_seen_at, revoked_at).
 - P1-5.2 Migration: `enrollment_tokens` (token_hash, device_id, expires_at, used_at).
 - P1-5.3 `Device` entity + repository interface + PDO implementation + tests.

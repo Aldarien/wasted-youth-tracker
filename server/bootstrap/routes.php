@@ -9,6 +9,7 @@ use Zieren\WYT\Application\Action\GetSetupAction;
 use Zieren\WYT\Application\Action\PostLoginAction;
 use Zieren\WYT\Application\Action\PostSetupAction;
 use Zieren\WYT\Application\Action\PostLogoutAction;
+use Zieren\WYT\Application\Action\PostDeviceAction;
 use Zieren\WYT\Application\Action\PostIndex;
 use Zieren\WYT\Application\Action\PostRxAction;
 use Zieren\WYT\Application\Action\GetReadinessAction;
@@ -16,6 +17,7 @@ use Zieren\WYT\Application\Action\V1\EnrollAction;
 use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
 use Zieren\WYT\Application\Action\V1\PostRxV1Action;
 use Zieren\WYT\Infrastructure\Config\AuthMode;
+use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 use Zieren\WYT\Infrastructure\Http\CsrfMiddleware;
 use Zieren\WYT\Infrastructure\Http\RequireParentSession;
 
@@ -35,6 +37,7 @@ return static function (App $app) {
     $adminRoute = static fn ($route) => $sessionAuth ? $route->add(RequireParentSession::class) : $route;
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
+    $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
     if ($sessionAuth) {
@@ -45,10 +48,11 @@ return static function (App $app) {
         $csrf($app->post('/setup', PostSetupAction::class));
     }
 
-    // Client API v1, see docs/api/v1.md. Handlers are stubs until P1-5 / P2-2 / P2-3.
+    // Client API v1, see docs/api/v1.md. /enroll authenticates itself (token + proof of
+    // possession); everything else needs a signed request from an enrolled device.
     $app->group('/v1', static function (RouteCollectorProxy $v1) {
         $v1->post('/enroll', EnrollAction::class);
-        $v1->get('/config', GetConfigV1Action::class);
-        $v1->post('/rx', PostRxV1Action::class);
+        $v1->get('/config', GetConfigV1Action::class)->add(DeviceAuthMiddleware::class);
+        $v1->post('/rx', PostRxV1Action::class)->add(DeviceAuthMiddleware::class);
     });
 };
