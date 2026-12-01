@@ -219,17 +219,17 @@ database run only against a disposable test DB (never the dev DB).
 
 ## P4 - Parent experience (after: P1-6)
 
-### P4-1 Weekly report
-- P4-1.1 Report query: time per class and top sites per child for the last 7 days.
-- P4-1.2 HTML report view in the UI.
-- P4-1.3 Email sender port + SMTP implementation + config.
-- P4-1.4 Scheduled command (`bin/send-weekly-report.php`) + docs for cron.
+### P4-1 Weekly report (`feature/report-alerts`, done)
+- P4-1.1 Report query: time per class and top sites per child for the last 7 days.  Done: `WeeklyReportQuery`; overlapping windows are counted once.
+- P4-1.2 HTML report view in the UI.  Done: `GET /report`.
+- P4-1.3 Email sender port + SMTP implementation + config.  Done: `EmailSender` port, `SmtpEmailSender`, `SMTP_*`/`MAIL_*` (with `*_FILE`).
+- P4-1.4 Scheduled command (`bin/send-weekly-report.php`) + docs for cron.  Done: weekly Quadlet timer and CronJob, see `docs/operations.md`.
 
-### P4-2 Alerts
-- P4-2.1 Alert rule model (limit reached, device offline > N min, unclassified spike).
-- P4-2.2 Evaluate rules in a command run on each `/v1/rx`.
-- P4-2.3 Notification channel: in-UI banner first.
-- P4-2.4 Notification channel: email.
+### P4-2 Alerts (`feature/report-alerts`, done)
+- P4-2.1 Alert rule model (limit reached, device offline > N min, unclassified spike).  Done: `alerts` table, `AlertRules` in the global config.
+- P4-2.2 Evaluate rules in a command run on each `/v1/rx`.  Done: `EvaluateAlertsCommand`; idempotent by condition key; no email work in the request.
+- P4-2.3 Notification channel: in-UI banner first.  Done: banner on `/` and `/alerts` (dismiss, edit rules).
+- P4-2.4 Notification channel: email.  Done: `bin/evaluate-alerts.php` sends a digest.
 
 ### P4-3 Charts and export
 - P4-3.1 Daily time per child query (30 days).
