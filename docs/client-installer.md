@@ -90,12 +90,15 @@ Goal: a child with an administrator account cannot remove the client from "Apps 
 * **Limit:** the removal from the Windows UI (Apps & features) cannot ask for the code, so it fails
   with the message "Only a parent can remove ..."; the command line is the way.
 
-### Server follow-up (P3-12.6, NOT implemented: this change did not touch `server/`)
+### Server side (P3-12.6, done)
 
-The two endpoints below do not exist yet. Until they do, `msiexec /x` on an enrolled PC fails
-(404 `not_found`), i.e. an enrolled PC cannot be uninstalled by the MSI. The service crate and
-its fake-server tests are already written against this contract; do P3-12.6 together with a Docker
-e2e case (`e2e/run.sh`) before the first release.
+Implemented in `server/` (`UninstallCodeService`, table `uninstall_codes`, `PostDeviceUninstallCodeAction`,
+`PostUninstallV1Action`) as specified below; the wire format is in `docs/api/v1.md` section 4.4 and
+`docs/api/openapi.yaml`. Both sides are tested against `docs/api/fixtures/uninstall.json` (PHP:
+`ApiContractFixturesTest`; Rust: `crates/service/tests/uninstall_fixture.rs`) and `e2e/run.sh` covers the
+flow against the production image with `wyt-devclient uninstall`. Details that differ from the first
+sketch: the code hash is `sha256("<device_id>:<normalized code>")` and a wrong guess for a live code is
+counted (five burn it).
 
 1. **Parent UI** (session auth, CSRF, parent role): `POST /devices/{id}/uninstall-code`.
    Creates a code and shows it once: 10 characters from an unambiguous alphabet in groups of 5

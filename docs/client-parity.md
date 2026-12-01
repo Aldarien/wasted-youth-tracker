@@ -180,7 +180,7 @@ Windows build: ____________. Take a VM snapshot first and restore between destru
 Nothing about the MSI could be built or run in Docker/Linux: the WiX source, `cargo-wix`, the
 custom action DLL inside `msiexec`, the service registration, ACLs, signing and the upgrade path
 are all unverified. Use a clean Windows 10/11 VM with a snapshot, a dev server with a parent
-account and the server follow-up P3-12.6 (uninstall code endpoints) for rows MI-14 and up.
+account (the uninstall code endpoints of P3-12.6 are on the server) for rows MI-14 and up.
 Record pass/fail and the Windows version per row.
 
 Build first: `cd client-rs; ./crates/installer/scripts/build-msi.ps1` (or take the artifact of

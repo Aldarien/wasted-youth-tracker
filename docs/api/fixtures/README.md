@@ -10,6 +10,7 @@ Shared test data for `docs/api/v1.md`. The PHP server replays it in
 | `config.json` | `GET /v1/config` | mapped, unassigned (with `default_limit`), untracked, custom process lists, missing `sid`, every auth error, tampered query, window edge |
 | `rx.json` | `POST /v1/rx` | windows, empty list, UTF-8, unassigned, untracked, explicit mapping, second account on a shared PC, invalid bodies, tampered body, revoked device, replay |
 | `rx-batch.json` | `POST /v1/rx` (offline batches) | recorded batch, replayed idempotency key, unassigned account, clock skew, sample too old, invalid batch. Not replayed by the Rust client yet (P3-10) |
+| `uninstall.json` | `POST /v1/uninstall` | ok, forgiving code format, wrong / none issued / used / burned (all `uninstall_code_invalid`), expired, missing code, revoked device, unsigned. The Rust client replays it in `crates/service/tests/uninstall_fixture.rs` |
 | `signature-vectors.json` | signing only | canonical strings and signatures (P1-5.7), including a batch body (`rx_post_batch`) |
 
 **These are test keys.** The seed in each file is public; never use it outside tests.
@@ -46,7 +47,8 @@ Shared test data for `docs/api/v1.md`. The PHP server replays it in
   (`id`, `name`, `public_key` or null for a pending device, `default_user_id` (the first SID that reports is mapped to it), `revoked`),
   `accounts` (`device_id`, `sid`, `name`, `user_id` or null, `mode` tracked|untracked|unassigned),
   `enrollment_tokens` (plain `token`, stored hashed), `nonces` (already-seen nonces), `batch_keys` (`device_id`, `key`,
-  `expires_at`: idempotency keys already used by a device).
+  `expires_at`: idempotency keys already used by a device), `uninstall_codes` (`device_id`, plain `code`, `expires_at`,
+  `failed_attempts`, `used_at`; stored hashed as `sha256("<device_id>:<normalized code>")`).
 
 ## Replaying in the Rust client (P3-3.4)
 

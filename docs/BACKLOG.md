@@ -198,10 +198,10 @@ database run only against a disposable test DB (never the dev DB).
 ### P3-12 Installer (`feature/client-installer`, written and unit tested; the MSI itself is unbuilt/untested, see `docs/client-parity.md` MI-*; design in `docs/client-installer.md`, parent guide `docs/installing-client.md`)
 - P3-12.1 `cargo-wix` MSI: installs service + helper, registers the service, autostart, `%ProgramData%` ACLs. (done: `wix/main.wxs`, `scripts/build-msi.ps1`, `.github/workflows/client-msi.yml`; not built on Windows)
 - P3-12.2 MSI properties `ENROLL_TOKEN` and `SERVER`; enrollment runs at install end. (done: `wyt_installer.dll` action `WytEnroll`, token hidden and never logged, idempotent)
-- P3-12.3 Parent-only uninstall (requires a server-issued uninstall code; document the offline case). (client done: `UNINSTALL_CODE`, `wyt_service::uninstall`; offline = refused by design; **needs P3-12.6**)
+- P3-12.3 Parent-only uninstall (requires a server-issued uninstall code; document the offline case). (done: `UNINSTALL_CODE`, `wyt_service::uninstall`; offline = refused by design; server side P3-12.6)
 - P3-12.4 Code signing in CI (secret in the CI vault; the server never holds the key). (done: `sign.ps1`, secrets `WINDOWS_SIGN_PFX_BASE64`/`_PASSWORD`; unsigned builds are labelled)
 - P3-12.5 Upgrade path: in-place MSI upgrade keeps the key and device id. (done by design: `MajorUpgrade`, no component owns `%ProgramData%\WYT`; verify with MI-10)
-- **P3-12.6 FOLLOW-UP, not done (server):** `POST /devices/{id}/uninstall-code` (parent UI, hashed single-use 30 min code) and `POST /v1/uninstall` (signed, consumes the code, revokes the device) as specified in `docs/client-installer.md`; routes, OpenAPI, fixtures, contract test and an `e2e/run.sh` case. Until then an enrolled PC cannot be removed with the MSI.
+- P3-12.6 Server: `POST /devices/{id}/uninstall-code` (parent session + CSRF, audited, button in the devices list, hashed single-use 30 min code) and the device-signed `POST /v1/uninstall` (consumes the code, revokes the device, five wrong guesses burn it). Done: `docs/api/v1.md` 4.4, OpenAPI, shared fixture `uninstall.json` (PHP and Rust replay), unit/integration tests, `e2e/run.sh` step with `wyt-devclient uninstall`.
 
 ### P3-13 One-click bootstrapper (optional, after: P3-12)
 - P3-13.1 Tiny signed bootstrapper that reads the token from the Authenticode unsigned-attribute area.

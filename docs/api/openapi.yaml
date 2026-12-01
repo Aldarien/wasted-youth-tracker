@@ -89,6 +89,32 @@ paths:
         "413": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+  /uninstall:
+    post:
+      tags: [client]
+      operationId: postUninstall
+      summary: Redeem a parent-issued uninstall code (the device is revoked on success)
+      description: Signed by the device. The code was issued for this device in the parent UI (30 minutes, single use).
+      parameters:
+        - $ref: "#/components/parameters/Device"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UninstallRequest" }
+      responses:
+        "200":
+          description: Code accepted; the device is revoked from now on
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UninstallResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
 components:
   parameters:
     Device:
@@ -147,6 +173,8 @@ components:
                 - nonce_replayed
                 - token_invalid
                 - token_expired
+                - uninstall_code_invalid
+                - uninstall_code_expired
                 - not_found
                 - method_not_allowed
                 - key_already_enrolled
@@ -177,6 +205,19 @@ components:
       properties:
         device_id: { type: integer }
         server_time: { type: integer, description: Unix seconds }
+    UninstallRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          description: The code from the parent UI (for example K7QM2-9XWPD); case, spaces and dashes are ignored.
+    UninstallResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, enum: [true] }
     AccountStatus:
       type: object
       required: [status]
