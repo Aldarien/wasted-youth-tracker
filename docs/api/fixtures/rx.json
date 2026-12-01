@@ -1,0 +1,352 @@
+{
+    "description": "POST /v1/rx (docs/api/v1.md section 4.3). Child is the device's default user (interim rule until P1-6). TEST KEYS ONLY. Regenerate with server/scripts/generate-contract-fixtures.php.",
+    "now": 1767225600,
+    "window_seconds": 300,
+    "client": {
+        "seed": "XCeiMLlz6EYK8HcsVwF3pDofe9eCFB-AcidoUaOKm6g",
+        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo"
+    },
+    "state": {
+        "users": [
+            "kevin"
+        ],
+        "limit_config": {
+            "1": {
+                "minutes_day": "60"
+            }
+        },
+        "devices": [
+            {
+                "id": 1,
+                "name": "Kevin PC",
+                "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                "default_user_id": "kevin",
+                "revoked": false
+            }
+        ]
+    },
+    "cases": [
+        {
+            "name": "rx_two_windows",
+            "description": "Every window counts against the child's limits; windows[] mirrors the request order.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AQEBAQEBAQEBAQEBAQEBAQ",
+                    "X-WYT-Signature": "916Mvfpkm4ytAgYBMZFlUBOKY5RO31a0mn15iDA9HFlY7ZHvC4_IP0g0rg1nXq52mmFU6UJKxeCzeUzugrXDBw"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"YouTube - Mozilla Firefox\",\"hostname\":\"www.youtube.com\",\"process\":\"firefox.exe\"},{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "mapped"
+                    },
+                    "limits": [
+                        {
+                            "id": 1,
+                            "name": "Total",
+                            "locked": false,
+                            "remaining_seconds": 3600,
+                            "total_seconds": 3600,
+                            "current_slot": null,
+                            "next_slot": null
+                        }
+                    ],
+                    "windows": [
+                        {
+                            "limit_ids": [
+                                1
+                            ]
+                        },
+                        {
+                            "limit_ids": [
+                                1
+                            ]
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "rx_no_windows",
+            "description": "An empty window list still returns the limits.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AgICAgICAgICAgICAgICAg",
+                    "X-WYT-Signature": "UNa-Ipp_r9zmcb7qzW0jK7kHUOAaDjV0sXNDRUc9XfRfELKsXgiqEhkYiTOrdm2TxZo5xX-Ty1-yv60Q1mRRBQ"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[]}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "mapped"
+                    },
+                    "limits": [
+                        {
+                            "id": 1,
+                            "name": "Total",
+                            "locked": false,
+                            "remaining_seconds": 3600,
+                            "total_seconds": 3600,
+                            "current_slot": null,
+                            "next_slot": null
+                        }
+                    ],
+                    "windows": []
+                }
+            }
+        },
+        {
+            "name": "rx_utf8_titles",
+            "description": "Titles are UTF-8; the account name never selects the child.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+                    "X-WYT-Signature": "Fu-rLkrpQJBYAcvgnZxzaliks26ZgB_FLo4N6mJubE-f5kN26rGhGcCNpDxM17hgULthDqGFOWvAAT2AuDLVAQ"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"someone-else\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Canción – Ñandú ✓\",\"hostname\":null,\"process\":\"spotify.exe\"}]}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "mapped"
+                    },
+                    "limits": [
+                        {
+                            "id": 1,
+                            "name": "Total",
+                            "locked": false,
+                            "remaining_seconds": 3600,
+                            "total_seconds": 3600,
+                            "current_slot": null,
+                            "next_slot": null
+                        }
+                    ],
+                    "windows": [
+                        {
+                            "limit_ids": [
+                                1
+                            ]
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "rx_unassigned_device",
+            "description": "A device without a child gets no limits and nothing is recorded.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BAQEBAQEBAQEBAQEBAQEBA",
+                    "X-WYT-Signature": "X5uc8LvsHI1XbOGaY8l5f0purJFGfW9KPiPvqAv5e8p5Mb2zl6WDJjrycigul-zXs9SeHcekKdVDU2cd24r9Ag"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"YouTube - Mozilla Firefox\",\"hostname\":\"www.youtube.com\",\"process\":\"firefox.exe\"},{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "unassigned"
+                    },
+                    "limits": [],
+                    "windows": [
+                        {
+                            "limit_ids": []
+                        },
+                        {
+                            "limit_ids": []
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "rx_invalid_body",
+            "description": "Missing account, last_error and windows; details.fields lists the JSON paths.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BQUFBQUFBQUFBQUFBQUFBQ",
+                    "X-WYT-Signature": "o4oKnH6VPKZD5kf5SpnMS_3plezA6RJ1IA9eZzwkuCkW1RwqOyebmbIoXs_335n16YHZ561nBbmR3O_azuP_Bw"
+                },
+                "body": "{\"foo\":1}"
+            },
+            "response": {
+                "status": 400,
+                "body": {
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "*",
+                        "details": {
+                            "fields": [
+                                "account.sid",
+                                "account.name",
+                                "last_error",
+                                "windows"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "rx_window_missing_process",
+            "description": "Each window needs title and process.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BgYGBgYGBgYGBgYGBgYGBg",
+                    "X-WYT-Signature": "JiDRessO6-YTye6JpBCjzXch1h302jIxbEwP-dxG5N7ZbuOZHlpC9M22gNQIiA_7y36etMdj-gbmFX3dLXnmDw"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"x\",\"hostname\":null}]}"
+            },
+            "response": {
+                "status": 400,
+                "body": {
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "*",
+                        "details": {
+                            "fields": [
+                                "windows[0].process"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "rx_body_tampered",
+            "description": "The body differs from what was signed.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BwcHBwcHBwcHBwcHBwcHBw",
+                    "X-WYT-Signature": "VbRhrezcdh7eGQTfbu37R03VCyAz7bxgEYut7y4wXtETM8kfDA7LQFe17R21CqBMoUd_RwgUqdu--la1QPAwBA"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "bad_signature",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "rx_revoked_device",
+            "description": "Revoked devices cannot report activity.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": "kevin",
+                        "revoked": true
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CAgICAgICAgICAgICAgICA",
+                    "X-WYT-Signature": "QFNJWDrbBwCibUq_DfRdKUPWZkWkyiYBkchJKwiAZrTgxQG1xKTUQXAhIuuGmWPEsW2MSHmYP705q-5X0BdVBQ"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "device_revoked",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "rx_nonce_replayed",
+            "description": "Replaying a captured request is rejected.",
+            "state": {
+                "nonces": [
+                    {
+                        "device_id": 1,
+                        "nonce": "CQkJCQkJCQkJCQkJCQkJCQ",
+                        "expires_at": 1767225700
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/rx",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CQkJCQkJCQkJCQkJCQkJCQ",
+                    "X-WYT-Signature": "vrzE3zWs1y2ADxJ21kOGX6qzRdkkQyvilBiedGxygn4uNQzzABXFnj-pvSbk1mFc04rkijDPQW6AVFAVz__KAw"
+                },
+                "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"windows\":[{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "nonce_replayed",
+                        "message": "*"
+                    }
+                }
+            }
+        }
+    ]
+}
