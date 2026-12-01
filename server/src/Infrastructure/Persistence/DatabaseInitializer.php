@@ -126,6 +126,25 @@ class DatabaseInitializer
             . 'UNIQUE KEY parents_username (username) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // Household-level devices (docs/api/v1.md section 2). A row is created when a parent adds a
+        // device (public_key NULL = pending); /v1/enroll fills the key. Keys are case-sensitive
+        // base64url, hence the binary collation. default_user_id is the interim child mapping
+        // used until P1-6 (account mapping) exists.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS devices ('
+            . 'id INT NOT NULL AUTO_INCREMENT, '
+            . 'name VARCHAR(100) NOT NULL, '
+            . 'public_key VARCHAR(64) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL, '
+            . 'default_user_id VARCHAR(32) DEFAULT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'enrolled_at BIGINT DEFAULT NULL, '
+            . 'last_seen_at BIGINT DEFAULT NULL, '
+            . 'revoked_at BIGINT DEFAULT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'UNIQUE KEY devices_public_key (public_key), '
+            . 'FOREIGN KEY (default_user_id) REFERENCES users(id) ON DELETE SET NULL '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
         $this->insertDefaultRows();
     }
