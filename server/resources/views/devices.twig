@@ -1,0 +1,11 @@
+<h3>Devices</h3>
+<p class="help-text">Each PC that reports activity is a device. Add it here, then enter the one-time token on that PC.
+    Until accounts can be mapped per Windows user, a device tracks the one child chosen here.</p>
+<form method="post" action="/devices" class="inline-form">{{ csrf_field() }}
+    <input type="text" name="deviceName" maxlength="100" placeholder="Device name, e.g. Alex's laptop">
+    <select name="userId" aria-label="Child tracked on this device">
+        <option value="">No child yet (unassigned)</option>
+        {% for user in users %}<option value="{{ user.id }}">{{ user.id }}</option>{% endfor %}
+    </select>
+    <input type="submit" value="Add device">
+</form>

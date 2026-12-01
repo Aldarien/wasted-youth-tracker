@@ -9,6 +9,7 @@ use Zieren\WYT\Application\Action\GetSetupAction;
 use Zieren\WYT\Application\Action\PostLoginAction;
 use Zieren\WYT\Application\Action\PostSetupAction;
 use Zieren\WYT\Application\Action\PostLogoutAction;
+use Zieren\WYT\Application\Action\PostDeviceAction;
 use Zieren\WYT\Application\Action\PostIndex;
 use Zieren\WYT\Application\Action\PostRxAction;
 use Zieren\WYT\Application\Action\GetReadinessAction;
@@ -36,6 +37,7 @@ return static function (App $app) {
     $adminRoute = static fn ($route) => $sessionAuth ? $route->add(RequireParentSession::class) : $route;
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
+    $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
     if ($sessionAuth) {
