@@ -5,7 +5,7 @@ machine, samples the open windows every `sample_interval_seconds`, posts them to
 Ed25519 request signature, applies the answer to the enforcement state machine in `wyt-core`
 and executes the resulting close/kill actions through the adapters in `wyt-platform`.
 
-Status: **walking skeleton (M2) plus the session helper link (P3-8)**. The real dialogs are P3-9,
+Status: **walking skeleton (M2) plus the session helper link (P3-8)**. The helper windows (P3-9) are in `wyt-helper`,
 there is no offline queue (P3-10) and no installer (P3-12). Without a helper time-low and time-up are only
 written to the log.
 
