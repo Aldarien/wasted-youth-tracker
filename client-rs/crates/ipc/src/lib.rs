@@ -13,3 +13,6 @@ pub use codec::{
     PROTOCOL_VERSION,
 };
 pub use message::{AccountClaim, HelperMessage, LimitRow, ServiceMessage, StatusRow};
+
+/// Name of the named pipe the service listens on and the helpers connect to.
+pub const PIPE_NAME: &str = r"\\.\pipe\wyt-helper-v1";
