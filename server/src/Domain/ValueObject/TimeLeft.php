@@ -75,14 +75,41 @@ final class TimeLeft
             $this->totalSeconds,
         ];
         foreach ([$this->currentSlot, $this->nextSlot] as $slot) {
-            if ($slot !== null) {
-                $response[] = $date->setTimestamp($slot->from)->format('H:i')
-                    . '-' . $date->setTimestamp($slot->to)->format('H:i');
-            } else {
-                $response[] = '';
-            }
+            $range = $this->slotRange($slot);
+            $response[] = $range === null ? '' : $range['from'] . '-' . $range['to'];
         }
         return implode(';', $response);
+    }
+
+    /**
+     * @return array{from: string, to: string}|null "HH:MM" times of the current slot
+     */
+    public function currentSlotRange(): ?array
+    {
+        return $this->slotRange($this->currentSlot);
+    }
+
+    /**
+     * @return array{from: string, to: string}|null
+     */
+    public function nextSlotRange(): ?array
+    {
+        return $this->slotRange($this->nextSlot);
+    }
+
+    /**
+     * @return array{from: string, to: string}|null
+     */
+    private function slotRange(?TimeSlot $slot): ?array
+    {
+        if ($slot === null) {
+            return null;
+        }
+        $date = $this->clock->now();
+        return [
+            'from' => $date->setTimestamp($slot->from)->format('H:i'),
+            'to' => $date->setTimestamp($slot->to)->format('H:i'),
+        ];
     }
 
 }

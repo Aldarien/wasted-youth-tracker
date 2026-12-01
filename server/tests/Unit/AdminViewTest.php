@@ -53,10 +53,18 @@ class AdminViewTest extends TestCase
                 []
             )
         ));
+        $clientConfig = $this->createStub(\Zieren\WYT\Application\Service\ClientConfigService::class);
+        $clientConfig->method('getClientSettings')->willReturn([
+            'settings' => ['warn_seconds' => 300],
+            'ignore_processes' => ['explorer.exe'],
+            'watch_processes' => [['process' => 'spotify.exe', 'title' => 'Spotify']],
+        ]);
         $action = new GetIndex(
             Twig::create(dirname(__DIR__, 2) . '/resources/views'),
             $adminView,
-            new FrozenClock(new DateTimeImmutable('@1000'))
+            new FrozenClock(new DateTimeImmutable('@1000')),
+            null,
+            $clientConfig
         );
 
         $response = $action(new ServerRequest('GET', '/'), new Response());
@@ -67,6 +75,8 @@ class AdminViewTest extends TestCase
         $this->assertStringContainsString('u1', $body);
         $this->assertStringContainsString('Work', $body);
         $this->assertStringContainsString('Browsing', $body);
+        $this->assertStringContainsString('warn_seconds', $body);
+        $this->assertStringContainsString('spotify.exe = Spotify', $body);
     }
 
     public function testAddUserPostDispatchesCommandAndRedirects(): void

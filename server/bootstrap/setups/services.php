@@ -342,6 +342,15 @@ return [
                 get(\Zieren\WYT\Domain\Repository\LogPruningInterface::class)
             ),
 
+    \Zieren\WYT\Application\Service\RetentionService::class =>
+        create(\Zieren\WYT\Application\Service\RetentionService::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+    \Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class =>
+        get(\Zieren\WYT\Application\Service\RetentionService::class),
+
     \Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface::class =>
         get(\Zieren\WYT\Application\Service\ClassManagementService::class),
     \Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface::class =>
@@ -373,6 +382,7 @@ return [
             \Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface $userManagementService,
             \Zieren\WYT\Application\Service\Contract\RuleFromActivityServiceInterface $ruleFromActivityService,
             \Zieren\WYT\Application\Service\Contract\PruningServiceInterface $pruningService,
+            \Zieren\WYT\Application\Service\Contract\RetentionServiceInterface $retentionService,
             \Zieren\WYT\Application\Command\LoginHandler $loginHandler,
             \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler
         ): \Zieren\WYT\Application\Command\CommandBus {
@@ -472,8 +482,12 @@ return [
                 $ruleFromActivityService->blockTitle($command->userId, $command->title);
             });
 
-            $bus->register(\Zieren\WYT\Application\Command\PruneCommand::class, static function (\Zieren\WYT\Application\Command\PruneCommand $command) use ($pruningService): void {
+            $bus->register(\Zieren\WYT\Application\Command\PruneCommand::class, static function (\Zieren\WYT\Application\Command\PruneCommand $command) use ($pruningService, $retentionService): void {
                 $pruningService->prune($command->date);
+                $retentionService->recordPrune($command->date);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\SetRetentionCommand::class, static function (\Zieren\WYT\Application\Command\SetRetentionCommand $command) use ($retentionService): void {
+                $retentionService->setRetentionDays($command->days);
             });
 
             $bus->register(\Zieren\WYT\Application\Command\LoginCommand::class, $loginHandler(...));
