@@ -3,6 +3,17 @@ name: End-to-end (client + server)
 # Builds the production server image and the Rust devclient, then runs e2e/run.sh: a disposable
 # MySQL + php-fpm + nginx stack and the client library talking to it over HTTP (docs/e2e.md).
 on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - 'server/**'
+      - 'client-rs/**'
+      - 'docs/api/**'
+      - 'e2e/**'
+      - 'deploy/nginx/**'
+      - 'deploy/quadlet/wyt.env.example'
+      - '.github/workflows/e2e.yml'
   pull_request:
     paths:
       - 'server/**'

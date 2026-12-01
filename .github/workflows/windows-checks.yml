@@ -13,6 +13,12 @@ name: Windows checks
 
 on:
   workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - 'client-rs/**'
+      - '.github/workflows/windows-checks.yml'
+      - '.github/workflows/client-msi.yml'
   pull_request:
     paths:
       - 'client-rs/**'
