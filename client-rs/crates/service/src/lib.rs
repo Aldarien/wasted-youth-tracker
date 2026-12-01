@@ -5,8 +5,10 @@
 pub mod api;
 pub mod config;
 pub mod enroll;
+pub mod http;
 pub mod keys;
 pub mod paths;
+pub mod skew;
 pub mod store;
 pub mod transport;
 #[cfg(windows)]
