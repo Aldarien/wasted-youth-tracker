@@ -56,7 +56,9 @@ CI: `.github/workflows/e2e.yml` runs it on pull requests that touch `server/**`,
 * Real time passing: the clock is real time plus simulated seconds per tick (grace periods are
   crossed without waiting; the total is kept below the server's 300 s window).
 * Multiple devices/children, account SID mapping (interim rule: the device's default child),
-  the offline cache. These are covered per side by the unit suites and fixtures.
+  covered per side by the unit suites and fixtures.
+* The offline cache and queue **are** covered (stop the nginx container, run ticks, restart, flush, replayed key), but
+  with the queue file unprotected and a simulated clock; DPAPI and a real outage are manual checks (OF-*).
 
 ## Debugging
 

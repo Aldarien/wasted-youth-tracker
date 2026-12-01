@@ -25,12 +25,12 @@ pub const QUEUE_FILE: &str = "queue.bin";
 /// Limit cache file name in the data directory.
 pub const CACHE_FILE: &str = "limits.bin";
 
-/// Samples kept at most (24 h at one sample per 15 s). The oldest are dropped first (CB-140).
+/// Samples kept at most (24 h at one sample per 15 s). The oldest are dropped first (CB-210).
 pub const MAX_QUEUED_SAMPLES: usize = 5_760;
-/// Approximate in-memory/on-disk size bound. The oldest samples are dropped first (CB-140).
+/// Approximate in-memory/on-disk size bound. The oldest samples are dropped first (CB-210).
 pub const MAX_QUEUE_BYTES: usize = 4 * 1024 * 1024;
 /// Samples older than this are not worth sending: the server refuses anything older than three
-/// days (`RX_BATCH_MAX_AGE_SECONDS`, default 259200), so keep a margin of one hour (CB-141).
+/// days (`RX_BATCH_MAX_AGE_SECONDS`, default 259200), so keep a margin of one hour (CB-211).
 pub const MAX_SAMPLE_AGE_SECONDS: i64 = 259_200 - 3_600;
 
 pub type BlobResult<T> = Result<T, String>;
@@ -297,7 +297,7 @@ impl OfflineQueue {
         }
     }
 
-    /// Append a sample taken at `sample.ts` (CB-140, CB-141: bounded by count, size and age).
+    /// Append a sample taken at `sample.ts` (CB-210, CB-211: bounded by count, size and age).
     pub fn push(&mut self, sample: QueuedSample, now: i64) {
         self.bytes += sample.approx_bytes();
         self.state.samples.push_back(sample);
@@ -349,7 +349,7 @@ impl OfflineQueue {
                 key: self.keys.new_key(),
                 count,
             });
-            // The key must be on disk before the request is made (CB-143).
+            // The key must be on disk before the request is made (CB-213).
             self.persist();
         }
         let key = self.state.in_flight.as_ref()?.key.clone();
@@ -425,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn cb140_batches_are_in_time_order_with_one_key() {
+    fn cb210_batches_are_in_time_order_with_one_key() {
         let store = MemBlobStore::default();
         let mut q = open(&store);
         for i in 0..3 {
@@ -442,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn cb142_same_key_until_acknowledged_then_a_new_one() {
+    fn cb212_same_key_until_acknowledged_then_a_new_one() {
         let store = MemBlobStore::default();
         let mut q = open(&store);
         q.push(sample(1000, "S-1", "a"), 1000);
@@ -465,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn cb143_key_survives_a_restart() {
+    fn cb213_key_survives_a_restart() {
         let store = MemBlobStore::default();
         let mut q = open(&store);
         q.push(sample(1000, "S-1", "a"), 1000);
@@ -478,7 +478,7 @@ mod tests {
     }
 
     #[test]
-    fn cb144_a_batch_never_mixes_accounts_and_stops_at_the_server_limit() {
+    fn cb214_a_batch_never_mixes_accounts_and_stops_at_the_server_limit() {
         let store = MemBlobStore::default();
         let mut q = open_with(
             &store,
@@ -502,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    fn cb140_count_bound_drops_the_oldest() {
+    fn cb210_count_bound_drops_the_oldest() {
         let store = MemBlobStore::default();
         let mut q = open_with(
             &store,
@@ -522,7 +522,7 @@ mod tests {
     }
 
     #[test]
-    fn cb140_size_bound_drops_the_oldest_but_keeps_the_newest() {
+    fn cb210_size_bound_drops_the_oldest_but_keeps_the_newest() {
         let store = MemBlobStore::default();
         let mut q = open_with(
             &store,
@@ -551,7 +551,7 @@ mod tests {
     }
 
     #[test]
-    fn cb141_samples_too_old_for_the_server_are_dropped() {
+    fn cb211_samples_too_old_for_the_server_are_dropped() {
         let store = MemBlobStore::default();
         let mut q = open(&store);
         q.push(sample(1000, "S-1", "old"), 1000);
@@ -595,7 +595,7 @@ mod tests {
     }
 
     #[test]
-    fn cb145_a_failing_disk_keeps_the_queue_in_memory() {
+    fn cb215_a_failing_disk_keeps_the_queue_in_memory() {
         let store = MemBlobStore::default();
         store.set_failing(true);
         let mut q = open(&store);
@@ -605,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn cb145_a_corrupt_file_starts_an_empty_queue() {
+    fn cb215_a_corrupt_file_starts_an_empty_queue() {
         let store = MemBlobStore::default();
         store.save(b"not json").unwrap();
         let mut q = open(&store);

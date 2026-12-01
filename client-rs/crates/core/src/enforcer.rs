@@ -60,7 +60,7 @@ impl<C: Clock + Clone> Enforcer<C> {
         self.evaluate(windows, limits)
     }
 
-    /// The server is unreachable but a cache classifies the sample (P3-10.3, CB-132..CB-135):
+    /// The server is unreachable but a cache classifies the sample (P3-10.3, CB-202..CB-205):
     /// `limits` come from the cache and are enforced exactly like a live answer, except that the
     /// offline measurement keeps running and offline dooms stay armed. The `unknown` windows the
     /// cache cannot classify follow the plain offline rule (CB-100..CB-107).
@@ -492,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn cb132_cached_limit_used_up_offline_dooms_the_window_with_its_title() {
+    fn cb202_cached_limit_used_up_offline_dooms_the_window_with_its_title() {
         let (clock, mut e) = enforcer(&Config::default());
         let ws = [window(1, "Game")];
         let actions = e.on_cached(&ws, &[limit(1, 0, &["Game"])], &[]);
@@ -507,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn cb135_cached_time_left_keeps_the_window_alive_while_offline() {
+    fn cb205_cached_time_left_keeps_the_window_alive_while_offline() {
         let (clock, mut e) = enforcer(&Config::default());
         let ws = [window(1, "Game")];
         for _ in 0..10 {
@@ -521,7 +521,7 @@ mod tests {
     }
 
     #[test]
-    fn cb134_unclassified_windows_follow_the_offline_rule() {
+    fn cb204_unclassified_windows_follow_the_offline_rule() {
         let (clock, mut e) = enforcer(&Config::default());
         let ws = [window(1, "Game"), window(2, "New tab")];
         let limits = [limit(1, 900, &["Game"])];

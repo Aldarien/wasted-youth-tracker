@@ -1,7 +1,7 @@
 //! Cache of the last server answers, used to keep enforcing while the server is unreachable
 //! (P3-10.3). Pure data and arithmetic; persisting it is the service's job (serde).
 //!
-//! Spec: `docs/client-behavior.md` section 8.6 (CB-130..CB-137), which refines CB-102 and CB-109:
+//! Spec: `docs/client-behavior.md` section 8.8 (CB-200..CB-216), which refines CB-102 and CB-109:
 //! the AHK client had no cache and doomed everything once the grace period was over.
 //!
 //! What is cached per Windows account (SID):
@@ -22,7 +22,7 @@ use crate::enforcer::LimitStatus;
 use crate::filter::Window;
 use crate::protocol::AccountStatus;
 
-/// A cached entry older than this is not trusted any more (CB-136): the parent may have changed
+/// A cached entry older than this is not trusted any more (CB-206): the parent may have changed
 /// limits or the mapping meanwhile, and a long outage is treated like CB-102.
 pub const CACHE_MAX_AGE_SECONDS: i64 = 4 * 3600;
 /// Titles remembered per account; the least recently seen are dropped first.
@@ -90,7 +90,7 @@ impl LimitCache {
             .filter(|a| now - a.saved_at <= CACHE_MAX_AGE_SECONDS)
     }
 
-    /// `/v1/config` answered: remember the mapping state (CB-130). Only the state changes here;
+    /// `/v1/config` answered: remember the mapping state (CB-200). Only the state changes here;
     /// limits and titles come from `/v1/rx`.
     pub fn record_status(&mut self, now: i64, sid: &str, status: AccountStatus) {
         let entry = self
@@ -108,7 +108,7 @@ impl LimitCache {
         self.evict_accounts();
     }
 
-    /// `/v1/rx` answered (CB-131). `titles` pairs every sampled window title with the limit ids
+    /// `/v1/rx` answered (CB-201). `titles` pairs every sampled window title with the limit ids
     /// the server assigned to it.
     pub fn record_rx(
         &mut self,
@@ -161,13 +161,13 @@ impl LimitCache {
     }
 
     /// The server is unreachable and `windows` were sampled: what the cache says about them
-    /// (CB-132..CB-135). `None` when there is no usable entry (never seen, or older than
+    /// (CB-202..CB-205). `None` when there is no usable entry (never seen, or older than
     /// [`CACHE_MAX_AGE_SECONDS`]); the caller falls back to CB-102.
     pub fn evaluate(&mut self, now: i64, sid: &str, windows: &[Window]) -> Option<Evaluation> {
         self.fresh(sid, now)?;
         let entry = self.accounts.get_mut(sid)?;
         if entry.status != AccountStatus::Mapped {
-            // Nothing is tracked for this account: nothing to enforce (CB-133).
+            // Nothing is tracked for this account: nothing to enforce (CB-203).
             entry.last_eval = now;
             return Some(Evaluation {
                 limits: Vec::new(),
@@ -265,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn cb131_known_titles_are_classified_from_the_last_answer() {
+    fn cb201_known_titles_are_classified_from_the_last_answer() {
         let mut c = cache_with_game(600);
         let ev = c
             .evaluate(1015, SID, &[window("Game"), window("Notes")])
@@ -276,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn cb132_remaining_shrinks_by_the_time_a_counting_window_was_open() {
+    fn cb202_remaining_shrinks_by_the_time_a_counting_window_was_open() {
         let mut c = cache_with_game(40);
         let w = [window("Game")];
         assert_eq!(c.evaluate(1015, SID, &w).unwrap().limits[1].remaining, 25);
@@ -291,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn cb134_unknown_titles_are_reported_unclassified() {
+    fn cb204_unknown_titles_are_reported_unclassified() {
         let mut c = cache_with_game(600);
         let ev = c
             .evaluate(1015, SID, &[window("Game"), window("New tab")])
@@ -301,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn cb133_unassigned_and_untracked_accounts_have_nothing_to_enforce() {
+    fn cb203_unassigned_and_untracked_accounts_have_nothing_to_enforce() {
         let mut c = LimitCache::default();
         c.record_status(1000, SID, AccountStatus::Untracked);
         let ev = c.evaluate(1015, SID, &[window("Anything")]).unwrap();
@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn cb136_expired_or_missing_entries_are_not_used() {
+    fn cb206_expired_or_missing_entries_are_not_used() {
         let mut c = cache_with_game(600);
         assert!(c.evaluate(1000 + CACHE_MAX_AGE_SECONDS, SID, &[]).is_some());
         assert!(c.evaluate(1001 + CACHE_MAX_AGE_SECONDS, SID, &[]).is_none());
@@ -319,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn cb137_a_fresh_answer_resets_the_offline_usage() {
+    fn cb207_a_fresh_answer_resets_the_offline_usage() {
         let mut c = cache_with_game(100);
         c.evaluate(1015, SID, &[window("Game")]);
         c.record_rx(

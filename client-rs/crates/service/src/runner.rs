@@ -401,7 +401,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             }
         };
         let request = self.build_request(account, &windows);
-        // Older samples go first, so the server records them in time order (CB-142).
+        // Older samples go first, so the server records them in time order (CB-212).
         if let Err(e) = self.flush_queue(now) {
             self.enqueue(&request, now);
             return self.on_rx_failure(&e, &windows, now);
@@ -424,7 +424,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         }
     }
 
-    /// Keep what the answer says for offline enforcement (CB-131).
+    /// Keep what the answer says for offline enforcement (CB-201).
     fn remember(&mut self, now: i64, sid: &str, resp: &RxResponse, windows: &[Window]) {
         if !self.offline_enabled() {
             return;
@@ -453,7 +453,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     }
 
     /// Queue the sample that could not be sent. Accounts the server does not track are not
-    /// queued: it would record nothing for them (CB-133).
+    /// queued: it would record nothing for them (CB-203).
     fn enqueue(&mut self, request: &RxRequest, now: i64) {
         let untracked = self
             .cache
@@ -476,8 +476,8 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
 
     /// Send the queued samples in batches, oldest first (P3-10.2). `Ok` when the queue is empty.
     /// A batch the server refuses for good (`400`/`413`: skew, too old, malformed) is dropped
-    /// with a log entry so it cannot block the queue forever (CB-146); any other failure keeps
-    /// the batch, with its key, for the next attempt (CB-142).
+    /// with a log entry so it cannot block the queue forever (CB-216); any other failure keeps
+    /// the batch, with its key, for the next attempt (CB-212).
     fn flush_queue(&mut self, now: i64) -> Result<(), ApiError> {
         for _ in 0..MAX_BATCHES_PER_STEP {
             let Some(queue) = self.queue.as_mut() else {
@@ -551,7 +551,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 .min(MAX_RETRY_AFTER_SECONDS);
             self.next_sample_at = self.next_sample_at.max(now + secs);
         }
-        // Enforce from the cache while offline (CB-132..CB-136); without a usable entry the
+        // Enforce from the cache while offline (CB-202..CB-206); without a usable entry the
         // plain offline rule applies (CB-102).
         let sid = self.current_sid.clone().unwrap_or_default();
         let cached = if self.offline_enabled() {

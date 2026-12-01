@@ -1,6 +1,6 @@
 //! Offline behaviour of the main loop (P3-10): the queue of unsent samples, the flush in order
 //! with idempotency keys, and enforcement from the cache. Fakes only, no network. The CB ids
-//! are in `docs/client-behavior.md` (section 8.5 for CB-100..109, section 8.6 for CB-130..).
+//! are in `docs/client-behavior.md` (section 8.5 for CB-100..109, section 8.8 for CB-200..).
 
 use ed25519_dalek::SigningKey;
 use serde_json::Value;
@@ -151,7 +151,7 @@ fn closes(actions: &[Action]) -> Vec<&Action> {
 }
 
 #[test]
-fn cb140_cb142_samples_taken_offline_are_sent_in_order_before_the_live_sample() {
+fn cb210_cb212_samples_taken_offline_are_sent_in_order_before_the_live_sample() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let script = vec![
@@ -175,7 +175,7 @@ fn cb140_cb142_samples_taken_offline_are_sent_in_order_before_the_live_sample() 
 
     let bodies = rx_bodies(&r);
     // The batch that was in flight when the outage began keeps its key and its single sample
-    // (CB-142); the samples queued after it follow in a second batch. Together: time order.
+    // (CB-212); the samples queued after it follow in a second batch. Together: time order.
     let batches: Vec<&Value> = bodies
         .iter()
         .filter(|b| b.get("samples").is_some())
@@ -200,7 +200,7 @@ fn cb140_cb142_samples_taken_offline_are_sent_in_order_before_the_live_sample() 
 }
 
 #[test]
-fn cb142_a_retried_batch_keeps_its_key_and_gets_a_fresh_signature() {
+fn cb212_a_retried_batch_keeps_its_key_and_gets_a_fresh_signature() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let script = vec![
@@ -239,7 +239,7 @@ fn cb142_a_retried_batch_keeps_its_key_and_gets_a_fresh_signature() {
 }
 
 #[test]
-fn cb143_the_queue_and_the_key_survive_a_service_restart() {
+fn cb213_the_queue_and_the_key_survive_a_service_restart() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let mut first = runner(
@@ -287,7 +287,7 @@ fn cb143_the_queue_and_the_key_survive_a_service_restart() {
 }
 
 #[test]
-fn cb146_a_batch_the_server_refuses_for_good_is_dropped_not_retried_forever() {
+fn cb216_a_batch_the_server_refuses_for_good_is_dropped_not_retried_forever() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let skew = r#"{"error":{"code":"clock_skew","message":"x","details":{"server_time":1}}}"#;
@@ -326,7 +326,7 @@ fn a_server_error_on_the_batch_keeps_it_queued() {
 }
 
 #[test]
-fn cb133_accounts_the_server_does_not_track_are_not_queued() {
+fn cb203_accounts_the_server_does_not_track_are_not_queued() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let mut r = runner(
@@ -348,7 +348,7 @@ fn cb133_accounts_the_server_does_not_track_are_not_queued() {
 }
 
 #[test]
-fn cb132_a_limit_that_runs_out_while_offline_closes_the_window_with_its_title() {
+fn cb202_a_limit_that_runs_out_while_offline_closes_the_window_with_its_title() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     // 20 s left when the server was last reachable.
@@ -364,7 +364,7 @@ fn cb132_a_limit_that_runs_out_while_offline_closes_the_window_with_its_title() 
     for _ in 0..8 {
         all.extend(tick(&mut r, &clock));
     }
-    // 15 s offline: 5 s left; 30 s: used up -> doomed (CB-132), well inside the 60 s offline
+    // 15 s offline: 5 s left; 30 s: used up -> doomed (CB-202), well inside the 60 s offline
     // grace period that would apply without a cache (CB-102).
     assert!(
         all.iter().any(|a| matches!(a, Action::AskClose(_))),
@@ -377,7 +377,7 @@ fn cb132_a_limit_that_runs_out_while_offline_closes_the_window_with_its_title() 
 }
 
 #[test]
-fn cb135_a_window_with_time_left_is_left_alone_however_long_the_outage_lasts() {
+fn cb205_a_window_with_time_left_is_left_alone_however_long_the_outage_lasts() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let mut r = runner(
@@ -396,7 +396,7 @@ fn cb135_a_window_with_time_left_is_left_alone_however_long_the_outage_lasts() {
 }
 
 #[test]
-fn cb134_a_window_the_cache_cannot_classify_is_doomed_after_the_offline_grace_period() {
+fn cb204_a_window_the_cache_cannot_classify_is_doomed_after_the_offline_grace_period() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let mut r = runner(
@@ -427,7 +427,7 @@ fn cb134_a_window_the_cache_cannot_classify_is_doomed_after_the_offline_grace_pe
 }
 
 #[test]
-fn cb136_without_any_cached_answer_the_plain_offline_rule_applies() {
+fn cb206_without_any_cached_answer_the_plain_offline_rule_applies() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     // The server has never answered /rx: nothing to enforce from.
@@ -440,7 +440,7 @@ fn cb136_without_any_cached_answer_the_plain_offline_rule_applies() {
 }
 
 #[test]
-fn cb109_cb137_when_the_server_returns_offline_dooms_are_cancelled_and_usage_resets() {
+fn cb109_cb207_when_the_server_returns_offline_dooms_are_cancelled_and_usage_resets() {
     let clock = FakeClock::new(START);
     let (d, a, s) = (desktop(), account(), Stores::new());
     let script = vec![
