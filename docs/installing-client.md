@@ -77,8 +77,10 @@ detail" line that is safe to share (it never contains the token).
 (ticked by default). Press **Finish**. Then, in the dashboard:
 
 1. The PC appears under Devices within about a minute and shows "last seen".
-2. For **each Windows account** on that PC choose which child it belongs to, or leave the
-   account **untracked** (for example your own). Accounts that are not assigned are not tracked.
+2. Each Windows account on that PC shows up on the home page under **Unassigned accounts** the
+   first time someone logs on with it. For **each account** choose *This is <child>*, or
+   *Parent / untracked* for your own account. Until you decide, the account only gets a short
+   daily allowance (see "Several PCs, shared PCs" below).
 
 The protection starts at once and after every restart, even when nobody is logged in. Windows may
 show a SmartScreen/Defender message the first time for an unsigned or newly released file: a
