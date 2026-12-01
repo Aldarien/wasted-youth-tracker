@@ -64,6 +64,18 @@ class PdoActivityRepository implements
         return (int) $row['seq'];
     }
 
+    public function getLatestTimestamp(string $userId): ?int
+    {
+        $row = $this->connection->queryFirstRow(
+            'SELECT MAX(to_ts) AS ts FROM activity WHERE user = %s',
+            $userId
+        );
+        if (!$row || $row['ts'] === null) {
+            return null;
+        }
+        return (int) $row['ts'];
+    }
+
     public function findRecentByTitles(string $userId, int $previousSeq, int $sinceTs, array $titles): array
     {
         if (!$titles) {
