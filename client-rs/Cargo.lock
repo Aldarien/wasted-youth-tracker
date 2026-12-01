@@ -1099,6 +1099,7 @@ dependencies = [
  "base64",
  "ed25519-dalek",
  "getrandom 0.2.17",
+ "log",
  "serde",
  "serde_json",
  "tempfile",
@@ -1106,6 +1107,7 @@ dependencies = [
  "ureq",
  "windows",
  "wyt-core",
+ "wyt-platform",
 ]
 
 [[package]]

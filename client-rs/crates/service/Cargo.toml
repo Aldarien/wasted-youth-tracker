@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 wyt-core = { path = "../core" }
+wyt-platform = { path = "../platform" }
+log = "0.4"
 base64 = "0.22"
 ed25519-dalek = "2"
 getrandom = "0.2"

@@ -90,10 +90,18 @@ mod tests {
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let h = std::thread::spawn(move || {
             let (mut s, _) = listener.accept().unwrap();
-            let mut buf = vec![0u8; 8192];
-            let n = s.read(&mut buf).unwrap();
+            // Headers and body may arrive in separate segments: read until the body is complete.
+            let mut seen = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !(seen.windows(4).any(|w| w == b"\r\n\r\n") && seen.ends_with(b"}")) {
+                let n = s.read(&mut buf).unwrap();
+                if n == 0 {
+                    break;
+                }
+                seen.extend_from_slice(&buf[..n]);
+            }
             s.write_all(reply.as_bytes()).unwrap();
-            String::from_utf8_lossy(&buf[..n]).into_owned()
+            String::from_utf8_lossy(&seen).into_owned()
         });
         (origin, h)
     }
