@@ -52,7 +52,7 @@ fn rx_json(remaining: i64) -> String {
 fn desktop() -> FakeDesktop {
     let d = FakeDesktop::new();
     d.add_process(10, "firefox.exe");
-    d.add_window(1, "YouTube - Mozilla Firefox", 10);
+    d.add_window_in_session(1, "YouTube - Mozilla Firefox", 10, 1);
     d
 }
 
@@ -146,9 +146,6 @@ fn time_up_dialog_and_close_go_to_the_helper_of_the_account() {
     let (hub, pipe) = hub(Some(1));
     let kid = pipe.connect(os_identity(1, KID, "kid"));
     kid.send(hello(1, KID, "kid"));
-    let parent = pipe.connect(os_identity(2, PARENT, "parent"));
-    parent.send(hello(2, PARENT, "parent"));
-
     let d = desktop();
     let (skew_clock, handle) = SkewClock::new(clock.clone());
     let signer = RequestSigner::new(
@@ -174,11 +171,6 @@ fn time_up_dialog_and_close_go_to_the_helper_of_the_account() {
         got.iter()
             .any(|m| matches!(m, ServiceMessage::CloseWindow { hwnd: 1, .. })),
         "{got:?}"
-    );
-    assert_eq!(
-        parent.received(),
-        vec![ServiceMessage::Ack],
-        "other session untouched"
     );
     // The helper closed it; the service did not post WM_CLOSE from session 0.
     assert!(d.closed().is_empty());

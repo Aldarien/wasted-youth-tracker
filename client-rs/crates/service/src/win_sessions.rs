@@ -221,6 +221,7 @@ impl SpawnerThread {
                     id => Some(id),
                 };
                 active.set(pick_active(console, spawner.last_sessions()));
+                active.set_sessions(spawner.last_sessions());
                 std::thread::sleep(Duration::from_secs(1));
             }
         });

@@ -183,7 +183,8 @@ pub fn run_loop(
     let accounts = platform::accounts();
     let mut runner = Runner::new(api, SystemClock, &desktop, &NoAddressBar, &accounts)
         .with_disable_enforcement(debug)
-        .with_resume_flag(resume);
+        .with_resume_flag(resume)
+        .with_local_offset(platform::local_offset());
     let (queue, cache) = open_offline(data_dir);
     runner = runner.with_offline(queue, cache);
     runner.run(&ChannelSleeper(stop));
@@ -198,6 +199,10 @@ mod platform {
 
     pub fn desktop() -> WinDesktop {
         WinDesktop::default()
+    }
+
+    pub fn local_offset() -> fn(i64) -> i64 {
+        crate::win_account::local_utc_offset
     }
 
     /// `WYT_CONSOLE=1` is set by `--console`: the developer's own account. As a service the
@@ -225,6 +230,10 @@ mod platform {
         d.add_process(100, "notepad.exe");
         d.add_window(1, "Untitled - Notepad", 100);
         d
+    }
+
+    pub fn local_offset() -> fn(i64) -> i64 {
+        |_| 0
     }
 
     pub fn accounts() -> FixedAccount {
@@ -263,7 +272,8 @@ fn run_with_helpers(
     let mut runner = Runner::new(api, SystemClock, desktop, &NoAddressBar, &hub)
         .with_ui(&hub)
         .with_disable_enforcement(debug)
-        .with_resume_flag(resume);
+        .with_resume_flag(resume)
+        .with_local_offset(crate::win_account::local_utc_offset);
     let (queue, cache) = open_offline(data_dir);
     runner = runner.with_offline(queue, cache);
     runner.run(&ChannelSleeper(stop));

@@ -9,6 +9,7 @@ use windows::Win32::Foundation::{CloseHandle, BOOL, FALSE, HANDLE, HWND, LPARAM,
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
@@ -303,10 +304,27 @@ fn top_level_windows() -> Result<Vec<HWND>> {
     Ok(state.hwnds)
 }
 
+/// Terminal-services session of a process, `None` if unknown.
+fn session_of_pid(pid: u32) -> Option<u32> {
+    let mut session = 0u32;
+    // SAFETY: `session` outlives the call; failure is an `Err`.
+    unsafe { ProcessIdToSessionId(pid, &mut session) }.ok()?;
+    Some(session)
+}
+
 impl WindowEnumerator for Win32Windows {
     fn windows(&self) -> Result<Vec<RawWindow>> {
+        self.windows_in_sessions(&[])
+    }
+
+    fn windows_in_sessions(&self, sessions: &[u32]) -> Result<Vec<RawWindow>> {
         let mut out = Vec::new();
         for hwnd in top_level_windows()? {
+            if !sessions.is_empty()
+                && !session_of_pid(window_pid(hwnd)).is_some_and(|s| sessions.contains(&s))
+            {
+                continue;
+            }
             let flags = WindowFlags {
                 visible: is_visible(hwnd),
                 owned: has_owner(hwnd),
@@ -356,6 +374,7 @@ impl ProcessLister for Win32Processes {
             out.push(ProcessInfo {
                 pid: entry.th32ProcessID,
                 name: String::from_utf16_lossy(&entry.szExeFile[..len]),
+                session: session_of_pid(entry.th32ProcessID),
             });
             // SAFETY: same buffer and snapshot as above.
             more = unsafe { Process32NextW(snapshot.0, &mut entry) }.is_ok();

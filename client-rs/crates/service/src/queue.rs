@@ -194,6 +194,10 @@ impl QueuedSample {
 struct InFlight {
     key: String,
     count: usize,
+    /// The account the batch belongs to: its first `count` samples. Empty in a queue written
+    /// before several accounts were tracked (then the account of the first sample).
+    #[serde(default)]
+    sid: String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -262,12 +266,18 @@ impl OfflineQueue {
     }
 
     fn normalize_in_flight(&mut self) {
-        let n = self.state.samples.len();
+        let available = |sid: &str| {
+            self.state
+                .samples
+                .iter()
+                .filter(|s| sid.is_empty() || s.account.sid == sid)
+                .count()
+        };
         if self
             .state
             .in_flight
             .as_ref()
-            .is_some_and(|f| f.count == 0 || f.count > n)
+            .is_some_and(|f| f.count == 0 || f.count > available(&f.sid))
         {
             self.state.in_flight = None;
         }
@@ -333,35 +343,39 @@ impl OfflineQueue {
         self.prune(now);
         self.normalize_in_flight();
         let first = self.state.samples.front()?;
-        let account = first.account.clone();
+        // The account of the oldest sample goes first; with several accounts on one PC their
+        // samples interleave, so the batch is the first samples *of that account* (CB-214).
+        let sid = match &self.state.in_flight {
+            Some(f) if !f.sid.is_empty() => f.sid.clone(),
+            _ => first.account.sid.clone(),
+        };
         let count = match &self.state.in_flight {
             Some(f) => f.count,
             None => self
                 .state
                 .samples
                 .iter()
+                .filter(|s| s.account.sid == sid)
                 .take(MAX_BATCH_SAMPLES)
-                .take_while(|s| s.account.sid == account.sid)
                 .count(),
         };
         if self.state.in_flight.is_none() {
             self.state.in_flight = Some(InFlight {
                 key: self.keys.new_key(),
                 count,
+                sid: sid.clone(),
             });
             // The key must be on disk before the request is made (CB-213).
             self.persist();
         }
         let key = self.state.in_flight.as_ref()?.key.clone();
+        let mine = || self.state.samples.iter().filter(|s| s.account.sid == sid);
         Some(RxBatchRequest {
             // The display name may have changed since: send the newest one of the batch.
-            account: self.state.samples.get(count - 1)?.account.clone(),
+            account: mine().nth(count - 1)?.account.clone(),
             last_error: last_error.to_owned(),
             idempotency_key: key,
-            samples: self
-                .state
-                .samples
-                .iter()
+            samples: mine()
                 .take(count)
                 .map(|s| RxSample {
                     ts: s.ts,
@@ -374,11 +388,23 @@ impl OfflineQueue {
     /// The server answered 200 (or refused the batch for good): forget the batch in flight.
     pub fn ack(&mut self) {
         if let Some(f) = self.state.in_flight.take() {
-            for _ in 0..f.count {
-                if let Some(s) = self.state.samples.pop_front() {
-                    self.bytes = self.bytes.saturating_sub(s.approx_bytes());
+            let sid = if f.sid.is_empty() {
+                self.state.samples.front().map(|s| s.account.sid.clone())
+            } else {
+                Some(f.sid)
+            };
+            let Some(sid) = sid else { return };
+            let mut left = f.count;
+            let bytes = &mut self.bytes;
+            self.state.samples.retain(|s| {
+                if left > 0 && s.account.sid == sid {
+                    left -= 1;
+                    *bytes = bytes.saturating_sub(s.approx_bytes());
+                    false
+                } else {
+                    true
                 }
-            }
+            });
             self.persist();
         }
     }
@@ -499,6 +525,38 @@ mod tests {
         q.ack();
         let b = q.next_batch("", 2000).unwrap();
         assert_eq!((b.account.sid.as_str(), b.samples.len()), ("S-2", 1));
+    }
+
+    #[test]
+    fn cb214_interleaved_accounts_make_one_batch_each() {
+        let store = MemBlobStore::default();
+        let mut q = open(&store);
+        for i in 0..3 {
+            q.push(sample(1000 + 2 * i, "S-1", "a"), 2000);
+            q.push(sample(1001 + 2 * i, "S-2", "b"), 2000);
+        }
+        let b = q.next_batch("", 2000).unwrap();
+        let ts: Vec<i64> = b.samples.iter().map(|s| s.ts).collect();
+        assert_eq!(
+            (b.account.sid.as_str(), ts),
+            ("S-1", vec![1000, 1002, 1004])
+        );
+        // The batch keeps its key and content across a restart (CB-213).
+        let key = b.idempotency_key.clone();
+        drop(q);
+        let mut q = open(&store);
+        let again = q.next_batch("", 2000).unwrap();
+        assert_eq!((again.idempotency_key, again.samples.len()), (key, 3));
+        q.ack();
+        assert_eq!(q.len(), 3);
+        let b = q.next_batch("", 2000).unwrap();
+        let ts: Vec<i64> = b.samples.iter().map(|s| s.ts).collect();
+        assert_eq!(
+            (b.account.sid.as_str(), ts),
+            ("S-2", vec![1001, 1003, 1005])
+        );
+        q.ack();
+        assert!(q.is_empty());
     }
 
     #[test]

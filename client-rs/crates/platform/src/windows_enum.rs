@@ -56,6 +56,15 @@ pub trait WindowEnumerator {
     /// Snapshot of all top-level windows that pass the hidden-window policy. Titles may be
     /// empty; core drops those (CB-021).
     fn windows(&self) -> Result<Vec<RawWindow>>;
+
+    /// Like [`Self::windows`], but only those that belong to one of the terminal-services
+    /// `sessions` (the session of the owning process); an empty list means all. Used to give
+    /// each Windows account only its own windows when several are logged on (CB-310). Adapters
+    /// that know no sessions return everything.
+    fn windows_in_sessions(&self, sessions: &[u32]) -> Result<Vec<RawWindow>> {
+        let _ = sessions;
+        self.windows()
+    }
 }
 
 #[cfg(test)]

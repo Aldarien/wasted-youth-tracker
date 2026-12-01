@@ -44,11 +44,13 @@ user session and the service talks to it over the named pipe `\.\pipe\wyt-helper
   mismatch is logged. That verified account is what `/v1/config` and `/v1/rx` carry; a test with
   the fake pipe proves a spoofed account or session in a message changes nothing
   (`hub::tests`, `tests/helper_ui.rs`). Session 0 clients are refused.
-* **Which session is tracked.** One account at a time: the console session when a user is on it,
-  otherwise the first other active session (`sessions::pick_active`). While no helper is
-  connected for it, nothing is sampled (the old direct-token lookup is only used by `--console`).
+* **Which accounts are tracked.** Every account that has a verified helper, at the same time
+  (console, fast user switching, RDP; the same SID in two sessions is one account), each with its own
+  state and its own `/v1/rx` (`docs/client-behavior.md` 8.9). `sessions::pick_active` only decides
+  which session wins a tie when one SID has two helpers. While no helper is connected nothing is
+  sampled (the old direct-token lookup is only used by `--console`).
 * **Routing.** `Warn`, `AskClose`, `OfflineNotice` and `Close` go to the helper whose verified
-  account is the one just sampled (`ShowWarning`, `ShowTimeUp`, `CloseWindow`); without a helper
+  account is the one the action belongs to, never another account's helper (`ShowWarning`, `ShowTimeUp`, `CloseWindow`); without a helper
   they are only logged, and `Close` falls back to the service's own `WM_CLOSE`. `Kill` and
   `KillProcess` stay in the service. `ShowStatus` and a "dismiss" message for CB-055/CB-056 exist
   in the protocol but nothing sends them yet (P3-9).
@@ -123,7 +125,7 @@ sc.exe start WytService
 sc.exe stop WytService
 ```
 
-As a service the tracked account is the user of the helper in the console session, read from the helper's pipe token (see "Session helper and IPC"). Put `wyt-helper.exe` next to `wyt-service.exe`.
+As a service the tracked accounts are the users of all helpers (every logged-on session), read from the helper's pipe token (see "Session helper and IPC"). Put `wyt-helper.exe` next to `wyt-service.exe`.
 Enrollment must run first, as Administrator, with `WYT_DATA_DIR` unset.
 
 ## Behavior decisions

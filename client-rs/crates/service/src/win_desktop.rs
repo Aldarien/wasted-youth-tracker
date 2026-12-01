@@ -17,6 +17,10 @@ impl WindowEnumerator for WinDesktop {
     fn windows(&self) -> Result<Vec<RawWindow>> {
         self.windows.windows()
     }
+
+    fn windows_in_sessions(&self, sessions: &[u32]) -> Result<Vec<RawWindow>> {
+        self.windows.windows_in_sessions(sessions)
+    }
 }
 
 impl WindowLookup for WinDesktop {

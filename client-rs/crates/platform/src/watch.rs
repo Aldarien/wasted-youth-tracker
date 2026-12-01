@@ -18,6 +18,8 @@ pub struct ProcessInfo {
     pub pid: u32,
     /// Image base name, e.g. `notepad.exe`.
     pub name: String,
+    /// Terminal-services session the process runs in, when known.
+    pub session: Option<u32>,
 }
 
 pub trait ProcessLister {
@@ -39,8 +41,13 @@ pub fn sample_with_watch(
     filter: &ProcessFilter,
     windows: &[RawWindow],
     lister: &dyn ProcessLister,
+    sessions: &[u32],
 ) -> Result<Vec<Window>> {
-    let procs = lister.processes()?;
+    let mut procs = lister.processes()?;
+    // A watched process of another account must not count for this one (CB-310).
+    if !sessions.is_empty() {
+        procs.retain(|p| p.session.is_some_and(|s| sessions.contains(&s)));
+    }
     Ok(filter.build_sample(windows, |name| first_pid_by_name(&procs, name)))
 }
 
@@ -60,6 +67,7 @@ mod tests {
         ProcessInfo {
             pid,
             name: name.into(),
+            session: Some(1),
         }
     }
 
@@ -91,7 +99,7 @@ mod tests {
     #[test]
     fn cb029_windowless_watched_process_gets_synthetic_entry() {
         let f = filter(&[("watch_process", "a.exe=A")]);
-        let sample = sample_with_watch(&f, &[], &Fixed(vec![p(42, "A.exe")])).unwrap();
+        let sample = sample_with_watch(&f, &[], &Fixed(vec![p(42, "A.exe")]), &[]).unwrap();
         assert_eq!(sample.len(), 1);
         assert_eq!(sample[0].title, "A");
         assert_eq!(sample[0].pid, Some(42));
@@ -99,9 +107,17 @@ mod tests {
     }
 
     #[test]
+    fn cb310_a_watched_process_of_another_session_does_not_count() {
+        let f = filter(&[("watch_process", "a.exe=A")]);
+        let procs = Fixed(vec![p(42, "a.exe")]);
+        assert_eq!(sample_with_watch(&f, &[], &procs, &[1]).unwrap().len(), 1);
+        assert!(sample_with_watch(&f, &[], &procs, &[2]).unwrap().is_empty());
+    }
+
+    #[test]
     fn cb030_not_running_adds_nothing() {
         let f = filter(&[("watch_process", "a.exe=A")]);
-        assert!(sample_with_watch(&f, &[], &Fixed(vec![p(1, "b.exe")]))
+        assert!(sample_with_watch(&f, &[], &Fixed(vec![p(1, "b.exe")]), &[])
             .unwrap()
             .is_empty());
     }
@@ -114,7 +130,7 @@ mod tests {
             title: "A".into(),
             process: "other.exe".into(),
         };
-        let sample = sample_with_watch(&f, &[win], &Fixed(vec![p(42, "a.exe")])).unwrap();
+        let sample = sample_with_watch(&f, &[win], &Fixed(vec![p(42, "a.exe")]), &[]).unwrap();
         assert_eq!(sample.len(), 1);
         assert_eq!(sample[0].ids, vec![7]);
         assert_eq!(sample[0].pid, Some(42));

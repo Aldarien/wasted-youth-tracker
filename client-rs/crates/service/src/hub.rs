@@ -14,7 +14,7 @@ use wyt_core::Action;
 use wyt_ipc::{HelperMessage, LimitRow, ServiceMessage};
 
 use crate::pipe::{Connection, PipeServer};
-use crate::runner::{AccountSource, HelperUi};
+use crate::runner::{AccountSource, ActiveAccount, HelperUi};
 
 /// Session 0 is the services session: no child can sit there, and a "helper" claiming to be
 /// there is not one.
@@ -26,9 +26,15 @@ const MAX_PENDING: usize = 8;
 /// Shown when the server cannot be reached and windows are doomed (CB-102).
 pub const OFFLINE_TEXT: &str = "Server is unreachable, please close all programs!";
 
-/// Which session is in front (the console session; RDP is added by the session planner).
+/// Which session is in front (the console session; RDP is added by the session planner). Only a
+/// tie-break now: every account with a helper is tracked, in front or not.
 pub trait SessionSource: Send + Sync {
     fn active_session(&self) -> Option<u32>;
+    /// The session has no display attached (fast user switching, closed RDP window): its user is
+    /// still logged on. Default: every session is connected.
+    fn is_disconnected(&self, _session: u32) -> bool {
+        false
+    }
 }
 
 /// Fixed answer, for tests.
@@ -150,16 +156,28 @@ impl<S: PipeServer> HelperHub<S> {
 }
 
 impl<S: PipeServer> AccountSource for HelperHub<S> {
-    /// The verified account of the helper in the active session.
-    fn account(&self) -> Option<AccountRef> {
-        let active = self.sessions.active_session()?;
-        lock(&self.inner)
-            .helpers
-            .get(&active)
-            .map(|h| h.account.clone())
+    /// Every account that has a verified helper, once per SID (CB-310). The sessions of an
+    /// account are those its helpers run in; it is connected while one of them has a display.
+    fn accounts(&self) -> Vec<ActiveAccount> {
+        let inner = lock(&self.inner);
+        let mut out: Vec<ActiveAccount> = Vec::new();
+        for (session, h) in &inner.helpers {
+            let connected = !self.sessions.is_disconnected(*session);
+            match out.iter_mut().find(|a| a.account.sid == h.account.sid) {
+                Some(a) => {
+                    a.sessions.push(*session);
+                    a.connected |= connected;
+                }
+                None => out.push(ActiveAccount {
+                    account: h.account.clone(),
+                    sessions: vec![*session],
+                    connected,
+                }),
+            }
+        }
+        out
     }
 }
-
 impl<S: PipeServer> HelperUi for HelperHub<S> {
     fn set_show_errors(&self, enabled: bool) {
         let mut inner = lock(&self.inner);
@@ -337,6 +355,24 @@ mod tests {
         }
     }
 
+    fn tracked(sid: &str, name: &str, sessions: &[u32], connected: bool) -> ActiveAccount {
+        ActiveAccount {
+            account: acct(sid, name),
+            sessions: sessions.to_vec(),
+            connected,
+        }
+    }
+
+    struct DisconnectedSessions(Vec<u32>);
+    impl SessionSource for DisconnectedSessions {
+        fn active_session(&self) -> Option<u32> {
+            None
+        }
+        fn is_disconnected(&self, session: u32) -> bool {
+            self.0.contains(&session)
+        }
+    }
+
     fn identity(session: u32, sid: &str, name: &str) -> PeerIdentity {
         PeerIdentity {
             session,
@@ -388,7 +424,7 @@ mod tests {
         let (hub, h) = setup(Some(1));
         let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
         assert_eq!(hub.connected_sessions(), vec![1]);
-        assert_eq!(hub.account(), Some(acct(KID, "kid")));
+        assert_eq!(hub.accounts(), vec![tracked(KID, "kid", &[1], true)]);
         assert_eq!(c.received(), vec![ServiceMessage::Ack]);
     }
 
@@ -403,7 +439,7 @@ mod tests {
             hello(1, Some((PARENT, "parent"))),
         );
         assert_eq!(hub.connected_sessions(), vec![2]);
-        assert_eq!(hub.account(), Some(acct(KID, "kid")));
+        assert_eq!(hub.accounts(), vec![tracked(KID, "kid", &[2], true)]);
     }
 
     #[test]
@@ -418,8 +454,14 @@ mod tests {
             hello(1, Some((PARENT, "parent"))),
         );
         assert_eq!(hub.connected_sessions(), vec![1, 2]);
-        // The account of the active session 1 is still the parent's.
-        assert_eq!(hub.account(), Some(acct(PARENT, "parent")));
+        // Both accounts are tracked, each under what the OS says (CB-310).
+        assert_eq!(
+            hub.accounts(),
+            vec![
+                tracked(PARENT, "parent", &[1], true),
+                tracked(KID, "kid", &[2], true)
+            ]
+        );
         // And a warning for the kid goes to the kid's helper only.
         assert!(hub.dispatch(KID, &warn()));
         assert_eq!(parent.received(), vec![ServiceMessage::Ack]);
@@ -430,17 +472,41 @@ mod tests {
         let (hub, h) = setup(Some(0));
         connect(&hub, &h, identity(0, KID, "kid"), hello(0, None));
         assert!(hub.connected_sessions().is_empty());
-        assert_eq!(hub.account(), None);
+        assert!(hub.accounts().is_empty());
     }
 
     #[test]
-    fn no_account_without_a_helper_in_the_active_session() {
+    fn every_account_with_a_helper_is_tracked_not_only_the_active_one() {
         let (hub, h) = setup(Some(1));
-        assert_eq!(hub.account(), None);
+        assert!(hub.accounts().is_empty());
         connect(&hub, &h, identity(2, KID, "kid"), hello(2, None));
-        assert_eq!(hub.account(), None, "session 2 is not the active one");
+        assert_eq!(hub.accounts(), vec![tracked(KID, "kid", &[2], true)]);
         let (hub, _h) = setup(None);
-        assert_eq!(hub.account(), None);
+        assert!(hub.accounts().is_empty());
+    }
+
+    #[test]
+    fn one_account_in_two_sessions_is_one_tracked_account() {
+        let (server, h) = FakePipeServer::new();
+        let hub = HelperHub::new(server, Box::new(DisconnectedSessions(vec![2])));
+        connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        connect(&hub, &h, identity(2, KID, "kid"), hello(2, None));
+        connect(&hub, &h, identity(3, PARENT, "parent"), hello(3, None));
+        assert_eq!(
+            hub.accounts(),
+            vec![
+                tracked(KID, "kid", &[1, 2], true),
+                tracked(PARENT, "parent", &[3], true)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_disconnected_session_marks_its_account_disconnected() {
+        let (server, h) = FakePipeServer::new();
+        let hub = HelperHub::new(server, Box::new(DisconnectedSessions(vec![1])));
+        connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        assert_eq!(hub.accounts(), vec![tracked(KID, "kid", &[1], false)]);
     }
 
     #[test]

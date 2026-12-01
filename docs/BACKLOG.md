@@ -90,7 +90,7 @@ database run only against a disposable test DB (never the dev DB).
 - P1-6.3 Resolve the child from (device, SID) in `/v1/rx` and `/v1/config` (via `DeviceAccountService`, not the posted name); tests for tracked, untracked, unassigned.
 - P1-6.4 Auto-create an `unassigned` row on first sight of an unknown SID; keep last-seen and name fresh. The interim `devices.default_user_id` is consumed by the first SID that reports (documented in v1.md).
 - P1-6.5 UI: map account to a child / mark untracked.
-- P1-6.6 Default limit option for unassigned accounts: `global_config` key `unassigned_daily_minutes` (default 30), served as `account.default_limit.daily_seconds` by `/v1/config`; the client enforces it (P3-4).
+- P1-6.6 Default limit option for unassigned accounts: `global_config` key `unassigned_daily_minutes` (default 30), served as `account.default_limit.daily_seconds` by `/v1/config`; the client enforces it (P3-4).  Client side done in P3-15.4.
 - P1-6.7 Dashboard card "Unassigned accounts" (also P4-4).
 - P1-6.8 Docs: "one Windows account per child".
 
@@ -216,6 +216,16 @@ database run only against a disposable test DB (never the dev DB).
 - P3-14.3 Delete `client/` (AHK script, `wasted.ini.example`, `snippets/`).
 - P3-14.4 Remove the legacy endpoints (P2-5).
 - P3-14.5 Update `text.md` client install section for the MSI (P0-5.4).
+
+### P3-15 Track every Windows account at once (`feature/multi-account`; done except Windows verification, see `docs/client-parity.md` HI-10..HI-22; design in `docs/client-behavior.md` 8.9, CB-300..CB-315)
+- [x] P3-15.1 One enforcement state, settings and `/v1/rx` per SID; the SID is the OS-verified one of the pipe client (P3-8.3). Dialogs and window closing only to that account's helper. (`Runner`, `HelperHub::accounts`)
+- [x] P3-15.2 Windows and watched processes per Terminal-services session (`WindowEnumerator::windows_in_sessions`, `ProcessInfo::session`); several sessions of one SID are one account.
+- [x] P3-15.3 Accounts appear and disappear with logon/logoff; disconnected sessions are followed only while they have windows.
+- [x] P3-15.4 Untracked accounts are reported once and never closed; `unassigned` accounts get the server default allowance, enforced by the client (`default_limit`, per local day, kept across restarts). This is the client half of P1-6.6.
+- [x] P3-15.5 Offline queue: one batch per account even when samples interleave.
+- [x] P3-15.6 Dev client `--script` with `accounts` (logon, logoff, disconnect); `e2e/run.sh` step with three accounts (mapped, unassigned then assigned through the UI, untracked). No server gap found: no server change.
+- [x] P3-15.7 Docs: `client-behavior.md` 8.9, `client-parity.md` (HI-10..HI-12 rewritten, HI-16..HI-22 added), `installing-client.md` (shared computers).
+- [ ] P3-15.8 Run HI-10..HI-22 on a real Windows PC. **HI-22 is the one to watch:** if the SYSTEM service in session 0 cannot enumerate the windows of other sessions (`EnumWindows` is per window station), window enumeration has to move into the session helper (the helper already runs per session; new IPC message with the sampled windows).
 
 ---
 
