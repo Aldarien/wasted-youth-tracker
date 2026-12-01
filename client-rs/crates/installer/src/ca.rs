@@ -8,9 +8,11 @@
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use wyt_service::{app, paths, uninstall::Outcome};
+use std::time::Duration;
 
-use crate::{enroll_action, uninstall_action, Enrolled};
+use wyt_service::{app, http::UreqTransport, paths, uninstall::Outcome};
+
+use crate::{enroll_action, friendly, uninstall_action, Enrolled};
 
 type MsiHandle = u32;
 
@@ -25,6 +27,7 @@ const MB_ICONERROR_OK: i32 = 0x10;
 #[link(name = "msi")]
 extern "system" {
     fn MsiGetPropertyW(h: MsiHandle, name: *const u16, value: *mut u16, size: *mut u32) -> u32;
+    fn MsiSetPropertyW(h: MsiHandle, name: *const u16, value: *const u16) -> u32;
     fn MsiCreateRecord(fields: u32) -> MsiHandle;
     fn MsiRecordSetStringW(record: MsiHandle, field: u32, value: *const u16) -> u32;
     fn MsiProcessMessage(h: MsiHandle, kind: i32, record: MsiHandle) -> i32;
@@ -37,7 +40,19 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// The deferred action's `CustomActionData`.
 fn custom_action_data(h: MsiHandle) -> Option<String> {
-    let name = wide("CustomActionData");
+    property(h, "CustomActionData")
+}
+
+/// Set an installer property (immediate actions only).
+fn set_property(h: MsiHandle, name: &str, value: &str) {
+    let (n, v) = (wide(name), wide(value));
+    // SAFETY: two valid NUL-terminated UTF-16 strings.
+    unsafe { MsiSetPropertyW(h, n.as_ptr(), v.as_ptr()) };
+}
+
+/// Read an installer property; `None` when the call fails.
+fn property(h: MsiHandle, prop: &str) -> Option<String> {
+    let name = wide(prop);
     let mut size: u32 = 0;
     let mut empty = [0u16; 1];
     // SAFETY: valid NUL-terminated name, a 1-element buffer and a size pointer.
@@ -120,10 +135,8 @@ pub extern "system" fn WytEnroll(h: MsiHandle) -> u32 {
                 );
                 ERROR_SUCCESS
             }
-            Err(e) => fail(
-                h,
-                &format!("Wasted Youth Tracker could not enroll this PC: {e}"),
-            ),
+            // `e` is already plain language (friendly::explain_enroll_error).
+            Err(e) => fail(h, &e),
         }
     })
 }
@@ -148,7 +161,48 @@ pub extern "system" fn WytAuthorizeUninstall(h: MsiHandle) -> u32 {
                 );
                 ERROR_SUCCESS
             }
-            Err(e) => fail(h, &format!("Wasted Youth Tracker was not removed: {e}")),
+            // `e` is already plain language (friendly::explain_uninstall_error).
+            Err(e) => fail(h, &e),
         }
+    })
+}
+
+/// Immediate action `WytCheckInput`, run by the install wizard when the parent presses Next on
+/// the server/token page. Sets `WYT_INPUT_ERROR` to a plain-language problem, or to `""` when
+/// the input is acceptable (the page then moves on), and stores the normalized `SERVER`. It
+/// never fails the install itself and never sends the token anywhere.
+#[no_mangle]
+pub extern "system" fn WytCheckInput(h: MsiHandle) -> u32 {
+    guarded(h, || {
+        let server = property(h, "SERVER").unwrap_or_default();
+        let token = property(h, "ENROLL_TOKEN").unwrap_or_default();
+        let result = friendly::check_install_input(&server, &token, |s| {
+            let (origin, _) = wyt_service::config::split_url(s).unwrap_or_default();
+            UreqTransport::with_timeouts(&origin, Duration::from_secs(5), Duration::from_secs(10))
+        });
+        drop(token);
+        match result {
+            Ok(normalized) => {
+                set_property(h, "SERVER", &normalized);
+                set_property(h, "WYT_INPUT_ERROR", "");
+            }
+            Err(text) => set_property(h, "WYT_INPUT_ERROR", &text),
+        }
+        ERROR_SUCCESS
+    })
+}
+
+/// Immediate action `WytCheckCode`, run by the uninstall page: checks only the shape of
+/// `UNINSTALL_CODE` (only the server can say whether it is right, and that check uses the code
+/// up) and sets `WYT_INPUT_ERROR` like [`WytCheckInput`].
+#[no_mangle]
+pub extern "system" fn WytCheckCode(h: MsiHandle) -> u32 {
+    guarded(h, || {
+        let code = property(h, "UNINSTALL_CODE").unwrap_or_default();
+        let text = friendly::validate_uninstall_code(&code)
+            .err()
+            .unwrap_or_default();
+        set_property(h, "WYT_INPUT_ERROR", &text);
+        ERROR_SUCCESS
     })
 }
