@@ -11,13 +11,22 @@
 </form>
 {% if devices %}
     <table class="config-table">
-        <tr><th>Name</th><th>Child</th><th>Status</th><th>Last seen</th></tr>
+        <tr><th>Name</th><th>Child</th><th>Status</th><th>Last seen</th><th></th></tr>
         {% for device in devices %}
             <tr>
                 <td>{{ device.name }}</td>
                 <td>{{ device.childId ?: '-' }}</td>
                 <td>{{ device.status }}</td>
                 <td>{{ device.lastSeenAt ? device.lastSeenAt|date('Y-m-d H:i') : 'never' }}</td>
+                <td>
+                    {% if device.status != 'revoked' %}
+                        <form method="post" style="display:inline">{{ csrf_field() }}
+                            <input type="hidden" name="deviceId" value="{{ device.id }}">
+                            <input type="submit" name="revokeDevice" value="Revoke"
+                                onclick="return submitWithUiState(this, 'Revoke {{ device.name|e('js') }}? It will stop working immediately.');">
+                        </form>
+                    {% endif %}
+                </td>
             </tr>
         {% endfor %}
     </table>

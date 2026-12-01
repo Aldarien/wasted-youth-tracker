@@ -171,6 +171,9 @@ final class FormCommandFactory
                 $this->requiredString($body, 'duration')
             );
         }
+        if (isset($body['revokeDevice'])) {
+            return new RevokeDeviceCommand($this->requiredInt($body, 'deviceId'));
+        }
         if (isset($body['setRetention'])) {
             return new SetRetentionCommand($this->optionalInt($body, 'retentionDays'));
         }
