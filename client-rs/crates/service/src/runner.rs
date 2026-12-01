@@ -120,6 +120,9 @@ pub trait HelperUi {
     /// Hand a UI action (warning, time-up, close) to the helper of the Windows account `sid`.
     /// False if the action is not a UI action or that account has no helper.
     fn dispatch(&self, sid: &str, action: &Action) -> bool;
+    /// The service runs with `disable_enforcement` (P3-9.5): helpers show error windows only
+    /// then. Called at startup; helpers that connect later are told by the hub.
+    fn set_show_errors(&self, _enabled: bool) {}
 }
 
 /// Waits between iterations. Returns `false` when the service must stop.
@@ -269,6 +272,18 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     #[must_use]
     pub fn with_ui(mut self, ui: &'a dyn HelperUi) -> Self {
         self.ui = Some(ui);
+        self
+    }
+
+    /// Debug mode from `service.toml` (CB-014): nothing is closed or killed, the would-be actions
+    /// are reported instead. A local setting: the v1 config has no such key, and the server must
+    /// not be able to switch enforcement off.
+    pub fn with_disable_enforcement(mut self, disabled: bool) -> Self {
+        self.config.disable_enforcement = disabled;
+        self.enforcer = Enforcer::new(self.clock.clone(), &self.config);
+        if let Some(ui) = self.ui {
+            ui.set_show_errors(disabled);
+        }
         self
     }
 

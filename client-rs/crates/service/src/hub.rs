@@ -56,6 +56,8 @@ struct Inner<S> {
     server: S,
     pending: Vec<Pending>,
     helpers: BTreeMap<u32, Helper>,
+    /// Last `set_show_errors` value; new helpers are told when it is on.
+    show_errors: bool,
 }
 
 pub struct HelperHub<S: PipeServer> {
@@ -93,7 +95,9 @@ pub fn message_for(action: &Action) -> Option<ServiceMessage> {
             hwnd: *id,
             title: title.clone(),
         }),
-        Action::Kill { .. } | Action::KillProcess { .. } | Action::Skipped(_) => None,
+        // Enforcement is disabled: the would-be action is shown in the debug window (CB-092/093).
+        Action::Skipped(text) => Some(ServiceMessage::ShowError { text: text.clone() }),
+        Action::Kill { .. } | Action::KillProcess { .. } => None,
     }
 }
 
@@ -108,6 +112,7 @@ impl<S: PipeServer> HelperHub<S> {
                 server,
                 pending: Vec::new(),
                 helpers: BTreeMap::new(),
+                show_errors: false,
             }),
             sessions,
         }
@@ -156,6 +161,22 @@ impl<S: PipeServer> AccountSource for HelperHub<S> {
 }
 
 impl<S: PipeServer> HelperUi for HelperHub<S> {
+    fn set_show_errors(&self, enabled: bool) {
+        let mut inner = lock(&self.inner);
+        if inner.show_errors == enabled {
+            return;
+        }
+        inner.show_errors = enabled;
+        let msg = ServiceMessage::ShowErrors { enabled };
+        inner.helpers.retain(|session, h| match h.conn.send(&msg) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!("helper in session {session} is gone ({e})");
+                false
+            }
+        });
+    }
+
     fn poll(&self) {
         let mut inner = lock(&self.inner);
         let inner = &mut *inner;
@@ -271,6 +292,14 @@ fn register<S>(
         );
     }
     if conn.send(&ServiceMessage::Ack).is_err() {
+        return;
+    }
+    // The default is "off": only an enabled setting needs telling.
+    if inner.show_errors
+        && conn
+            .send(&ServiceMessage::ShowErrors { enabled: true })
+            .is_err()
+    {
         return;
     }
     log::info!(
@@ -467,7 +496,47 @@ mod tests {
         connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
         assert!(!hub.dispatch(KID, &Action::Kill { id: 5 }));
         assert!(!hub.dispatch(KID, &Action::KillProcess { pid: 5 }));
-        assert!(!hub.dispatch(KID, &Action::Skipped("x".into())));
+    }
+
+    #[test]
+    fn skipped_actions_reach_the_helper_as_error_text() {
+        // CB-092
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        assert!(hub.dispatch(
+            KID,
+            &Action::Skipped("enforcement disabled: kill process 5".into())
+        ));
+        assert_eq!(
+            c.received()[1],
+            ServiceMessage::ShowError {
+                text: "enforcement disabled: kill process 5".into()
+            }
+        );
+    }
+
+    #[test]
+    fn show_errors_is_pushed_to_connected_helpers_and_to_new_ones() {
+        // CB-014
+        let (hub, h) = setup(Some(1));
+        let a = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        hub.set_show_errors(false);
+        assert_eq!(
+            a.received(),
+            vec![ServiceMessage::Ack],
+            "unchanged: nothing sent"
+        );
+        hub.set_show_errors(true);
+        hub.set_show_errors(true);
+        let on = ServiceMessage::ShowErrors { enabled: true };
+        assert_eq!(a.received(), vec![ServiceMessage::Ack, on.clone()]);
+        let b = connect(&hub, &h, identity(2, PARENT, "parent"), hello(2, None));
+        assert_eq!(b.received(), vec![ServiceMessage::Ack, on]);
+        hub.set_show_errors(false);
+        assert_eq!(
+            b.received().last(),
+            Some(&ServiceMessage::ShowErrors { enabled: false })
+        );
     }
 
     #[test]
