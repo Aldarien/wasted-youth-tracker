@@ -14,6 +14,7 @@
                 <p class="subtitle">Set up one user at a time, then add limits and rules as you need them.</p>
             </div>
             <span class="status-pill"><span></span>System online</span>
+            {% if authMode == 'session' %}<form method="post" action="/logout"><button type="submit">Sign out</button></form>{% endif %}
         </header>
         <main id="main-content">
         <section class="welcome-panel">
