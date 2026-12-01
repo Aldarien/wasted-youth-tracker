@@ -29,6 +29,8 @@ return static function (App $app) {
             ->withStatus(200);
     });
     $app->get('/ready', GetReadinessAction::class);
+    // P5-1: Prometheus scrape endpoint; bearer token (METRICS_TOKEN), 404 when it is unset.
+    $app->get('/metrics', \Zieren\WYT\Application\Action\GetMetricsAction::class);
     // AUTH_MODE=session protects the admin UI with a parent login; proxy (default) leaves it to
     // the reverse proxy and registers no auth routes. Client endpoints are never session-protected.
     $sessionAuth = $app->getContainer()->get(AuthMode::class) === AuthMode::Session;

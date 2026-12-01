@@ -51,6 +51,10 @@ class App extends SlimApp
         $app->add(new SecurityHeadersMiddleware(
             $app->getContainer()->get('http.force_https')
         ));
+        $app->add(new MetricsMiddleware(
+            $app->getContainer()->get(\Zieren\WYT\Infrastructure\Metrics\MetricsStore::class),
+            $app->getContainer()->get(LoggerInterface::class)
+        ));
         $app->add(new RequestLoggingMiddleware(
             $app->getContainer()->get(LoggerInterface::class),
             $app->getContainer()->get('http.slow_request_ms')
