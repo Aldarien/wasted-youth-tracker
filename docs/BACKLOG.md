@@ -143,7 +143,7 @@ database run only against a disposable test DB (never the dev DB).
 - P3-3.1 Types for `/v1/config` and `/v1/rx` (serde) with unit tests.
 - P3-3.2 Request signer (Ed25519, canonical string identical to `SignatureVerifier`) with shared test vectors.
 - P3-3.3 Config merge: server config over built-in defaults.
-- P3-3.4 Replay the P2-4 fixtures in Rust tests.
+- P3-3.4 Replay the P2-4 fixtures in Rust tests (done: `crates/core/tests/contract_fixtures.rs` reproduces every honest signature byte for byte, serialises typed requests to the fixture bodies and parses every response and error envelope incl. `server_time`; the service crate additionally replays the signature vectors in `tests/loop.rs`).
 
 ### P3-4 Core: enforcement state machine (pure, no OS)
 - P3-4.1 Doomed-window tracker: "time up" -> grace -> close -> kill transitions (CB tests).
@@ -387,6 +387,7 @@ A wave starts when its listed dependencies are merged; items inside one wave run
 2. **M2 - Walking skeleton** (wave 3): the Rust service enrolls, signs and posts one real sample
    to the server, with no UI and no enforcement. Proves the whole path early; catch signature
    and encoding mismatches before the UI work piles on.
+   **Verified on Linux/Docker (`e2e/run.sh`, `docs/e2e.md`):** enroll, signed config and rx, activity recorded for the right child with hostnames, last seen, limits and the doomed-window close action, and the negative cases (tampered, replay, stale, reused/expired token, revoked) against the production image over HTTP. **Not verified:** Windows service/SCM, DPAPI, real window APIs, real TLS.
 3. **M3 - Enforcement works** (wave 4): service closes and kills windows from the state machine
    on a real PC; offline cache works.
 4. **M4 - Shippable** (wave 6): MSI installs on a clean PC, parity checklist passed, `client/` removed.
