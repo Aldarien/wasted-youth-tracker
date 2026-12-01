@@ -57,7 +57,25 @@ impl<C: Clock + Clone> Enforcer<C> {
     pub fn on_sample(&mut self, windows: &[Window], limits: &[LimitStatus]) -> Vec<Action> {
         self.offline.record_success();
         self.doom.cancel_offline();
+        self.evaluate(windows, limits)
+    }
 
+    /// The server is unreachable but a cache classifies the sample (P3-10.3, CB-132..CB-135):
+    /// `limits` come from the cache and are enforced exactly like a live answer, except that the
+    /// offline measurement keeps running and offline dooms stay armed. The `unknown` windows the
+    /// cache cannot classify follow the plain offline rule (CB-100..CB-107).
+    pub fn on_cached(
+        &mut self,
+        windows: &[Window],
+        limits: &[LimitStatus],
+        unknown: &[Window],
+    ) -> Vec<Action> {
+        let mut actions = self.evaluate(windows, limits);
+        actions.extend(self.on_failure(unknown));
+        actions
+    }
+
+    fn evaluate(&mut self, windows: &[Window], limits: &[LimitStatus]) -> Vec<Action> {
         let by_title: HashMap<&str, &Window> =
             windows.iter().map(|w| (w.title.as_str(), w)).collect();
         let mut ordered: Vec<&LimitStatus> = limits.iter().collect();
@@ -471,5 +489,60 @@ mod tests {
                 "{a:?}"
             );
         }
+    }
+
+    #[test]
+    fn cb132_cached_limit_used_up_offline_dooms_the_window_with_its_title() {
+        let (clock, mut e) = enforcer(&Config::default());
+        let ws = [window(1, "Game")];
+        let actions = e.on_cached(&ws, &[limit(1, 0, &["Game"])], &[]);
+        assert_eq!(actions, vec![Action::AskClose(rows(&[(1, "Game")]))]);
+        assert!(e.doom_tracker().is_window_doomed(1));
+        // The doom carries the title, so the kill-time re-check applies (unlike CB-102).
+        clock.advance(30);
+        assert!(matches!(
+            e.tick(&lookup(&ws)).as_slice(),
+            [Action::Close { id: 1, title }] if title == "Game"
+        ));
+    }
+
+    #[test]
+    fn cb135_cached_time_left_keeps_the_window_alive_while_offline() {
+        let (clock, mut e) = enforcer(&Config::default());
+        let ws = [window(1, "Game")];
+        for _ in 0..10 {
+            clock.advance(15);
+            assert!(e
+                .on_cached(&ws, &[limit(1, 900, &["Game"])], &[])
+                .is_empty());
+        }
+        // 150 s offline, well past the grace period, and still nothing doomed.
+        assert!(!e.doom_tracker().is_window_doomed(1));
+    }
+
+    #[test]
+    fn cb134_unclassified_windows_follow_the_offline_rule() {
+        let (clock, mut e) = enforcer(&Config::default());
+        let ws = [window(1, "Game"), window(2, "New tab")];
+        let limits = [limit(1, 900, &["Game"])];
+        assert!(e.on_cached(&ws, &limits, &ws[1..]).is_empty());
+        clock.advance(61);
+        let actions = e.on_cached(&ws, &limits, &ws[1..]);
+        assert_eq!(actions, vec![Action::OfflineNotice]);
+        assert!(e.doom_tracker().is_window_doomed(2));
+        assert!(!e.doom_tracker().is_window_doomed(1));
+    }
+
+    #[test]
+    fn cached_evaluation_does_not_cancel_offline_dooms() {
+        let (clock, mut e) = enforcer(&Config::default());
+        let ws = [window(2, "New tab")];
+        e.on_cached(&ws, &[], &ws);
+        clock.advance(61);
+        e.on_cached(&ws, &[], &ws);
+        assert!(e.doom_tracker().is_window_doomed(2));
+        clock.advance(15);
+        e.on_cached(&ws, &[], &ws);
+        assert!(e.doom_tracker().is_window_doomed(2));
     }
 }
