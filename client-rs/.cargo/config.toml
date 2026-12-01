@@ -1,0 +1,4 @@
+# Link the C runtime statically on Windows so the MSI custom action DLL and the service need no
+# Visual C++ redistributable on a clean PC.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

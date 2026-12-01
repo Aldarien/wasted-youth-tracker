@@ -1346,6 +1346,10 @@ dependencies = [
 [[package]]
 name = "wyt-installer"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "wyt-service",
+]
 
 [[package]]
 name = "wyt-ipc"
