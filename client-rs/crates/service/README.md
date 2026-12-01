@@ -5,8 +5,8 @@ machine, samples the open windows every `sample_interval_seconds`, posts them to
 Ed25519 request signature, applies the answer to the enforcement state machine in `wyt-core`
 and executes the resulting close/kill actions through the adapters in `wyt-platform`.
 
-Status: **walking skeleton (M2)**. There is no UI (dialogs belong to the session helper,
-P3-8/P3-9), no offline queue (P3-10) and no installer (P3-12). Time-low and time-up are only
+Status: **walking skeleton (M2) plus the session helper link (P3-8)**. The real dialogs are P3-9,
+there is no offline queue (P3-10) and no installer (P3-12). Without a helper time-low and time-up are only
 written to the log.
 
 ## Layout
@@ -23,9 +23,52 @@ written to the log.
 | `logging` | Rotating log file `wyt-service.log` (1 MiB, 3 old files) |
 | `app` | Wiring of the real adapters, used by `--console` and the service |
 | `win_service`, `win_account`, `win_desktop` (Windows) | SCM integration, account SID from the session token, Win32 adapters bundled |
+| `pipe`, `hub` | Helper transport traits (`PipeServer`/`Connection`, in-memory fake) and the hub that registers helpers by the OS-reported identity, serves the account to the loop and routes actions to the right helper (P3-8.1, P3-8.3) |
+| `sessions` | Pure respawn policy (`Spawner`), session filter and active-session choice (P3-8.5) |
+| `win_pipe`, `win_sessions` (Windows) | Named pipe (DACL, no remote clients), `WTSEnumerateSessions` / `WTSQueryUserToken` / `CreateProcessAsUser`, spawner thread |
 
 All logic is behind traits and unit/integration tested on Linux with fakes (`tests/loop.rs`
 checks the signatures of a full loop iteration against `docs/api/fixtures/signature-vectors.json`).
+
+## Session helper and IPC (P3-8)
+
+A service in session 0 cannot show anything on the child's desktop, so `wyt-helper` runs in every
+user session and the service talks to it over the named pipe `\.\pipe\wyt-helper-v1`
+(`wyt-ipc`: length-prefixed, versioned JSON, 64 KiB frame limit).
+
+* **Who is the child?** The service never believes the helper. For every pipe client it reads
+  the **session id and the account SID/name from the client's own token**
+  (`ImpersonateNamedPipeClient` + `OpenThreadToken` + `GetTokenInformation`, in
+  `wyt_platform::win_token`). `Hello.session` / `Hello.account` are only compared with that and a
+  mismatch is logged. That verified account is what `/v1/config` and `/v1/rx` carry; a test with
+  the fake pipe proves a spoofed account or session in a message changes nothing
+  (`hub::tests`, `tests/helper_ui.rs`). Session 0 clients are refused.
+* **Which session is tracked.** One account at a time: the console session when a user is on it,
+  otherwise the first other active session (`sessions::pick_active`). While no helper is
+  connected for it, nothing is sampled (the old direct-token lookup is only used by `--console`).
+* **Routing.** `Warn`, `AskClose`, `OfflineNotice` and `Close` go to the helper whose verified
+  account is the one just sampled (`ShowWarning`, `ShowTimeUp`, `CloseWindow`); without a helper
+  they are only logged, and `Close` falls back to the service's own `WM_CLOSE`. `Kill` and
+  `KillProcess` stay in the service. `ShowStatus` and a "dismiss" message for CB-055/CB-056 exist
+  in the protocol but nothing sends them yet (P3-9).
+* **Launching.** `Spawner` starts `helper_path` (`service.toml`, default `wyt-helper.exe` next to
+  the service; keep it in a folder users cannot write to) in every session that has a user and is
+  Active, Connected or Disconnected, never in session 0. A dead helper is restarted at once if it
+  lived 30 s, otherwise after 2, 4, 8 ... 60 s. A helper whose pipe closes (service restart)
+  exits and is replaced by the new service's own.
+* **Pipe security.** DACL: SYSTEM and interactive users only, without the right to create pipe
+  instances; `PIPE_REJECT_REMOTE_CLIENTS`; first-instance flag against squatting.
+
+Not done / known limits: the service still samples windows itself (session 0 sees none; moving
+the enumeration into the helper is a separate step, and until then real enforcement works only in
+`--console`); the real dialogs, sounds and status window are P3-9; a helper that does not answer
+is not restarted while its process lives; the helper's image path is not verified (a child can
+run their own copy of `wyt-helper`, but only ever talks as themselves).
+
+**What needs a real Windows PC** (nothing of the Windows glue was run): see
+`../platform/MANUAL-CHECKS.md`, rows HI-1 to HI-15 (pipe DACL and remote refusal, squatting,
+helper start in console/RDP/fast-user-switching sessions, helper killed by the child, spoof
+attempt, service restart, logoff, bad `helper_path`).
 
 ## Files and registry
 
@@ -78,7 +121,7 @@ sc.exe start WytService
 sc.exe stop WytService
 ```
 
-As a service the tracked account is the console session's user (read from the session token).
+As a service the tracked account is the user of the helper in the console session, read from the helper's pipe token (see "Session helper and IPC"). Put `wyt-helper.exe` next to `wyt-service.exe`.
 Enrollment must run first, as Administrator, with `WYT_DATA_DIR` unset.
 
 ## Behavior decisions

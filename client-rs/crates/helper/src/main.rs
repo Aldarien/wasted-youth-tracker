@@ -27,10 +27,15 @@ fn main() {
         }
     }
 
+    // Retry until the service is up. Once connected, an ended session ends the helper: a
+    // restarted service starts a fresh one, so two helpers never fight over one session.
     let mut ui = PlaceholderUi::new(platform::closer(), std::io::stderr());
     loop {
         match OpenOptions::new().read(true).write(true).open(&pipe) {
-            Ok(file) => run(file, &mut ui),
+            Ok(file) => {
+                run(file, &mut ui);
+                return;
+            }
             Err(e) => eprintln!("cannot connect to {pipe}: {e}"),
         }
         std::thread::sleep(RETRY);

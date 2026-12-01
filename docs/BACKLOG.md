@@ -172,7 +172,7 @@ database run only against a disposable test DB (never the dev DB).
 - P3-7.2 Store the private key SYSTEM-only (DPAPI machine scope); ACL on `%ProgramData%\WYT\`.
 - P3-7.3 Enrollment: send token + public key to `/v1/enroll`; persist device id; delete the token.
 
-### P3-8 Session helper and IPC
+### P3-8 Session helper and IPC (`feature/client-helper-ipc`, done except Windows verification, see `client-rs/crates/platform/MANUAL-CHECKS.md` HI-*)
 - P3-8.1 Named-pipe server in the service with ACL restricted to the interactive user + SYSTEM.
 - P3-8.2 Helper process per session (launched at logon): connects, reports the Windows account SID/name (read from the process token).
 - P3-8.3 Service reads the account from the session token itself, not from the helper's claim; helper claims are ignored.
