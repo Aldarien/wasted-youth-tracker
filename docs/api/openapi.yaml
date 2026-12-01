@@ -38,7 +38,6 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
-        "501": { $ref: "#/components/responses/Error" }
   /config:
     get:
       tags: [client]
