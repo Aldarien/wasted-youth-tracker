@@ -7,7 +7,7 @@ behavior spec in `../docs/client-behavior.md`).
 |-------|---------|
 | `wyt-core` | Pure logic with no OS calls: clock, protocol types, enforcement state machine. Everything here is unit tested on any platform. |
 | `wyt-ipc` | Message types and codec for the service <-> session helper named pipe. |
-| `wyt-service` | Windows service (runs as SYSTEM): sampling, server communication, enforcement. |
+| `wyt-service` | Windows service (runs as SYSTEM): sampling, server communication, enforcement. See `crates/service/README.md` (also the Windows-target lint recipe and the manual Windows checklist). |
 | `wyt-helper` | Per-session helper: dialogs, sounds, status window, reports the Windows account. |
 | `wyt-installer` | MSI / bootstrapper tooling. |
 
