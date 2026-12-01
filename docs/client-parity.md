@@ -73,7 +73,7 @@ runner image of that day; the label in the Result column carries the run id and 
 | SV-10 | `service-checks.ps1` | revoked: 401s, keeps retrying | closing windows after 2 failures and 60 s |
 | SV-12 | `service-checks.ps1` | timeout, loop keeps running (mock `hang`) | nothing closed in the first 60 s |
 | SV-13 | `msi-checks.ps1` | Running as LocalSystem, log created | log rotation (unit tested) |
-| HI-1, HI-3 | `msi-checks.ps1` | pipe DACL via `Get-Acl`, squatting refused | |
+| HI-1, HI-3, HI-23 | `msi-checks.ps1` | pipe DACL via `Get-Acl` (partial when the runner account is not allowed to read it), squatting refused, two clients at once and connect-and-close does not wedge the pipe | |
 | OF-1 | `service-checks.ps1` | title in the decrypted queue (positive control) and in neither file as stored; SKIP when the runner shows no window to the console run | |
 | OF-2 | `service-checks.ps1` | ACL and standard-user denial | |
 | OF-3 | `service-checks.ps1` | flush after a 40 s outage, "sent N queued sample(s)" | 5-minute outage, dashboard times |
@@ -168,7 +168,7 @@ Windows build: ____________
 
 Windows build: ____________
 
-> **CI:** HI-1 (pipe DACL) and HI-3 (squatting) only; everything with a user session is manual.
+> **CI:** HI-1 (pipe DACL), HI-3 (squatting) and HI-23 (free instance) only; everything with a user session is manual.
 
 None of this was run: the Windows code was only type-checked and linted for
 `x86_64-pc-windows-gnu`. Use a VM with the service installed as in `crates/service/README.md`, the
@@ -199,6 +199,7 @@ account (rows HI-16 to HI-22 need two child accounts on one PC). `wyt-service` r
 | HI-20 | Unassigned account | Add a new local Windows user, log on once (the first time the PC reports it) | Within one interval the dashboard card "Unassigned accounts" lists the new account with its name; nothing is recorded for it; the account may use the default allowance (`unassigned_daily_minutes`, default 30 min per local day) and is closed when it is used up (set the global value to 1 for the test); the time-up dialog is shown in that account's session only. Log off and on again the same day: the used time is still counted (CB-300). |  |
 | HI-21 | Parent decides | With the account of HI-20 logged on, click "This is <child>" on the card | Within five minutes at most (config refresh, or at once when the next `/v1/rx` answer shows the new status) the account is judged by the child's limits and its activity is recorded for the child; the card entry is gone. "Parent / untracked" instead: the account is never closed; its activity is not recorded; the log shows exactly one `/v1/rx` for it after the service started. |  |
 | HI-22 | Windows of every session are seen | With A and B logged on (HI-16), look at the service log with debug logging, or at the first rx body of each | Each account's rx body lists real windows of that account's session. If the SYSTEM service in session 0 reports **no** windows for sessions 1+ (`EnumWindows` only sees the desktop of the calling window station), this row fails and window enumeration has to move into the session helper (new work, not covered by P3-15). |  |
+| HI-23 | The pipe always has a free instance | Connect two clients at once; then connect and close a client five times in a row; then connect once more (a script with `NamedPipeClientStream`, or two helpers) | Every connection succeeds within a few seconds, never "all pipe instances are busy" (error 231); the service log shows no accept errors |  |
 
 ## 5. Helper windows and sounds (P3-9)
 
@@ -347,7 +348,7 @@ above. Cases the pure core defers belong to other crates:
 | 1 Adapters | | | | | |
 | 2 Enrollment | | | | | |
 | 3 Service | | | | | |
-| 4 Helper and IPC (HI-1..HI-22) | | | | | |
+| 4 Helper and IPC (HI-1..HI-23) | | | | | |
 | 5 Helper UI | | | | | |
 | 6 Offline | | | | | |
 | 7 Installer | | | | | |

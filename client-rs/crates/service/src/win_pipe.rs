@@ -11,10 +11,8 @@
 //!   `PeekNamedPipe` first. The peer's identity comes from its token
 //!   (`wyt_platform::win_token::Token::of_pipe_client`), never from a message.
 
-use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{
-    LocalFree, ERROR_PIPE_CONNECTED, ERROR_PIPE_LISTENING, HANDLE, HLOCAL, INVALID_HANDLE_VALUE,
-};
+use windows::core::PCWSTR;
+use windows::Win32::Foundation::{LocalFree, HANDLE, HLOCAL, INVALID_HANDLE_VALUE};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
@@ -31,11 +29,10 @@ use wyt_core::protocol::AccountRef;
 use wyt_ipc::{encode, FrameBuffer, HelperMessage, ServiceMessage, MAX_FRAME_LEN};
 use wyt_platform::win_token::Token;
 
-use crate::pipe::{Connection, PeerIdentity, PipeError, PipeServer};
+use crate::pipe::{
+    classify_connect, ConnectState, Connection, PeerIdentity, PipeError, PipeServer, PIPE_SDDL,
+};
 
-/// SYSTEM: generic all. Interactive users (IU): 0x12019b = FILE_GENERIC_READ | FILE_GENERIC_WRITE
-/// without FILE_CREATE_PIPE_INSTANCE (0x4).
-const SDDL: PCWSTR = w!("D:(A;;GA;;;SY)(A;;0x12019b;;;IU)");
 const BUFFER: u32 = (MAX_FRAME_LEN + 4) as u32;
 
 /// An owned pipe handle.
@@ -62,10 +59,16 @@ fn err(what: &str, e: impl std::fmt::Display) -> PipeError {
 }
 
 fn create_instance(name: &[u16], first: bool) -> Result<PipeHandle, PipeError> {
+    let sddl: Vec<u16> = PIPE_SDDL.encode_utf16().chain(Some(0)).collect();
     let mut sd = PSECURITY_DESCRIPTOR::default();
     // SAFETY: SDDL is a valid NUL-terminated string; `sd` receives a LocalAlloc block freed below.
     unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(SDDL, SDDL_REVISION_1, &mut sd, None)
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            PCWSTR(sddl.as_ptr()),
+            SDDL_REVISION_1,
+            &mut sd,
+            None,
+        )
     }
     .map_err(|e| err("security descriptor", e))?;
     let attrs = SECURITY_ATTRIBUTES {
@@ -130,14 +133,21 @@ impl PipeServer for WinPipeServer {
             return Ok(None);
         };
         // SAFETY: valid server pipe handle; no OVERLAPPED because the instance is non-blocking.
-        let connected = match unsafe { ConnectNamedPipe(instance.0, None) } {
-            Ok(()) => true,
-            Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => true,
-            Err(e) if e.code() == ERROR_PIPE_LISTENING.to_hresult() => false,
-            Err(e) => return Err(err("ConnectNamedPipe", e)),
-        };
-        if !connected {
-            return Ok(None);
+        let result = unsafe { ConnectNamedPipe(instance.0, None) };
+        let code = result.as_ref().err().map(|e| {
+            // HRESULT_FROM_WIN32 -> the plain Win32 code
+            (e.code().0 as u32) & 0xFFFF
+        });
+        match classify_connect(code) {
+            ConnectState::Connected => {}
+            ConnectState::Listening => return Ok(None),
+            ConnectState::Broken => {
+                // Never keep a dead instance as "the listener": drop it (disconnect + close) so
+                // the next poll creates a fresh one.
+                self.listening = None;
+                let e = result.expect_err("broken implies an error");
+                return Err(err("ConnectNamedPipe", e));
+            }
         }
         let handle = self.listening.take().expect("checked above");
         Ok(Some(Box::new(WinConnection {

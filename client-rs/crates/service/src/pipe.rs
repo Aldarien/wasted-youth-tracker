@@ -172,3 +172,80 @@ impl fmt::Debug for dyn Connection {
         f.write_str("Connection")
     }
 }
+
+/// DACL of the helper pipe (SDDL): SYSTEM full control; interactive users (IU) read and write
+/// (0x12019b = FILE_GENERIC_READ | FILE_GENERIC_WRITE) but not `FILE_CREATE_PIPE_INSTANCE` (0x4),
+/// so a user process cannot create a look-alike instance. Nobody else.
+pub const PIPE_SDDL: &str = "D:(A;;GA;;;SY)(A;;0x12019b;;;IU)";
+
+/// What `ConnectNamedPipe` on a non-blocking server instance told us.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectState {
+    /// A client is (or was) connected: hand the instance out and listen on a fresh one.
+    Connected,
+    /// Still waiting for a client.
+    Listening,
+    /// Anything else: this instance is unusable and must be replaced.
+    Broken,
+}
+
+pub const ERROR_NO_DATA: u32 = 232;
+pub const ERROR_PIPE_CONNECTED: u32 = 535;
+pub const ERROR_PIPE_LISTENING: u32 = 536;
+
+/// Classify a Win32 error code of `ConnectNamedPipe` (`None` = success).
+///
+/// `ERROR_NO_DATA` means the client connected **and already closed** before the next poll. It must
+/// count as connected: the instance then yields whatever the client sent, or a broken-pipe error,
+/// and is dropped (disconnected and closed) by the hub. Treating it as fatal left the one
+/// listening instance dead forever, so every later client got `ERROR_PIPE_BUSY` (231).
+pub fn classify_connect(error: Option<u32>) -> ConnectState {
+    match error {
+        None | Some(ERROR_PIPE_CONNECTED) | Some(ERROR_NO_DATA) => ConnectState::Connected,
+        Some(ERROR_PIPE_LISTENING) => ConnectState::Listening,
+        Some(_) => ConnectState::Broken,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_that_came_and_went_still_counts_as_connected() {
+        assert_eq!(classify_connect(None), ConnectState::Connected);
+        assert_eq!(
+            classify_connect(Some(ERROR_PIPE_CONNECTED)),
+            ConnectState::Connected
+        );
+        assert_eq!(
+            classify_connect(Some(ERROR_NO_DATA)),
+            ConnectState::Connected
+        );
+        assert_eq!(
+            classify_connect(Some(ERROR_PIPE_LISTENING)),
+            ConnectState::Listening
+        );
+        assert_eq!(classify_connect(Some(5)), ConnectState::Broken);
+    }
+
+    #[test]
+    fn the_dacl_gives_users_no_right_to_create_pipe_instances() {
+        assert!(PIPE_SDDL.contains("(A;;GA;;;SY)"));
+        let iu = PIPE_SDDL
+            .split('(')
+            .find(|a| a.ends_with(";IU)"))
+            .expect("an IU entry");
+        let mask = u32::from_str_radix(iu.split(';').nth(2).unwrap().trim_start_matches("0x"), 16)
+            .unwrap();
+        assert_eq!(
+            mask & 0x4,
+            0,
+            "FILE_CREATE_PIPE_INSTANCE must not be granted"
+        );
+        for who in ["WD", "AN", "NU", "BU", "AU"] {
+            assert!(!PIPE_SDDL.contains(&format!(";;;{who})")), "{who}");
+        }
+        assert_eq!(PIPE_SDDL.matches("(A;").count(), 2);
+    }
+}
