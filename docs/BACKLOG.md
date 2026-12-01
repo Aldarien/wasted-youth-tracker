@@ -191,9 +191,9 @@ database run only against a disposable test DB (never the dev DB).
 - P3-10.2 Flush the queue in order after reconnect; idempotent keys so the server can dedupe.
 - P3-10.3 Cache limits and the account-to-child mapping; enforce from cache while offline.
 
-### P3-11 Server: offline batch support (after: P2-2)
-- P3-11.1 Accept batches with client timestamps on `/v1/rx`; reject clock skew over a limit.
-- P3-11.2 Idempotency key dedupe (migration + test).
+### P3-11 Server: offline batch support (after: P2-2) (`feature/server-batch`, done)
+- P3-11.1 Accept batches (`idempotency_key` + `samples[{ts, windows}]`) on `/v1/rx`; reject clock skew over `RX_BATCH_MAX_SKEW_SECONDS` and samples older than `RX_BATCH_MAX_AGE_SECONDS` (`clock_skew`, `sample_too_old`).
+- P3-11.2 Idempotency key dedupe: `rx_batches` table (created by `DatabaseInitializer`), claimed in the same transaction as the samples; replay answers 200 with `batch.duplicate`.
 
 ### P3-12 Installer (`feature/client-installer`, written and unit tested; the MSI itself is unbuilt/untested, see `client-rs/crates/installer/MANUAL-CHECKS.md` MI-*; design in `docs/client-installer.md`, parent guide `docs/installing-client.md`)
 - P3-12.1 `cargo-wix` MSI: installs service + helper, registers the service, autostart, `%ProgramData%` ACLs. (done: `wix/main.wxs`, `scripts/build-msi.ps1`, `.github/workflows/client-msi.yml`; not built on Windows)

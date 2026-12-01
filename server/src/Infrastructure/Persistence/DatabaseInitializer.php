@@ -199,6 +199,17 @@ class DatabaseInitializer
             . 'KEY request_nonces_expires (expires_at) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // Idempotency keys of /v1/rx batches (docs/api/v1.md section 4.3): a replayed batch is
+        // recognised and not recorded twice. Scoped per device; pruned after the retention window.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS rx_batches ('
+            . 'device_id INT NOT NULL, '
+            . 'idempotency_key VARCHAR(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (device_id, idempotency_key), '
+            . 'KEY rx_batches_expires (expires_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         // Failed sign-ins, for the login lockout. CREATE IF NOT EXISTS is also the upgrade path.
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS login_attempts ('

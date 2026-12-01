@@ -136,6 +136,8 @@ components:
               type: string
               enum:
                 - invalid_request
+                - clock_skew
+                - sample_too_old
                 - signature_missing
                 - signature_malformed
                 - timestamp_out_of_window
@@ -220,7 +222,13 @@ components:
         process: { type: string }
     RxRequest:
       type: object
-      required: [account, last_error, windows]
+      description: |
+        Single sample (`windows`, taken now) or offline batch (`idempotency_key` + `samples`).
+        Exactly one of `windows` and `samples` is allowed; see "Offline batches" in docs/api/v1.md.
+      required: [account, last_error]
+      oneOf:
+        - required: [windows]
+        - required: [idempotency_key, samples]
       properties:
         account:
           type: object
@@ -232,6 +240,31 @@ components:
         windows:
           type: array
           items: { $ref: "#/components/schemas/Window" }
+        idempotency_key:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{16,64}$"
+          description: Generated once per batch and reused unchanged on every retry; scoped to the device.
+        samples:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: Ascending by `ts`.
+          items:
+            type: object
+            required: [ts, windows]
+            properties:
+              ts: { type: integer, minimum: 1, description: Unix seconds on the client clock. }
+              windows:
+                type: array
+                items: { $ref: "#/components/schemas/Window" }
+    RxBatchResult:
+      type: object
+      required: [id, accepted, skipped, duplicate]
+      properties:
+        id: { type: string }
+        accepted: { type: integer, description: Samples recorded. }
+        skipped: { type: integer, description: Samples not recorded (older than recorded activity, or account unassigned/untracked). }
+        duplicate: { type: boolean, description: True when the key was already used; nothing was recorded and `windows` is empty. }
     Slot:
       type: object
       nullable: true
@@ -261,7 +294,7 @@ components:
           items: { $ref: "#/components/schemas/Limit" }
         windows:
           type: array
-          description: Same length and order as the request windows.
+          description: Same length and order as the request windows (the last sample for a batch; empty for a replayed batch).
           items:
             type: object
             required: [limit_ids]
@@ -269,3 +302,4 @@ components:
               limit_ids:
                 type: array
                 items: { type: integer }
+        batch: { $ref: "#/components/schemas/RxBatchResult" }

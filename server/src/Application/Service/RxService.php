@@ -42,6 +42,17 @@ class RxService
     {
         $classifications = $this->recordActivityService->execute($userId, $lastError, $titles, $hostnames);
 
+        return $this->snapshot($userId, $classifications);
+    }
+
+    /**
+     * Limits and time left for a child without recording anything (replayed batches, batches that
+     * only recorded earlier samples).
+     *
+     * @param \Zieren\WYT\Domain\ValueObject\ClassificationResult[] $classifications
+     */
+    public function snapshot(string $userId, array $classifications = []): RxResult
+    {
         $limitNames = [];
         foreach ($this->limitRepository->findByUser($userId) as $limit) {
             $limitNames[$limit->id] = $limit->name;

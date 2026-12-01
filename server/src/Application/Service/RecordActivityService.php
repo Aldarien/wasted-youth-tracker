@@ -32,8 +32,27 @@ class RecordActivityService
     public function execute(string $userId, string $lastError, array $titles, array $hostnames = []): array
     {
         return $this->transactionManager->run(
-            fn (): array => $this->executeWithinTransaction($userId, $lastError, $titles, $hostnames)
+            fn (): array => $this->executeWithinTransaction(
+                $userId,
+                $lastError,
+                $titles,
+                $hostnames,
+                $this->clock->now()->getTimestamp()
+            )
         );
+    }
+
+    /**
+     * Records one sample taken at $ts. The caller owns the transaction (transactions do not nest),
+     * so a whole batch commits or rolls back together. Samples must arrive in ascending $ts order.
+     *
+     * @param string[] $titles
+     * @param string[]|null[] $hostnames
+     * @return ClassificationResult[]
+     */
+    public function recordAt(int $ts, string $userId, string $lastError, array $titles, array $hostnames = []): array
+    {
+        return $this->executeWithinTransaction($userId, $lastError, $titles, $hostnames, $ts);
     }
 
     /**
@@ -41,13 +60,12 @@ class RecordActivityService
      * @param string[]|null[] $hostnames
      * @return ClassificationResult[]
      */
-    private function executeWithinTransaction(string $userId, string $lastError, array $titles, array $hostnames): array
+    private function executeWithinTransaction(string $userId, string $lastError, array $titles, array $hostnames, int $ts): array
     {
         if ($lastError) {
             $this->userRepository->updateLastError($userId, $lastError);
         }
 
-        $ts = $this->clock->now()->getTimestamp();
         $titles = array_map(fn ($t) => substr($t, 0, 256), $titles);
         $hostnames = array_pad(array_map(fn ($h) => $h === null ? null : substr($h, 0, 256), $hostnames), count($titles), null);
 

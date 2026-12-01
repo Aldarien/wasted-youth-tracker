@@ -15,6 +15,9 @@ interface ActivityRecordRepositoryInterface
 
     public function getMaxSequence(string $userId): ?int;
 
+    /** Latest `to_ts` recorded for the user, or null when there is no activity yet. */
+    public function getLatestTimestamp(string $userId): ?int;
+
     /**
      * @param string[] $titles
      * @return array<int, array{title: string, from_ts: int}>
