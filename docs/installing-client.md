@@ -2,45 +2,101 @@
 
 The client is a small program that runs in the background on your child's Windows PC, reports
 which programs and websites are used and closes them when time is up. It is installed once, by
-you, on each PC, and every PC is tied to your server with a one-time token.
+you, on each PC, and every PC is tied to your server with a one-time token. You do not need a
+command line: the installer is a normal setup wizard.
 
-> Status: the installer (`wasted-youth-tracker.msi`) has not been tested on a real PC yet. Try
-> it on one PC first. If something looks different from this page, tell the person who maintains
-> the server.
+> Status: the installer (`wasted-youth-tracker.msi`) has not been run on a real PC yet. Try it
+> on one PC first. If a screen looks different from this page, tell the person who maintains the
+> server (they have the checklist in `docs/client-parity.md`, section 7).
 
 ## What you need
 
 * The PC runs 64-bit Windows 10 or 11, and you have an administrator account on it.
-* The address of your server, for example `https://wyt.example.org`. The PC must be able to
-  open it in a browser.
 * The installer file `wasted-youth-tracker.msi` from your server administrator. It should be
   signed: right-click the file, **Properties**, **Digital Signatures** tab. If there is no
   signature or it is not valid, do not install it.
-* A one-time **enrollment token** from the web interface (it expires after a short time and
-  works once).
+* The dashboard open in a browser (on any device), logged in as a parent. You will copy two
+  things from it: the **server address** and a one-time **enrollment token**.
 
-## Install
+## Install, step by step
 
-1. In the web interface, go to your child's devices and press **Add device**. Copy the token.
-2. On the child's PC, open **Windows Terminal** or **PowerShell** *as administrator* (right-click,
-   *Run as administrator*).
-3. Run (replace the server and token, and the path of the file):
+**1. Get the two values.** In the dashboard open your child's devices and press **Add device**.
+The page that opens shows the **enrollment token** (shown only once, valid for 24 hours, works
+once) and below it the **server address** in its own box. Keep this page open; on the child's PC
+you will paste both. (Tip: open the dashboard on the child's PC itself, then copy and paste
+between two browser tabs and the installer.)
 
-   ```powershell
-   msiexec /i C:\Users\You\Downloads\wasted-youth-tracker.msi SERVER=https://wyt.example.org ENROLL_TOKEN=PASTE-TOKEN-HERE
-   ```
+**2. Start the installer.** On the child's PC double-click `wasted-youth-tracker.msi`.
+Windows asks "Do you want to allow this app to make changes?" (**Yes**). With a standard
+(non-administrator) account Windows asks for an administrator's password instead; if you cancel
+nothing is installed. If you see *"must be installed or removed by a Windows administrator"*,
+right-click the file and choose **Run as administrator**, or sign in as an administrator.
 
-   Add `/qn` to see no windows at all. The token is only used by the installer and is not
-   written to any file or log. Because it is typed on a command line, clear the history afterwards
-   (`Clear-History`; close the window).
-4. Wait for the installer to finish. If it says **"could not enroll this PC"**, read the reason:
-   *token already used* or *expired*: make a new token; *server cannot be reached*: check the
-   address and the internet connection. Nothing is left behind when the installer fails.
-5. In the web interface, the device should appear within a minute and show "last seen".
+**3. Welcome page.** Press **Next**.
 
-The protection starts at once and also after every restart, even when nobody is logged in. Windows
-may show a SmartScreen/Defender message the first time for an unsigned or newly released file:
-a **signed** file with the publisher shown is expected; an unknown publisher is not.
+**4. "Connect this PC to your server".** Two boxes:
+
+* *Server address*: paste the address from the "Add device" page, for example
+  `https://wyt.example.org`.
+* *Enrollment token*: paste the token.
+
+Press **Next**. The installer now checks, **before installing anything**, that:
+
+| If you see ... | It means | What to do |
+|---|---|---|
+| "Please enter the server address ..." | The first box is empty. | Paste the address. |
+| "The server address must start with https:// ..." | A part is missing or the address has spaces. | Copy it again from the page. |
+| "That looks like the server address, not the token" | The address was pasted in the token box. | Paste the long code instead. |
+| "The token must not contain spaces ..." / "does not look like a complete enrollment token" | Part of the token was copied, or extra words. | Copy exactly the token (the copy button, or select all of it). |
+| "This PC cannot reach the server ..." | No internet, wrong address, or a PC clock so wrong that `https` fails. | Open the address in the browser on this PC. If it does not open there either, fix the connection or the date and time. |
+| "The address answered, but it does not look like a Wasted Youth Tracker server" | The address is of another website (a path such as `/wyt` may be missing). | Use the address exactly as shown on the "Add device" page. |
+
+The pop-up has an **OK** button and you stay on the page to fix the value. The installer cannot
+tell you now whether the token is still valid: it works only once, so checking it would use it up.
+That is decided at the end (step 6).
+
+**5. Ready to install.** Press **Install**.
+
+**6. Installing and connecting.** Progress bar. At the very end the installer uses the token to
+connect the PC to your server. If that is refused, a message tells you why in plain words and
+**nothing stays installed**:
+
+| Message | Meaning | What to do |
+|---|---|---|
+| "This enrollment token is wrong or was already used" | Tokens work once. | Press **Add device** in the dashboard again for a new token, run the installer again. |
+| "This enrollment token has expired" | Tokens last 24 hours. | Same: get a new token. |
+| "The date or time of this PC is wrong" | The server refuses a PC whose clock is off by more than a few minutes. | Windows Settings, *Time & language*: turn on *Set time automatically*, pick the right time zone, run the installer again. |
+| "This PC cannot reach the server" | The connection dropped after the check. | Check the connection and run the installer again. The token is still valid unless the server said otherwise. |
+| "The server asked to slow down" | Too many attempts in a short time. | Wait a minute and try again. |
+
+After the message Windows may add a second page saying the setup "ended prematurely": that is
+expected, nothing was installed. For a technical person the message ends with a "Technical
+detail" line that is safe to share (it never contains the token).
+
+**7. Final page.** It says what to do next and offers **Open the dashboard in my web browser**
+(ticked by default). Press **Finish**. Then, in the dashboard:
+
+1. The PC appears under Devices within about a minute and shows "last seen".
+2. For **each Windows account** on that PC choose which child it belongs to, or leave the
+   account **untracked** (for example your own). Accounts that are not assigned are not tracked.
+
+The protection starts at once and after every restart, even when nobody is logged in. Windows may
+show a SmartScreen/Defender message the first time for an unsigned or newly released file: a
+**signed** file with the publisher shown is expected; an unknown publisher is not.
+
+### Installing without windows (administrators)
+
+The same two values can be given on the command line; the wizard is then skipped:
+
+```powershell
+msiexec /i C:\Users\You\Downloads\wasted-youth-tracker.msi /qn SERVER=https://wyt.example.org ENROLL_TOKEN=PASTE-TOKEN-HERE
+```
+
+The "Add device" page shows this line ready to copy under *Installing without windows*. With
+`/qn` nothing is displayed; add `/l*v install.log` to get a log (the token is masked in it) and
+read the "Technical detail" line. Failures return exit code 1603 (a rolled back install). The
+token is only used by the installer and is not written to any file or log. Because it is typed
+on a command line, clear the history afterwards (`Clear-History`; close the window).
 
 ## Several PCs, shared PCs
 
@@ -49,43 +105,56 @@ which child is set in the web interface, not on the PC.
 
 ## Update
 
-Install the newer `.msi` the same way, **without** `SERVER` and `ENROLL_TOKEN`:
-
-```powershell
-msiexec /i C:\Users\You\Downloads\wasted-youth-tracker.msi
-```
-
-The PC keeps its identity: no new token is needed and it stays in the web interface as the same
-device.
+Double-click the newer `.msi`. The wizard asks nothing (the PC already knows your server) and
+keeps its identity: no new token is needed and it stays in the web interface as the same device.
+Silent: `msiexec /i wasted-youth-tracker.msi /qn`.
 
 ## Remove it (parents only)
 
 The client cannot be uninstalled without you, even by someone with an administrator account.
 
-1. In the web interface, open the device and press **Uninstall code**. You get a short code
-   (for example `K7QM2-9XWPD`). It works once and expires after 30 minutes.
-2. On the PC, in an administrator PowerShell:
+**1. Get the code.** In the dashboard open the devices page, find the PC and press **Uninstall
+code**. A short code appears once (for example `K7QM2-9XWPD`). It works once and expires after 30
+minutes. Pressing the button again replaces the old code.
 
-   ```powershell
-   msiexec /x C:\Users\You\Downloads\wasted-youth-tracker.msi UNINSTALL_CODE=K7QM2-9XWPD
-   ```
+**2. Start the removal on the PC**, any of these ways:
 
-   (Use the same `.msi` version that is installed.) If the code is wrong, expired or missing,
-   the program stays installed and keeps running. The device then shows as "uninstalled" in the
-   web interface.
+* **Windows Settings**: *Apps*, *Installed apps*, **Wasted Youth Tracker**, *Uninstall*.
+* Double-click the installed `.msi` again and choose **Remove**.
+* Silent: `msiexec /x C:\Users\You\Downloads\wasted-youth-tracker.msi /qn UNINSTALL_CODE=K7QM2-9XWPD`.
+  (Use the same `.msi` version that is installed.)
 
-"Apps & features" in Windows Settings cannot ask for the code, so it will refuse; use the command.
+**3. "Only a parent can remove this program".** The installer window asks for the uninstall
+code and explains where to get it (what you did in step 1). Type or paste the code and press
+**Next**, then **Remove**. The case and the dash do not matter.
+
+If something is wrong nothing is removed and the protection keeps running:
+
+| Message | What to do |
+|---|---|
+| "Please enter the uninstall code ..." / "does not look like an uninstall code" | Copy the code again from the devices page. |
+| "The uninstall code is wrong or was already used" | Press **Uninstall code** again for a new one. Five wrong tries cancel a code. |
+| "The uninstall code has expired" | Same: get a new code (they last 30 minutes). |
+| "This PC cannot reach the server" | See below. |
+| "The date or time of this PC is wrong" | Fix the clock in Windows Settings and try again. |
+| "The server no longer accepts this PC" | The device was revoked or deleted in the dashboard. Ask whoever runs the server. |
+| "Only a parent can remove Wasted Youth Tracker" (silent run) | You ran `/x` without `UNINSTALL_CODE`. |
+
+The final page says the program was removed. In the dashboard the device now shows as
+"uninstalled"; you can delete it there.
 
 **If the PC is offline.** The code is checked by the server, so the PC must reach it. Connect the
-PC to any network that can reach the server (a phone hotspot is fine) and run the command again.
-There is no code that works without the server on purpose: it could be used by anybody.
-If the server no longer exists, ask whoever runs it for help removing the service by hand.
+PC to any network that can reach the server (a phone hotspot is fine) and try again; the same code
+still works if its 30 minutes have not passed. There is no code that works without the server on
+purpose: it could be used by anybody. If the server no longer exists, ask whoever ran it for help
+removing the service by hand.
 
 ## Problems
 
 | Symptom | What to do |
 |---|---|
-| "Only a parent can remove Wasted Youth Tracker" | You ran an uninstall without `UNINSTALL_CODE`. See above. |
-| Install fails, "token ..." | The token is used or expired. Make a new one. |
-| Install fails, "server cannot be reached" | Open the server address in a browser on that PC; check the date and time of the PC (certificates). |
+| Install fails with a message about the token | Used or expired. Press **Add device** for a new one. |
+| "This PC cannot reach the server" | Open the server address in a browser on that PC; check the date and time of the PC (certificates). |
+| The setup ends with only "ended prematurely" | Run it again and read the message shown before it, or give your administrator the log: `msiexec /i wasted-youth-tracker.msi /l*v install.log`. |
 | Device does not appear | Wait two minutes; check the PC has internet; ask the administrator to look at `C:\ProgramData\WYT\wyt-service.log` (readable by administrators only). |
+| Removal asks for a code but you have none | Devices page, **Uninstall code**. Only parents can see it. |

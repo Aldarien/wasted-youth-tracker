@@ -202,6 +202,8 @@ database run only against a disposable test DB (never the dev DB).
 - P3-12.4 Code signing in CI (secret in the CI vault; the server never holds the key). (done: `sign.ps1`, secrets `WINDOWS_SIGN_PFX_BASE64`/`_PASSWORD`; unsigned builds are labelled)
 - P3-12.5 Upgrade path: in-place MSI upgrade keeps the key and device id. (done by design: `MajorUpgrade`, no component owns `%ProgramData%\WYT`; verify with MI-10)
 - P3-12.6 Server: `POST /devices/{id}/uninstall-code` (parent session + CSRF, audited, button in the devices list, hashed single-use 30 min code) and the device-signed `POST /v1/uninstall` (consumes the code, revokes the device, five wrong guesses burn it). Done: `docs/api/v1.md` 4.4, OpenAPI, shared fixture `uninstall.json` (PHP and Rust replay), unit/integration tests, `e2e/run.sh` step with `wyt-devclient uninstall`.
+- P3-12.7 Friendly install and uninstall for parents (done, unbuilt): WixUI wizard `WytUI` (server + token page with checks and `/health`, final page with next steps and dashboard link, uninstall-code page also for Apps and features), plain-language errors for wrong/used/expired token, clock skew, unreachable server, bad/expired uninstall code, no admin rights (`friendly.rs`), "Add device" page shows the server address and the silent `msiexec` line; `scripts/check-wix.py` static check; rows MI-25..MI-40. Decision and bootstrapper comparison in `docs/client-installer.md`.
+- P3-12.8 After the first Windows run: fix what MI-25..MI-40 show (stock dialog ids, Apps and features path, `/health` blocking time); consider a dedicated `FatalError` text so "ended prematurely" is not the last thing a parent reads.
 
 ### P3-13 One-click bootstrapper (optional, after: P3-12)
 - P3-13.1 Tiny signed bootstrapper that reads the token from the Authenticode unsigned-attribute area.
@@ -209,7 +211,7 @@ database run only against a disposable test DB (never the dev DB).
 - P3-13.3 "Download installer" button in the UI.
 
 ### P3-14 Parity sign-off and AHK retirement (after: P3-1 to P3-12)
-- P3-14.1 Manual checklist on a real Windows PC, recorded in `docs/client-parity.md`. (Checklist assembled there, 108 rows plus a CB coverage map and sign-off table; it has not been run yet. `ShutdownTime` CB-160..165 has no manual row: decide in section 8.)
+- P3-14.1 Manual checklist on a real Windows PC, recorded in `docs/client-parity.md`. (Checklist assembled there, 124 rows plus a CB coverage map and sign-off table; it has not been run yet. `ShutdownTime` CB-160..165 has no manual row: decide in section 8.)
 - P3-14.2 Fix gaps found; re-run only failed rows.
 - P3-14.3 Delete `client/` (AHK script, `wasted.ini.example`, `snippets/`).
 - P3-14.4 Remove the legacy endpoints (P2-5).
