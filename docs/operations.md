@@ -94,3 +94,76 @@ rather than 404.
 CI (`.github/workflows/docker-image.yml`) builds the production target on pull requests touching
 `server/**` or `deploy/**`, runs the checks above and `verify-prod-image.sh`; on `v*` tags it then
 publishes to GHCR.
+
+## Container runtime: hardening, sessions, secrets, jobs
+
+### Read-only root filesystem and writable paths
+
+The application never writes under `/app`. Two things are written at runtime, both under the
+system temp directory by default, so a `tmpfs` (Podman `Tmpfs=/tmp`) or `emptyDir` (Kubernetes)
+mounted at `/tmp` is all that is needed:
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `LOG_DIRECTORY` | `/tmp/wyt/logs` | rotating JSON file log; set it **empty** to disable the file log |
+| `LOG_STDERR` | `true` (image: set) | JSON log lines on stderr (journald / `kubectl logs`); the real log |
+| `TWIG_CACHE_DIR` | `/tmp/wyt/twig` | compiled templates; set it **empty** to disable the cache |
+
+At start-up `StartupHealthCheck` checks every directory the process needs (the two above, plus the
+PHP session directory when `SESSION_DRIVER=file`) and fails with a message naming the setting, the
+path and the uid, for example `LOG_DIRECTORY (/tmp/wyt/logs) does not exist and cannot be created
+as uid 10001. Mount a writable volume or tmpfs there ...`. Verified in Docker with
+`--read-only` and no `/tmp` tmpfs (`scripts/verify-prod-image.sh`).
+
+Recommended container hardening (used by `deploy/quadlet` and `deploy/k8s`): non-root UID 10001,
+read-only root filesystem, `--cap-drop=ALL` (`DropCapability=ALL` / `capabilities.drop: [ALL]`),
+`--security-opt no-new-privileges` (`NoNewPrivileges=true` / `allowPrivilegeEscalation: false`),
+seccomp `RuntimeDefault`, and memory limits (php-fpm 256 MiB, nginx 128 MiB in the Kubernetes
+manifests; `MemoryMax=` / `PodmanArgs=--memory` for Quadlet if you want a ceiling).
+
+### Parent sessions (`SESSION_DRIVER`)
+
+`file` (default for the dev flow) keeps PHP file sessions; `database` stores them in the
+`sessions` table, so any replica can serve any request and a restart does not log parents out.
+The production image sets `SESSION_DRIVER=database`. Sessions live 8 hours; expired rows are never
+read and are deleted by PHP's own garbage collection and by `bin/prune.php`. Parent session
+cookies are random ids; the table holds the session data only (parent id, CSRF token).
+
+### Secrets: `*_FILE`
+
+Any setting `NAME` also accepts `NAME_FILE=/path/to/file`; the file contents (trailing newline
+removed) become the value. Setting both `NAME` and `NAME_FILE` is an error, an unreadable file
+fails start-up with a message naming the variable and path. Only `DB_PASS` is secret today.
+
+- **Podman**: `printf '%s' 'pw' | podman secret create wyt-db-password -`, then either
+  `Secret=wyt-db-password,type=env,target=DB_PASS` (what the Quadlet units use) or a file mount
+  `Secret=wyt-db-password,target=/run/secrets/db_pass` plus `Environment=DB_PASS_FILE=/run/secrets/db_pass`.
+- **Kubernetes**: `kubectl create secret generic wyt-secrets --from-literal=DB_PASS=...`, then
+  either `valueFrom.secretKeyRef` (what the manifests use) or mount the Secret as a volume at
+  `/run/secrets/wyt` and set `DB_PASS_FILE=/run/secrets/wyt/DB_PASS`. Restart the pods after rotating
+  the Secret either way (the value is read once per php-fpm request but pooled DB connections and
+  running workers are not guaranteed to pick it up).
+- Compose / Docker: `secrets:` mounts to `/run/secrets/<name>`; set `DB_PASS_FILE` to it.
+
+### One-shot jobs
+
+All jobs run the same image with the same environment as the app.
+
+| Job | Command | Schedule (shipped units) |
+|-----|---------|--------------------------|
+| Migrate | `php bin/migrate.php` (idempotent; `--check` is read-only and exits 1 when the database is unreachable or tables are missing) | before the app starts (Quadlet `wyt-migrate`, Kubernetes init container) |
+| Prune | `php bin/prune.php [--before=YYYY-MM-DD]` deletes expired sessions, then prunes activity and old log files older than the retention policy set in the admin UI (or `--before`); with no policy and no `--before` only sessions are deleted | daily 03:10 (`wyt-prune.timer`, `CronJob wyt-prune`) |
+| Backup | `bin/backup.sh` in the `mysql:8.0` image | daily 03:30 (`wyt-backup.timer`, `CronJob wyt-backup`) |
+| Weekly report | not implemented (backlog P4-1) | - |
+
+All of them exit non-zero with a one-line message on stderr on failure, and are safe to re-run.
+
+### Web tier decision (P6-2)
+
+Two containers, not one: php-fpm (the app image) and `nginx-unprivileged` (port 8080), in separate
+Quadlet units or the same Kubernetes pod (`127.0.0.1:9000`). No supervisor process is needed and
+each container gets its own limits and health checks. The nginx image is the stock one; the
+static files are copied out of the app image into a shared volume at start (`wyt-assets` unit /
+`assets` init container), which avoids a second image to build and keeps the files in sync with
+the app version. Assets are not fingerprinted, so they are cached for 7 days rather than a year.
+`/health` and `/ready` are both passed to PHP (`/health` does not touch the database).
