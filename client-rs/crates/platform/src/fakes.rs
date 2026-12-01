@@ -18,6 +18,8 @@ pub struct FakeWindow {
     pub id: u64,
     pub title: String,
     pub pid: u32,
+    /// Terminal-services session the window is on (`None`: seen from every session filter).
+    pub session: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +68,17 @@ impl FakeDesktop {
             id,
             title: title.to_owned(),
             pid,
+            session: None,
         });
+        self
+    }
+
+    /// Like [`Self::add_window`], on the given Terminal-services session.
+    pub fn add_window_in_session(&self, id: u64, title: &str, pid: u32, session: u32) -> &Self {
+        self.add_window(id, title, pid);
+        if let Some(w) = self.st().windows.iter_mut().find(|w| w.id == id) {
+            w.session = Some(session);
+        }
         self
     }
 
@@ -126,10 +138,15 @@ impl FakeDesktop {
 
 impl WindowEnumerator for FakeDesktop {
     fn windows(&self) -> Result<Vec<RawWindow>> {
+        self.windows_in_sessions(&[])
+    }
+
+    fn windows_in_sessions(&self, sessions: &[u32]) -> Result<Vec<RawWindow>> {
         let st = self.st();
         Ok(st
             .windows
             .iter()
+            .filter(|w| sessions.is_empty() || w.session.is_some_and(|s| sessions.contains(&s)))
             .map(|w| RawWindow {
                 id: w.id,
                 title: w.title.clone(),
@@ -191,6 +208,7 @@ impl ProcessLister for FakeDesktop {
             .map(|p| ProcessInfo {
                 pid: p.pid,
                 name: p.name.clone(),
+                session: None,
             })
             .collect())
     }
