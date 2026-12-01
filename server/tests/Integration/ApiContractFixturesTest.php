@@ -17,7 +17,7 @@ use Zieren\WYT\Infrastructure\Clock\FrozenClock;
  */
 final class ApiContractFixturesTest extends WebTestCase
 {
-    private const FILES = ['enroll', 'config', 'rx'];
+    private const FILES = ['enroll', 'config', 'rx', 'rx-batch'];
 
     /** @return array<string, mixed> */
     private static function load(string $file): array
@@ -88,6 +88,7 @@ final class ApiContractFixturesTest extends WebTestCase
         foreach ([
             'invalid_request', 'signature_missing', 'timestamp_out_of_window', 'unknown_device', 'device_revoked',
             'bad_signature', 'nonce_replayed', 'token_invalid', 'token_expired', 'key_already_enrolled',
+            'clock_skew', 'sample_too_old',
         ] as $code) {
             $this->assertContains($code, $codes, "no fixture case for $code");
         }
@@ -155,6 +156,13 @@ final class ApiContractFixturesTest extends WebTestCase
                 'created_at' => $now - 100,
                 'expires_at' => $token['expires_at'],
                 'used_at' => $token['used_at'],
+            ]);
+        }
+        foreach ($state['batch_keys'] ?? [] as $key) {
+            $this->connection->insert('rx_batches', [
+                'device_id' => $key['device_id'],
+                'idempotency_key' => $key['key'],
+                'expires_at' => $key['expires_at'],
             ]);
         }
         foreach ($state['nonces'] ?? [] as $nonce) {

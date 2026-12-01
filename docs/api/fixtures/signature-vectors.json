@@ -40,6 +40,17 @@
             "body_sha256": "8e56e2b880bb4eb45d822eae2a7663478fc252166ffb096e6a43e714b86a692b",
             "canonical_string": "WYT-V1\nPOST\n/v1/rx\n1767225600\npaWlpaWlpaWlpaWlpaWlpQ\n8e56e2b880bb4eb45d822eae2a7663478fc252166ffb096e6a43e714b86a692b",
             "signature": "DmgXKjHpxg1uzF2u7jBW_XV0O7xTrnih54o2WpnrR4qtHoIJ2xbHP76IY8Wn9P1IeEftW6P2730PlxydCNGiAg"
+        },
+        {
+            "name": "rx_post_batch",
+            "method": "POST",
+            "path": "/v1/rx",
+            "timestamp": "1767225600",
+            "nonce": "Dg4ODg4ODg4ODg4ODg4ODg",
+            "body": "{\"account\":{\"sid\":\"S-1-5-21-1-2-3-1001\",\"name\":\"kevin\"},\"last_error\":\"\",\"idempotency_key\":\"batch-0123456789ab\",\"samples\":[{\"ts\":1767225540,\"windows\":[{\"title\":\"Notepad\",\"hostname\":null,\"process\":\"notepad.exe\"}]},{\"ts\":1767225555,\"windows\":[{\"title\":\"YouTube - Mozilla Firefox\",\"hostname\":\"www.youtube.com\",\"process\":\"firefox.exe\"}]}]}",
+            "body_sha256": "64a4dba3c720ff70c7d233428ae450f5c1b078d5095bb25223b2646ca7de4321",
+            "canonical_string": "WYT-V1\nPOST\n/v1/rx\n1767225600\nDg4ODg4ODg4ODg4ODg4ODg\n64a4dba3c720ff70c7d233428ae450f5c1b078d5095bb25223b2646ca7de4321",
+            "signature": "mUrqeafsRha4-seUPOtxxOZb2BcWiW3Q3L25rw01ymSdS5K0WoXsboZ90iTlWIh_QM6131QmNvjB1qObiVPZAQ"
         }
     ]
 }

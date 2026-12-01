@@ -105,7 +105,172 @@ final class RxV1ParityTest extends IntegrationTestCase
                 new \Zieren\WYT\Infrastructure\Persistence\PdoDeviceAccountRepository($this->connection),
                 new PdoDeviceRepository($this->connection),
                 $this->clock
+            ),
+            new \Zieren\WYT\Application\Service\RxBatchService(
+                $this->clock,
+                $rx,
+                new RecordActivityService(
+                    $this->clock,
+                    new ClassificationService(new PdoClassificationRepository($this->connection), $mapping),
+                    $activity,
+                    $users,
+                    $config,
+                    $transactions
+                ),
+                $activity,
+                $users,
+                new \Zieren\WYT\Infrastructure\Persistence\PdoBatchKeyStore($this->connection),
+                $transactions,
+                PostRxV1Action::DEFAULT_MAX_AGE_SECONDS
             )
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array{int, array<string, mixed>}
+     */
+    private function post(array $body): array
+    {
+        $response = ($this->v1)(
+            (new ServerRequest('POST', '/v1/rx'))
+                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, $this->device)
+                ->withBody(Stream::create(json_encode($body, JSON_THROW_ON_ERROR))),
+            new Response()
+        );
+        return [$response->getStatusCode(), json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR)];
+    }
+
+    /**
+     * @param array<int, array{int, string[]}> $samples [ts offset from now, titles]
+     * @return array<string, mixed>
+     */
+    private function batchBody(string $key, array $samples): array
+    {
+        $now = $this->clock->now()->getTimestamp();
+        return [
+            'account' => ['sid' => 'S-1-5-21-1-2-3-1001', 'name' => 'u1'],
+            'last_error' => '',
+            'idempotency_key' => $key,
+            'samples' => array_map(fn (array $s): array => [
+                'ts' => $now + $s[0],
+                'windows' => array_map(fn (string $t): array => ['title' => $t, 'hostname' => null, 'process' => 'a.exe'], $s[1]),
+            ], $samples),
+        ];
+    }
+
+    private function activityRows(): int
+    {
+        return (int) $this->connection->queryFirstRow('SELECT COUNT(*) AS c FROM activity')['c'];
+    }
+
+    private function totalRemaining(array $json): int
+    {
+        foreach ($json['limits'] as $limit) {
+            if ($limit['id'] === $this->totalLimitId) {
+                return $limit['remaining_seconds'];
+            }
+        }
+        $this->fail('total limit missing');
+    }
+
+    public function testBatchRecordsEverySampleAtItsOwnTimestamp(): void
+    {
+        $samples = [[-90, ['Notepad']], [-75, ['Notepad']], [-60, ['Notepad']], [-45, ['Minecraft']], [0, ['Minecraft']]];
+        [$status, $json] = $this->post($this->batchBody('batch-key-0000001', $samples));
+
+        $this->assertSame(200, $status);
+        $this->assertSame(
+            ['id' => 'batch-key-0000001', 'accepted' => 5, 'skipped' => 0, 'duplicate' => false],
+            $json['batch']
+        );
+        $this->assertCount(1, $json['windows']);
+        $this->assertContains($this->gamesLimitId, $json['windows'][0]['limit_ids']);
+        // 90 seconds of activity were counted, not one instant.
+        $this->assertSame(3600 - 90, $this->totalRemaining($json));
+    }
+
+    public function testReplayedBatchIsNotCountedTwice(): void
+    {
+        $body = $this->batchBody('batch-key-0000002', [[-30, ['Notepad']], [-15, ['Notepad']], [0, ['Notepad']]]);
+        [, $first] = $this->post($body);
+        $rows = $this->activityRows();
+        $remaining = $this->totalRemaining($first);
+        $this->assertSame(3600 - 30, $remaining);
+
+        // The client lost the response and retries later with the same key.
+        $this->clock->advance(20);
+        [$status, $second] = $this->post($body);
+
+        $this->assertSame(200, $status);
+        $this->assertSame(
+            ['id' => 'batch-key-0000002', 'accepted' => 0, 'skipped' => 0, 'duplicate' => true],
+            $second['batch']
+        );
+        $this->assertSame([], $second['windows']);
+        $this->assertSame($rows, $this->activityRows());
+        $this->assertSame($remaining, $this->totalRemaining($second));
+    }
+
+    public function testSamplesOlderThanRecordedActivityAreSkipped(): void
+    {
+        $this->post($this->batchBody('batch-key-0000003', [[-10, ['Notepad']], [0, ['Notepad']]]));
+
+        [, $json] = $this->post($this->batchBody('batch-key-0000004', [[-120, ['Notepad']], [-60, ['Notepad']], [0, ['Notepad']]]));
+
+        $this->assertSame(['id' => 'batch-key-0000004', 'accepted' => 1, 'skipped' => 2, 'duplicate' => false], $json['batch']);
+    }
+
+    public function testSampleAheadOfTheServerClockRejectsTheWholeBatch(): void
+    {
+        [$status, $json] = $this->post($this->batchBody('batch-key-0000005', [[-30, ['Notepad']], [121, ['Notepad']]]));
+
+        $this->assertSame(400, $status);
+        $this->assertSame('clock_skew', $json['error']['code']);
+        $this->assertSame('samples[1].ts', $json['error']['details']['field']);
+        $this->assertSame($this->clock->now()->getTimestamp(), $json['error']['details']['server_time']);
+        $this->assertSame(0, $this->activityRows());
+        // Nothing was claimed: the corrected batch is accepted with the same key.
+        [$status, $json] = $this->post($this->batchBody('batch-key-0000005', [[-30, ['Notepad']], [120, ['Notepad']]]));
+        $this->assertSame(200, $status);
+        $this->assertFalse($json['batch']['duplicate']);
+    }
+
+    public function testSampleOlderThanTheMaximumAgeRejectsTheBatch(): void
+    {
+        [$status, $json] = $this->post($this->batchBody(
+            'batch-key-0000006',
+            [[-PostRxV1Action::DEFAULT_MAX_AGE_SECONDS - 1, ['Notepad']]]
+        ));
+
+        $this->assertSame(400, $status);
+        $this->assertSame('sample_too_old', $json['error']['code']);
+    }
+
+    public function testSamePatternKeyOfAnotherDeviceIsIndependent(): void
+    {
+        $store = new \Zieren\WYT\Infrastructure\Persistence\PdoBatchKeyStore($this->connection);
+        $this->assertTrue($store->claim(1, 'same-key-0000000x', 2000, 1000));
+        $this->assertTrue($store->claim(2, 'same-key-0000000x', 2000, 1000));
+        $this->assertFalse($store->claim(1, 'same-key-0000000x', 2000, 1001));
+        // Expired keys are purged, so the key can be claimed again.
+        $this->assertTrue($store->claim(1, 'same-key-0000000x', 4000, 2001));
+    }
+
+    public function testInvalidBatchBodiesListTheFields(): void
+    {
+        [$status, $json] = $this->post([
+            'account' => ['sid' => 'S-1', 'name' => 'u1'],
+            'last_error' => '',
+            'idempotency_key' => 'short',
+            'windows' => [],
+            'samples' => [['ts' => 'x', 'windows' => [['title' => 'a']]]],
+        ]);
+
+        $this->assertSame(400, $status);
+        $this->assertSame(
+            ['idempotency_key', 'windows', 'samples[0].ts', 'samples[0].windows[0].hostname', 'samples[0].windows[0].process'],
+            $json['error']['details']['fields']
         );
     }
 

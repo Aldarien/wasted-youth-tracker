@@ -270,6 +270,51 @@ return [
                 get(\Zieren\WYT\Domain\Repository\OverrideRepositoryInterface::class)
             ),
 
+    \Zieren\WYT\Domain\Repository\BatchKeyStoreInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoBatchKeyStore::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Application\Service\RxBatchService::class =>
+        static function (
+            \Zieren\WYT\Domain\Clock $clock,
+            \Zieren\WYT\Application\Service\RxService $rx,
+            \Zieren\WYT\Application\Service\RecordActivityService $record,
+            \Zieren\WYT\Domain\Repository\ActivityRecordRepositoryInterface $activity,
+            \Zieren\WYT\Domain\Repository\UserRepositoryInterface $users,
+            \Zieren\WYT\Domain\Repository\BatchKeyStoreInterface $keys,
+            \Zieren\WYT\Domain\Repository\TransactionManagerInterface $transactions,
+            EnvironmentConfig $config
+        ): \Zieren\WYT\Application\Service\RxBatchService {
+            return new \Zieren\WYT\Application\Service\RxBatchService(
+                $clock,
+                $rx,
+                $record,
+                $activity,
+                $users,
+                $keys,
+                $transactions,
+                $config->getPositiveInt('RX_BATCH_MAX_AGE_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_AGE_SECONDS)
+            );
+        },
+
+    \Zieren\WYT\Application\Action\V1\PostRxV1Action::class =>
+        static function (
+            \Zieren\WYT\Application\Service\RxService $rx,
+            \Zieren\WYT\Domain\Clock $clock,
+            \Zieren\WYT\Application\Service\DeviceAccountService $accounts,
+            \Zieren\WYT\Application\Service\RxBatchService $batches,
+            EnvironmentConfig $config
+        ): \Zieren\WYT\Application\Action\V1\PostRxV1Action {
+            return new \Zieren\WYT\Application\Action\V1\PostRxV1Action(
+                $rx,
+                $clock,
+                $accounts,
+                $batches,
+                $config->getPositiveInt('RX_BATCH_MAX_SKEW_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_SKEW_SECONDS),
+                $config->getPositiveInt('RX_BATCH_MAX_AGE_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_AGE_SECONDS)
+            );
+        },
+
     \Zieren\WYT\Application\Service\ClientConfigService::class =>
         create(\Zieren\WYT\Application\Service\ClientConfigService::class)
             ->constructor(get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class)),

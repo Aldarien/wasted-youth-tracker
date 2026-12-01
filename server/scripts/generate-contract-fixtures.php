@@ -292,6 +292,13 @@ $rxBodyFor = static fn (string $accountSid, string $name, array $windows): strin
     ["account" => ["sid" => $accountSid, "name" => $name], "last_error" => "", "windows" => $windows],
     JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
 );
+$batchBody = static fn (string $key, array $samples): string => json_encode(
+    [
+        'account' => ['sid' => $sid, 'name' => 'kevin'], 'last_error' => '', 'idempotency_key' => $key,
+        'samples' => array_map(static fn (array $s): array => ['ts' => $s[0], 'windows' => $s[1]], $samples),
+    ],
+    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+);
 $notepad = ['title' => 'Notepad', 'hostname' => null, 'process' => 'notepad.exe'];
 $youtube = ['title' => 'YouTube - Mozilla Firefox', 'hostname' => 'www.youtube.com', 'process' => 'firefox.exe'];
 $rx = static fn (array $c): array => $c + ['method' => 'POST', 'target' => '/v1/rx', 'device' => 1];
@@ -401,6 +408,65 @@ $files['rx'] = [
             'nonce' => 9, 'body' => $rxBody([$notepad]),
             'state' => ['nonces' => [['device_id' => 1, 'nonce' => $nonce(9), 'expires_at' => NOW + 100]]],
             'response' => $error(401, 'nonce_replayed'),
+        ]),
+    ]),
+];
+
+// Offline batches live in their own file: the Rust client replays rx.json case by case and has no
+// batch support until P3-10, which will add its own replay of this file.
+$files['rx-batch'] = [
+    'description' => 'POST /v1/rx offline batches (docs/api/v1.md section 4.3, "Offline batches"): idempotency key, client timestamps, clock skew limits (120 s ahead, 3 days old).',
+    'state' => $rxState,
+    'cases' => array_map($build, [
+        $rx([
+            'name' => 'rx_batch_three_samples', 'description' => 'An offline batch of samples at NOW-30, NOW-15 and NOW. They are recorded at their own timestamps (the fixture clock is 00:00 UTC, so the earlier ones fall on the previous day and today stays at 3600); windows[] mirrors the last sample.',
+            'nonce' => 30, 'body' => $batchBody('batch-fixture-0001', [[NOW - 30, [$notepad]], [NOW - 15, [$notepad]], [NOW, [$notepad]]]),
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'mapped'],
+                'limits' => [$totalLimit],
+                'windows' => [['limit_ids' => [1]]],
+                'batch' => ['id' => 'batch-fixture-0001', 'accepted' => 3, 'skipped' => 0, 'duplicate' => false],
+            ]],
+        ]),
+        $rx([
+            'name' => 'rx_batch_replayed', 'description' => 'The same idempotency key again (the client lost the response): nothing is recorded, the current limits come back and windows is empty.',
+            'nonce' => 31, 'body' => $batchBody('batch-fixture-0002', [[NOW - 30, [$notepad]], [NOW, [$notepad]]]),
+            'state' => ['batch_keys' => [['device_id' => 1, 'key' => 'batch-fixture-0002', 'expires_at' => NOW + 345600]]],
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'mapped'],
+                'limits' => [$totalLimit],
+                'windows' => [],
+                'batch' => ['id' => 'batch-fixture-0002', 'accepted' => 0, 'skipped' => 0, 'duplicate' => true],
+            ]],
+        ]),
+        $rx([
+            'name' => 'rx_batch_unassigned', 'description' => 'A batch for an unassigned account records nothing; every sample counts as skipped.',
+            'nonce' => 32, 'body' => $batchBody('batch-fixture-0003', [[NOW - 15, [$notepad]], [NOW, [$notepad]]]),
+            'state' => ['devices' => [['id' => 1, 'name' => 'Kevin PC', 'public_key' => $client['public_key'], 'default_user_id' => null, 'revoked' => false]]],
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'unassigned'], 'limits' => [],
+                'windows' => [['limit_ids' => []]],
+                'batch' => ['id' => 'batch-fixture-0003', 'accepted' => 0, 'skipped' => 2, 'duplicate' => false],
+            ]],
+        ]),
+        $rx([
+            'name' => 'rx_batch_clock_skew', 'description' => 'A sample more than 120 s ahead of the server clock rejects the whole batch.',
+            'nonce' => 33, 'body' => $batchBody('batch-fixture-0004', [[NOW - 15, [$notepad]], [NOW + 121, [$notepad]]]),
+            'response' => $error(400, 'clock_skew', ['server_time' => NOW, 'max_skew_seconds' => 120, 'field' => 'samples[1].ts']),
+        ]),
+        $rx([
+            'name' => 'rx_batch_sample_too_old', 'description' => 'A sample older than 3 days (259200 s) rejects the whole batch.',
+            'nonce' => 34, 'body' => $batchBody('batch-fixture-0005', [[NOW - 259201, [$notepad]]]),
+            'response' => $error(400, 'sample_too_old', ['server_time' => NOW, 'max_age_seconds' => 259200, 'field' => 'samples[0].ts']),
+        ]),
+        $rx([
+            'name' => 'rx_batch_invalid', 'description' => 'Bad key, windows next to samples, out-of-order timestamps; details.fields lists the paths.',
+            'nonce' => 35,
+            'body' => json_encode([
+                'account' => ['sid' => $sid, 'name' => 'kevin'], 'last_error' => '', 'idempotency_key' => 'short', 'windows' => [],
+                'samples' => [['ts' => NOW, 'windows' => []], ['ts' => NOW - 1, 'windows' => []]],
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'response' => $error(400, 'invalid_request', ['fields' => ['idempotency_key', 'windows', 'samples[1].ts']]),
         ]),
     ]),
 ];

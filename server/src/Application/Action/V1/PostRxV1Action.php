@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Action\V1;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Zieren\WYT\Application\Service\DeviceAccountService;
+use Zieren\WYT\Application\Service\RxBatchService;
 use Zieren\WYT\Application\Service\RxService;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
@@ -15,10 +16,18 @@ use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
  */
 class PostRxV1Action
 {
+    /** A client clock may run this far ahead of the server before a batch is rejected. */
+    public const DEFAULT_MAX_SKEW_SECONDS = 120;
+    /** Oldest sample a batch may carry (three days offline). */
+    public const DEFAULT_MAX_AGE_SECONDS = 259200;
+
     public function __construct(
         private readonly RxService $rxService,
         private readonly Clock $clock,
-        private readonly DeviceAccountService $accounts
+        private readonly DeviceAccountService $accounts,
+        private readonly RxBatchService $batches,
+        private readonly int $maxSkewSeconds = self::DEFAULT_MAX_SKEW_SECONDS,
+        private readonly int $maxAgeSeconds = self::DEFAULT_MAX_AGE_SECONDS
     ) {
     }
 
@@ -40,28 +49,81 @@ class PostRxV1Action
             );
         }
 
+        $serverTime = $this->clock->now()->getTimestamp();
+        if ($parsed->isBatch() && ($rejection = $this->checkClock($response, $parsed, $serverTime)) !== null) {
+            return $rejection;
+        }
+
         // The child comes from (authenticated device, reported SID) via the parent-edited account
         // mapping. Tracked: recorded for that child. Untracked and unassigned: nothing recorded and
         // no limits (an unassigned account is waiting for a parent, see DeviceAccountService).
-        $serverTime = $this->clock->now()->getTimestamp();
-        $account = $this->accounts->resolve($this->device($request), $parsed->sid, $parsed->accountName);
+        $device = $this->device($request);
+        $account = $this->accounts->resolve($device, $parsed->sid, $parsed->accountName);
+        $batch = null;
         if ($account->isTracked() && $account->userId !== null) {
-            $result = $this->rxService->process(
-                $account->userId,
-                $parsed->lastError,
-                $parsed->titles,
-                $parsed->hostnames
-            );
-            $payload = RxV1Response::toArray($result, $serverTime, count($parsed->titles));
+            if ($parsed->isBatch()) {
+                $outcome = $this->batches->process(
+                    (int) $device->id,
+                    (string) $parsed->idempotencyKey,
+                    $account->userId,
+                    $parsed->lastError,
+                    $parsed->samples
+                );
+                $result = $outcome->result;
+                $batch = ['id' => $parsed->idempotencyKey, 'accepted' => $outcome->accepted,
+                    'skipped' => $outcome->skipped, 'duplicate' => $outcome->duplicate];
+                $windowCount = $outcome->duplicate ? 0 : count($parsed->titles);
+            } else {
+                $result = $this->rxService->process(
+                    $account->userId,
+                    $parsed->lastError,
+                    $parsed->titles,
+                    $parsed->hostnames
+                );
+                $windowCount = count($parsed->titles);
+            }
+            $payload = RxV1Response::toArray($result, $serverTime, $windowCount);
         } else {
             $payload = RxV1Response::withoutChild(
                 $account->isUntracked() ? 'untracked' : 'unassigned',
                 $serverTime,
                 count($parsed->titles)
             );
+            if ($parsed->isBatch()) {
+                $batch = ['id' => $parsed->idempotencyKey, 'accepted' => 0,
+                    'skipped' => count($parsed->samples), 'duplicate' => false];
+            }
+        }
+        if ($batch !== null) {
+            $payload['batch'] = $batch;
         }
         $response->getBody()->write(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
+    }
+
+    /**
+     * Rejects the whole batch when a sample claims a time in the future (beyond the allowed skew)
+     * or older than the retention of idempotency keys.
+     */
+    private function checkClock(ResponseInterface $response, RxV1Request $parsed, int $serverTime): ?ResponseInterface
+    {
+        foreach ($parsed->samples as $i => $sample) {
+            if ($sample->ts > $serverTime + $this->maxSkewSeconds) {
+                return ApiError::response($response, 400, 'clock_skew', 'Sample timestamp is ahead of the server clock.', [
+                    'server_time' => $serverTime,
+                    'max_skew_seconds' => $this->maxSkewSeconds,
+                    'field' => "samples[$i].ts",
+                ]);
+            }
+            if ($sample->ts < $serverTime - $this->maxAgeSeconds) {
+                return ApiError::response($response, 400, 'sample_too_old', 'Sample timestamp is older than the server accepts.', [
+                    'server_time' => $serverTime,
+                    'max_age_seconds' => $this->maxAgeSeconds,
+                    'field' => "samples[$i].ts",
+                ]);
+            }
+        }
+        return null;
     }
 
     private function device(ServerRequestInterface $request): Device

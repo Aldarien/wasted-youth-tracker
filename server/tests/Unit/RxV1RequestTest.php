@@ -26,6 +26,58 @@ final class RxV1RequestTest extends TestCase
         $this->assertSame(['firefox.exe', 'notepad.exe'], $r->processes);
     }
 
+    public function testParsesBatchPayload(): void
+    {
+        $r = RxV1Request::parse(json_encode([
+            'account' => ['sid' => 'S-1', 'name' => 'kevin'],
+            'last_error' => '',
+            'idempotency_key' => 'abcdefghijklmnop',
+            'samples' => [
+                ['ts' => 100, 'windows' => [['title' => 'A', 'hostname' => null, 'process' => 'a.exe']]],
+                ['ts' => 100, 'windows' => [['title' => 'B', 'hostname' => 'h', 'process' => 'b.exe']]],
+            ],
+        ]));
+
+        $this->assertInstanceOf(RxV1Request::class, $r);
+        $this->assertTrue($r->isBatch());
+        $this->assertSame('abcdefghijklmnop', $r->idempotencyKey);
+        $this->assertCount(2, $r->samples);
+        $this->assertSame(100, $r->samples[1]->ts);
+        // The response mirrors the last sample.
+        $this->assertSame(['B'], $r->titles);
+    }
+
+    /**
+     * @param array<string, mixed> $override
+     * @param string[] $fields
+     */
+    #[DataProvider('invalidBatches')]
+    public function testRejectsInvalidBatches(array $override, array $fields): void
+    {
+        $base = [
+            'account' => ['sid' => 'S-1', 'name' => 'kevin'],
+            'last_error' => '',
+            'idempotency_key' => 'abcdefghijklmnop',
+            'samples' => [['ts' => 100, 'windows' => []]],
+        ];
+        $this->assertSame($fields, RxV1Request::parse(json_encode($override + $base)));
+    }
+
+    /** @return array<string, array{array<string, mixed>, string[]}> */
+    public static function invalidBatches(): array
+    {
+        return [
+            'key too short' => [['idempotency_key' => 'short'], ['idempotency_key']],
+            'key bad characters' => [['idempotency_key' => 'abcdefghijklmnop!'], ['idempotency_key']],
+            'no samples' => [['samples' => []], ['samples']],
+            'too many samples' => [['samples' => array_fill(0, 501, ['ts' => 1, 'windows' => []])], ['samples']],
+            'windows beside samples' => [['windows' => []], ['windows']],
+            'ts not an int' => [['samples' => [['ts' => '100', 'windows' => []]]], ['samples[0].ts']],
+            'ts descending' => [['samples' => [['ts' => 5, 'windows' => []], ['ts' => 4, 'windows' => []]]], ['samples[1].ts']],
+            'missing windows' => [['samples' => [['ts' => 5]]], ['samples[0].windows']],
+        ];
+    }
+
     public function testEmptyWindowsAreAllowed(): void
     {
         $r = RxV1Request::parse('{"account":{"sid":"S","name":"a"},"last_error":"x","windows":[]}');

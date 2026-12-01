@@ -4,17 +4,24 @@ namespace Zieren\WYT\Application\Action\V1;
 
 /**
  * Validated body of POST /v1/rx (docs/api/v1.md section 4.3).
+ *
+ * Two shapes: a single sample (`windows`, taken now) or an offline batch (`idempotency_key` plus
+ * `samples`, each with its own client timestamp). In a batch, `titles`, `hostnames` and `processes`
+ * are those of the last sample, which is the one the response `windows` mirror.
  */
 final class RxV1Request
 {
     public const MAX_BODY_BYTES = 262144;
     /** Width of device_accounts.windows_sid. */
     public const MAX_SID_BYTES = 184;
+    public const MAX_SAMPLES = 500;
+    private const KEY_PATTERN = '/^[A-Za-z0-9_-]{16,64}$/';
 
     /**
      * @param string[] $titles
      * @param (string|null)[] $hostnames
      * @param string[] $processes
+     * @param RxSample[] $samples
      */
     private function __construct(
         public readonly string $sid,
@@ -22,8 +29,15 @@ final class RxV1Request
         public readonly string $lastError,
         public readonly array $titles,
         public readonly array $hostnames,
-        public readonly array $processes
+        public readonly array $processes,
+        public readonly ?string $idempotencyKey = null,
+        public readonly array $samples = []
     ) {
+    }
+
+    public function isBatch(): bool
+    {
+        return $this->idempotencyKey !== null;
     }
 
     /**
@@ -55,35 +69,89 @@ final class RxV1Request
             $errors[] = 'last_error';
         }
 
+        $isBatch = array_key_exists('samples', $data) || array_key_exists('idempotency_key', $data);
+        $key = null;
+        $samples = [];
         $titles = [];
         $hostnames = [];
         $processes = [];
-        $windows = $data['windows'] ?? null;
-        if (!is_array($windows) || !array_is_list($windows)) {
-            $errors[] = 'windows';
-        } else {
-            foreach ($windows as $i => $window) {
-                $title = is_array($window) ? ($window['title'] ?? null) : null;
-                $hostname = is_array($window) && array_key_exists('hostname', $window) ? $window['hostname'] : false;
-                $process = is_array($window) ? ($window['process'] ?? null) : null;
-                if (!is_string($title) || $title === '') {
-                    $errors[] = "windows[$i].title";
-                }
-                if ($hostname !== null && !is_string($hostname)) {
-                    $errors[] = "windows[$i].hostname";
-                }
-                if (!is_string($process) || $process === '') {
-                    $errors[] = "windows[$i].process";
-                }
-                $titles[] = is_string($title) ? $title : '';
-                $hostnames[] = is_string($hostname) ? $hostname : null;
-                $processes[] = is_string($process) ? $process : '';
+
+        if ($isBatch) {
+            $key = $data['idempotency_key'] ?? null;
+            if (!is_string($key) || preg_match(self::KEY_PATTERN, $key) !== 1) {
+                $errors[] = 'idempotency_key';
             }
+            if (array_key_exists('windows', $data)) {
+                $errors[] = 'windows';
+            }
+            $rawSamples = $data['samples'] ?? null;
+            if (!is_array($rawSamples) || !array_is_list($rawSamples) || $rawSamples === []
+                || count($rawSamples) > self::MAX_SAMPLES) {
+                $errors[] = 'samples';
+            } else {
+                $previous = null;
+                foreach ($rawSamples as $i => $raw) {
+                    $ts = is_array($raw) ? ($raw['ts'] ?? null) : null;
+                    if (!is_int($ts) || $ts <= 0 || ($previous !== null && $ts < $previous)) {
+                        $errors[] = "samples[$i].ts";
+                    } else {
+                        $previous = $ts;
+                    }
+                    $parsed = self::parseWindows(is_array($raw) ? ($raw['windows'] ?? null) : null, "samples[$i].windows", $errors);
+                    $samples[] = new RxSample(is_int($ts) ? $ts : 0, $parsed[0], $parsed[1], $parsed[2]);
+                }
+                $last = $samples[count($samples) - 1];
+                [$titles, $hostnames, $processes] = [$last->titles, $last->hostnames, $last->processes];
+            }
+        } else {
+            [$titles, $hostnames, $processes] = self::parseWindows($data['windows'] ?? null, 'windows', $errors);
         }
 
         if ($errors) {
             return $errors;
         }
-        return new self((string) $sid, mb_substr(trim((string) $name), 0, 256), (string) $lastError, $titles, $hostnames, $processes);
+        return new self(
+            (string) $sid,
+            mb_substr(trim((string) $name), 0, 256),
+            (string) $lastError,
+            $titles,
+            $hostnames,
+            $processes,
+            is_string($key) ? $key : null,
+            $samples
+        );
+    }
+
+    /**
+     * @param string[] $errors appended to
+     * @return array{string[], (string|null)[], string[]}
+     */
+    private static function parseWindows(mixed $windows, string $path, array &$errors): array
+    {
+        $titles = [];
+        $hostnames = [];
+        $processes = [];
+        if (!is_array($windows) || !array_is_list($windows)) {
+            $errors[] = $path;
+            return [$titles, $hostnames, $processes];
+        }
+        foreach ($windows as $i => $window) {
+            $title = is_array($window) ? ($window['title'] ?? null) : null;
+            $hostname = is_array($window) && array_key_exists('hostname', $window) ? $window['hostname'] : false;
+            $process = is_array($window) ? ($window['process'] ?? null) : null;
+            if (!is_string($title) || $title === '') {
+                $errors[] = "{$path}[$i].title";
+            }
+            if ($hostname !== null && !is_string($hostname)) {
+                $errors[] = "{$path}[$i].hostname";
+            }
+            if (!is_string($process) || $process === '') {
+                $errors[] = "{$path}[$i].process";
+            }
+            $titles[] = is_string($title) ? $title : '';
+            $hostnames[] = is_string($hostname) ? $hostname : null;
+            $processes[] = is_string($process) ? $process : '';
+        }
+        return [$titles, $hostnames, $processes];
     }
 }
