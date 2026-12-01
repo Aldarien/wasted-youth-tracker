@@ -47,3 +47,18 @@ source at `/app`); it does not copy application code. Extend it with `COPY` and
 `composer install --no-dev` before relying on the published image to run standalone.
 
 Attaching the signed MSI to the release is tracked separately (P5-4.3).
+
+## Dependency audit policy
+
+CI runs `composer validate --strict` and `composer audit` (see `.github/workflows/server.yml`),
+so a known advisory in any locked package, dev packages included, turns the build red.
+
+- Fix an advisory by updating the package (`composer update <pkg> --with-dependencies`),
+  running the test gate and e2e, and committing `composer.lock` separately from code changes.
+- Do not add `--ignore-id`, `audit.ignore` or `--no-audit` to silence one without a written
+  reason (advisory id, why it does not apply, who re-checks and when) next to the flag in the
+  workflow or `composer.json`.
+- `composer.json` carries `description` and `license` (GPL-3.0-only, matching `LICENSE`);
+  `--strict` fails without them.
+- Advisories are published continuously, so a green build can turn red with no code change.
+  Run `composer audit` in `server/` before tagging a release.
