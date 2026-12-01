@@ -225,7 +225,7 @@ a GUI prompt for the uninstall code is wanted for parents (today: command line o
 
 | CB id | AHK did | Rust client does | Why accepted |
 |---|---|---|---|
-| CB-160..165 | `ShutdownTime` snippet (not wired into the AHK client, only a TODO for #52) | Nothing: dropped. **Proposed, parent to decide** | The value is written only on a *clean* shutdown, so it cannot reveal a crash; the stated goal (alert when the client stopped reporting) is already served by the server's per-device last-seen time. If it is wanted later: a "last clean shutdown" field in `/v1/rx` plus a registry adapter (`HKLM\SYSTEM\CurrentControlSet\Control\Windows\ShutdownTime`, FILETIME to epoch, `None` when missing: CB-160..163, CB-165) |
+| CB-160..165 | `ShutdownTime` snippet (not wired into the AHK client, only a TODO for #52) | Nothing: dropped. **Decided by the parent (dropped)** | The value is written only on a *clean* shutdown, so it cannot reveal a crash; the stated goal (alert when the client stopped reporting) is already served by the server's per-device last-seen time. If it is wanted later: a "last clean shutdown" field in `/v1/rx` plus a registry adapter (`HKLM\SYSTEM\CurrentControlSet\Control\Windows\ShutdownTime`, FILETIME to epoch, `None` when missing: CB-160..163, CB-165) |
 
 ## 9. Where each CB case is covered
 
@@ -240,7 +240,7 @@ above. Cases the pure core defers belong to other crates:
 | CB-011..013, 015..017, 110..123 (config fetch, loop, logging) | service tests, sections 2-3 |
 | CB-035, 036, 038, 041, 059..064, 067, 068 (protocol, errors) | protocol tests, `e2e/run.sh`, section 2 |
 | CB-055..058, 070, 130..152 (dialogs, sounds, status table) | helper unit tests, section 5 |
-| CB-160..165 (`ShutdownTime`) | needs registry access; dropped, see the proposed deviation in section 8 (parent to decide); no manual row |
+| CB-160..165 (`ShutdownTime`) | needs registry access; dropped, see the deviation in section 8 (decided by the parent); no manual row |
 | CB-210..216 (offline queue and cache) | service tests, `e2e/run.sh` offline step, section 6 |
 
 ## 10. Sign-off
