@@ -114,10 +114,10 @@ database run only against a disposable test DB (never the dev DB).
 - P2-3.2 Move client defaults to server config: `ignore_processes`, `watch_processes`, `grace_period_seconds`, `kill_after_seconds`, `offline_grace_period_seconds`, `warn_seconds` (replaces AHK constant 300).
 - P2-3.3 Expose these defaults in the admin UI (read-only first).
 
-### P2-4 Contract tests
+### P2-4 Contract tests (`feature/api-contract-fixtures`, done)
 - P2-4.1 Shared JSON fixtures under `docs/api/fixtures/` (request, expected response).
 - P2-4.2 PHPUnit test replaying fixtures against the v1 actions.
-- P2-4.3 Export the same fixtures for the Rust client tests (P3-3.4).
+- P2-4.3 Export the same fixtures for the Rust client tests (P3-3.4): `docs/api/fixtures/README.md` (done).
 
 ### P2-5 Legacy removal (at the Rust release, after: P3-14)
 - P2-5.1 Delete `POST /rx`, `GET /config`, `PostRxAction`, `GetConfigAction`, and their tests.
