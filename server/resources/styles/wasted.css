@@ -995,3 +995,155 @@ input[type="number"] {
 .compare-bar { width: 140px; height: 12px; vertical-align: middle; margin-right: 8px; }
 .chart-panel { display: block; }
 .suggestion .inline-form input[type="text"] { min-width: 12em; }
+
+/* P4-6 mobile pass: tables scroll inside their own box, controls are at least 44 px,
+   nav links are real touch targets. No script and no inline style is needed (CSP stays strict). */
+button {
+  font: inherit;
+  color: var(--ink);
+}
+
+.header-links a,
+.chart-ranges a,
+.chart-ranges strong,
+.help-text > a,
+.subtitle > a,
+.chart-panel li > a,
+.suggestion a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.chart-panel li {
+  margin: 0;
+}
+
+label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+input[type="checkbox"] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+}
+
+button,
+input[type="submit"],
+select,
+input:not([type="checkbox"]):not([type="hidden"]) {
+  min-height: 44px;
+}
+
+button[type="submit"]:not(.section-tab) {
+  padding: 8px 14px;
+  border: 1px solid var(--primary);
+  border-radius: 7px;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.section-tab {
+  min-height: 44px;
+}
+
+input[type="number"] {
+  min-width: 72px;
+}
+
+@media (max-width: 820px) {
+  .config-table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .config-table th,
+  .config-table td {
+    min-width: 96px;
+  }
+
+  .app-header {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-header {
+    padding: 28px 16px;
+  }
+
+  .header-links a {
+    margin-right: 16px;
+  }
+
+  .status-pill {
+    margin-top: 12px;
+  }
+
+  .app-header > form {
+    margin-top: 12px;
+  }
+
+  .child-cards,
+  .budget-card-list,
+  .app-group-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-stats .stat-card {
+    flex: 1 1 130px;
+  }
+
+  .child-actions input[type="submit"],
+  .block-title-form input[type="submit"] {
+    padding: 8px 14px;
+  }
+
+  .child-list-item {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chart-legend li {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .compare-bar {
+    width: 96px;
+  }
+
+  .config-table input[type="text"],
+  .config-table select {
+    min-width: 140px;
+  }
+
+  main {
+    margin-bottom: 32px;
+  }
+}
+
+/* Former inline styles, moved here so a strict style-src CSP works. */
+form.form-inline { display: inline; }
+form.form-spaced { margin-top: 24px; }
+.alerts-panel { border-left: 6px solid #c0392b; }
+.token-code { font-size: 1.2em; word-break: break-all; }
+.touch-link { display: inline-flex; align-items: center; min-height: 44px; }
+.skip-link { min-height: 44px; display: inline-flex; align-items: center; }
+
+.help-text > a { min-width: 44px; justify-content: center; }
+summary { padding: 10px 0; cursor: pointer; }
+.page-note a { display: inline-block; padding: 12px 4px; }
+.app-header a { color: #d9e0ff; }
+.app-header a:hover { color: #fff; }
