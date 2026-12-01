@@ -9,6 +9,7 @@
 //! wyt-devclient run    [--ticks N] [--tick-seconds S] [--script FILE] [--data-dir DIR]
 //!                      [--sid SID] [--account-name NAME]
 //! wyt-devclient probe  KIND [--data-dir DIR]     KIND: config|tampered|replay|stale|unsigned
+//! wyt-devclient uninstall --code CODE [--data-dir DIR]   redeem a parent-issued uninstall code
 //! ```
 //!
 //! Every command prints JSON on stdout. `run` prints one report object with a `ticks` array:
@@ -47,7 +48,7 @@ use wyt_service::skew::SkewClock;
 use wyt_service::store::{FileKeyStore, PlainProtector};
 use wyt_service::transport::{HttpRequest, HttpResponse, Transport, TransportError};
 
-const USAGE: &str = "wyt-devclient (development and e2e only, not shipped)\n  enroll --server URL --token T [--data-dir DIR]\n  run [--ticks N] [--tick-seconds S] [--script FILE] [--data-dir DIR] [--sid SID] [--account-name NAME]\n  probe config|tampered|replay|stale|unsigned [--data-dir DIR]";
+const USAGE: &str = "wyt-devclient (development and e2e only, not shipped)\n  enroll --server URL --token T [--data-dir DIR]\n  run [--ticks N] [--tick-seconds S] [--script FILE] [--data-dir DIR] [--sid SID] [--account-name NAME]\n  probe config|tampered|replay|stale|unsigned [--data-dir DIR]\n  uninstall --code CODE [--data-dir DIR]";
 
 const DEFAULT_SID: &str = "S-1-5-21-1-2-3-1001";
 
@@ -91,6 +92,7 @@ fn main() -> ExitCode {
         "enroll" => cmd_enroll(&args),
         "run" => cmd_run(&args),
         "probe" => cmd_probe(&args),
+        "uninstall" => cmd_uninstall(&args),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -316,6 +318,35 @@ fn cmd_enroll(args: &Args) -> Outcome {
     match result {
         Ok(id) => Ok((json!({"ok": true, "device_id": id}), true)),
         Err(EnrollError::Api(wyt_service::api::ApiError::Rejected { status, code, .. })) => {
+            Ok((json!({"ok": false, "status": status, "code": code}), false))
+        }
+        Err(e) => Ok((json!({"ok": false, "error": e.to_string()}), false)),
+    }
+}
+
+// ---------------------------------------------------------------- uninstall
+
+/// The same flow the MSI runs on removal (`wyt_service::uninstall::authorize`): signed
+/// `POST /v1/uninstall`, then the local key and settings are deleted on success.
+fn cmd_uninstall(args: &Args) -> Outcome {
+    use wyt_service::uninstall::{authorize, Outcome as Authorized, UninstallError};
+
+    let code = args.value("--code").ok_or("--code is required")?;
+    let dir = args.data_dir();
+    let (cfg, _, _) = load_identity(&dir)?;
+    let (origin, _) = cfg.origin_and_prefix();
+    let keys = key_store(&dir)?;
+    match authorize(
+        &dir,
+        &code,
+        &keys,
+        UreqTransport::new(&origin),
+        SystemClock,
+        OsNonce,
+    ) {
+        Ok(Authorized::Authorized) => Ok((json!({"ok": true, "outcome": "authorized"}), true)),
+        Ok(Authorized::NotEnrolled) => Ok((json!({"ok": true, "outcome": "not_enrolled"}), true)),
+        Err(UninstallError::Api(wyt_service::api::ApiError::Rejected { status, code, .. })) => {
             Ok((json!({"ok": false, "status": status, "code": code}), false))
         }
         Err(e) => Ok((json!({"ok": false, "error": e.to_string()}), false)),

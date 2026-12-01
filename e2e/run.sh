@@ -229,6 +229,34 @@ check "revoked device -> 401 device_revoked on /v1/config" has "$OUT" '"code":"d
 REPORT="$(dc run --ticks 1)"; echo "$REPORT"
 check "revoked device -> rx rejected with device_revoked" has "$REPORT" '"code":"device_revoked"'
 
+step "parent-only uninstall: the parent issues a code, the client redeems it (P3-12.6)"
+issue_code() { # issue_code deviceId -> prints the one-time uninstall code
+  ui_ok "/devices/$1/uninstall-code" | sed -n 's/.*id="uninstall-code"[^>]*>\([^<]*\)<.*/\1/p' | head -1
+}
+read -r UN_ID UN_TOKEN < <(new_device "UNINSTALL-PC")
+dcd uninstall enroll --server "$SERVER_IN_NET" --token "$UN_TOKEN" >/dev/null
+UN_CODE="$(issue_code "$UN_ID")"
+check "the parent UI shows a code of the documented shape" test -n "$(printf '%s' "$UN_CODE" | grep -E '^[A-HJKMNP-Z2-9]{5}-[A-HJKMNP-Z2-9]{5}$')"
+check "only a 64 character hash of the code is stored" test "$(sql "SELECT LENGTH(code_hash) FROM uninstall_codes WHERE device_id=$UN_ID")" = 64
+OUT="$(dcd uninstall uninstall --code AAAAA-AAAAA 2>&1 || true)"; echo "$OUT"
+check "wrong code -> 403 uninstall_code_invalid" has "$OUT" '"code":"uninstall_code_invalid"'
+check "wrong code leaves the device active" test "$(sql "SELECT revoked_at IS NULL FROM devices WHERE id=$UN_ID")" = 1
+OUT="$(dcd uninstall uninstall --code "$UN_CODE" 2>&1 || true)"; echo "$OUT"
+check "right code is accepted" has "$OUT" '"outcome":"authorized"'
+check "the device is revoked by the server" test "$(sql "SELECT revoked_at IS NOT NULL FROM devices WHERE id=$UN_ID")" = 1
+check "the code is burned" test "$(sql "SELECT used_at IS NOT NULL FROM uninstall_codes WHERE device_id=$UN_ID")" = 1
+check "the client deleted its key and settings" test -z "$(docker run --rm -v "$VOL_DATA:/data" "$RUST_IMAGE" ls /data/uninstall | grep -E 'device.key|service.toml' || true)"
+check "the UI lists it as uninstalled" has "$(curl -s "$BASE/")" 'uninstalled'
+check "the uninstall was audited without the code" test "$(sql "SELECT COUNT(*) FROM audit_log WHERE action='DeviceUninstalled'")" = 1
+check "the code is not in the audit log" test "$(sql "SELECT COUNT(*) FROM audit_log WHERE detail LIKE '%${UN_CODE//-/}%' OR detail LIKE '%$UN_CODE%'")" = 0
+read -r EX_ID EX_TOKEN < <(new_device "UNINSTALL-EXPIRED-PC")
+dcd uninstall-expired enroll --server "$SERVER_IN_NET" --token "$EX_TOKEN" >/dev/null
+EX_CODE="$(issue_code "$EX_ID")"
+sql "UPDATE uninstall_codes SET expires_at = UNIX_TIMESTAMP() - 10 WHERE device_id=$EX_ID"
+OUT="$(dcd uninstall-expired uninstall --code "$EX_CODE" 2>&1 || true)"; echo "$OUT"
+check "expired code -> 403 uninstall_code_expired" has "$OUT" '"code":"uninstall_code_expired"'
+check "an expired code keeps the device and its key" test "$(sql "SELECT revoked_at IS NULL FROM devices WHERE id=$EX_ID")" = 1
+
 step "result"
 echo "passed: $PASS, failed: $FAIL"
 [ "$FAIL" = 0 ] || { echo "E2E FAILED"; docker logs "$PHP" 2>&1 | tail -30; exit 1; }

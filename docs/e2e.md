@@ -45,6 +45,11 @@ CI: `.github/workflows/e2e.yml` runs it on pull requests that touch `server/**`,
 6. Limit effect: Games set to 0 minutes -> the server reports no time left, the client emits
    `ask_close` and, after the grace period (simulated clock), `close` for the game window only;
    the unclassified window is not closed.
+7. Parent-only uninstall (P3-12.6): the parent UI shows a one-time code (documented shape, only a
+   hash stored); `wyt-devclient uninstall` with a wrong code -> 403 `uninstall_code_invalid`, device
+   still active; with the right code -> accepted, the device is revoked and listed as uninstalled,
+   the code is burned, the client deleted its key and settings, the audit log has `DeviceUninstalled`
+   and never the code; an expired code -> 403 `uninstall_code_expired` and the device keeps working.
 
 ## What it does NOT prove
 
