@@ -214,6 +214,71 @@ check "stale timestamp -> 401 timestamp_out_of_window" has "$OUT" '"code":"times
 OUT="$(dc_rc probe unsigned)"; echo "$OUT"
 check "unsigned request -> 401 signature_missing" has "$OUT" '"code":"signature_missing"'
 
+step "several Windows accounts on one PC at once: mapped, unassigned then assigned, untracked (P3-13)"
+# One device, three accounts logged on together (devclient session n+1 = account n). SIDs sort as
+# KID < GUEST < PARENT, so the kid reports first and is the one the "device added with a child"
+# rule maps; the other two start unassigned.
+SID_KID='S-1-5-21-9-9-9-2001'; SID_GUEST='S-1-5-21-9-9-9-2002'; SID_PARENT='S-1-5-21-9-9-9-2003'
+MC_KID='Minecraft Wiki https://games.example.org/minecraft - Mozilla Firefox'
+MC_GUEST='Minecraft Server - Mozilla Firefox'
+cat > "$ENVF.script" <<JSON
+{"accounts":[
+ {"sid":"$SID_KID","name":"kid","ticks":[{"windows":[{"title":"$MC_KID","process":"firefox.exe"}]}]},
+ {"sid":"$SID_GUEST","name":"guest","ticks":[{"windows":[{"title":"$MC_GUEST","process":"firefox.exe"}]}]},
+ {"sid":"$SID_PARENT","name":"parent","ticks":[{"windows":[{"title":"Parent Notes - Notepad","process":"notepad.exe"}]}]}
+]}
+JSON
+docker run --rm -i -v "$VOL_DATA:/data" "$RUST_IMAGE" sh -c 'cat > /data/multi.json' < "$ENVF.script"; rm -f "$ENVF.script"
+read -r MULTI_ID MULTI_TOKEN < <(new_device "MULTI-PC")
+dcd multi enroll --server "$SERVER_IN_NET" --token "$MULTI_TOKEN" >/dev/null
+dcm() { dcd multi run --script /data/multi.json "$@"; }
+ui_ok / addUser=1 userId=e2e2 >/dev/null
+TOTAL2="$(sql "SELECT total_limit_id FROM users WHERE id='e2e2'")"
+ui_ok / setLimitConfig=1 userId=e2e2 limitId="$TOTAL2" configKey=minutes_day configValue=120 >/dev/null
+
+REPORT="$(dcm --ticks 3)"; echo "$REPORT"
+check "the three accounts are tracked together" has "$REPORT" "\"tracked\":[\"$SID_KID\",\"$SID_GUEST\",\"$SID_PARENT\"]"
+check "one rx per account per tick (3 accounts x 3 ticks)" test "$(printf '%s' "$REPORT" | grep -o '"path":"/v1/rx","status":200' | wc -l)" = 9
+check "the account verified by the client is the one in each rx" test "$(printf '%s' "$REPORT" | grep -o "\"account_sid\":\"$SID_GUEST\"" | wc -l)" -ge 3
+check "first account is mapped to the child (device added with a child)" test "$(sql "SELECT user_id FROM device_accounts WHERE device_id=$MULTI_ID AND windows_sid='$SID_KID'")" = e2e
+check "second account is unassigned" test "$(sql "SELECT mode FROM device_accounts WHERE device_id=$MULTI_ID AND windows_sid='$SID_GUEST'")" = unassigned
+check "third account is unassigned" test "$(sql "SELECT mode FROM device_accounts WHERE device_id=$MULTI_ID AND windows_sid='$SID_PARENT'")" = unassigned
+check "the server created the rows with the names the helpers reported" test "$(sql "SELECT GROUP_CONCAT(windows_name ORDER BY windows_name) FROM device_accounts WHERE device_id=$MULTI_ID")" = guest,kid,parent
+check "config of an unassigned account carries the default allowance" has "$REPORT" '"default_limit":{"daily_seconds":1800}'
+check "the default allowance is not used up yet: nothing closed" test "$(printf '%s' "$REPORT" | grep -c '"kind":"close"')" = 0
+check "only the mapped child's activity is recorded" test "$(sql "SELECT COUNT(*) FROM activity WHERE title='$MC_GUEST' OR title='Parent Notes - Notepad'")" = 0
+check "the kid's window is recorded for the kid" test "$(sql "SELECT COUNT(*) FROM activity WHERE user='e2e' AND title='$MC_KID'")" -ge 1
+DASH="$(curl -s "$BASE/")"
+check "dashboard card 'Unassigned accounts' asks the parent about the guest" has "$DASH" 'Unassigned accounts'
+check "the card names both unassigned accounts" test "$(printf '%s' "$DASH" | grep -c '<strong>guest</strong>\|<strong>parent</strong>')" = 2
+check "the card does not list the mapped account" test "$(printf '%s' "$DASH" | grep -c '<strong>kid</strong>')" = 0
+
+echo "-- the parent marks the parent account untracked and sets the allowance to 0 minutes"
+PARENT_ACC="$(sql "SELECT id FROM device_accounts WHERE device_id=$MULTI_ID AND windows_sid='$SID_PARENT'")"
+GUEST_ACC="$(sql "SELECT id FROM device_accounts WHERE device_id=$MULTI_ID AND windows_sid='$SID_GUEST'")"
+ui_ok / untrackAccount=1 accountId="$PARENT_ACC" >/dev/null
+ui_ok / setGlobalConfig=1 configKey=unassigned_daily_minutes configValue=0 >/dev/null
+REPORT="$(dcm --ticks 6)"; echo "$REPORT"
+check "untracked account is reported exactly once per client start, never closed" test "$(printf '%s' "$REPORT" | grep -o "\"account_sid\":\"$SID_PARENT\"" | wc -l)" = 1
+check "untracked: its window is never closed" test "$(printf '%s' "$REPORT" | grep -c '"kind":"close","title":"Parent Notes')" = 0
+check "unassigned with a 0 minute allowance: the guest's window is closed" has "$REPORT" "\"kind\":\"close\",\"title\":\"$MC_GUEST\""
+check "the guest got its own time-up announcement" has "$REPORT" "\"actions_by_account\":{\"$SID_GUEST\""
+check "the kid (mapped, time left) is not closed" test "$(printf '%s' "$REPORT" | grep -c "\"kind\":\"close\",\"title\":\"Minecraft Wiki")" = 0
+check "still nothing recorded for the guest or the parent" test "$(sql "SELECT COUNT(*) FROM activity WHERE title='$MC_GUEST' OR title='Parent Notes - Notepad'")" = 0
+check "the untracked account left the dashboard card, the guest stays" test "$(curl -s "$BASE/" | grep -c '<strong>parent</strong>')" = 0
+
+echo "-- the parent assigns the guest to the second child; accounts never share limits"
+ui_ok / assignAccount=1 accountId="$GUEST_ACC" userId=e2e2 >/dev/null
+ui_ok / setLimitConfig=1 userId=e2e limitId="$GAMES_LIMIT" configKey=minutes_day configValue=0 >/dev/null
+REPORT="$(dcm --ticks 6)"; echo "$REPORT"
+check "the guest is mapped now and its activity is recorded for the second child" test "$(sql "SELECT COUNT(*) FROM activity WHERE user='e2e2' AND title='$MC_GUEST'")" -ge 1
+check "nothing of the guest was recorded for the first child" test "$(sql "SELECT COUNT(*) FROM activity WHERE user='e2e' AND title='$MC_GUEST'")" = 0
+check "the first child's Games limit is used up: the kid's window is closed" has "$REPORT" "\"kind\":\"close\",\"title\":\"$MC_KID\""
+check "the second child's window of the same group is not closed (separate limit)" test "$(printf '%s' "$REPORT" | grep -c "\"kind\":\"close\",\"title\":\"$MC_GUEST\"")" = 0
+check "the untracked account is still not closed" test "$(printf '%s' "$REPORT" | grep -c '"kind":"close","title":"Parent Notes')" = 0
+ui_ok / setLimitConfig=1 userId=e2e limitId="$GAMES_LIMIT" configKey=minutes_day configValue=60 >/dev/null
+ui_ok / clearGlobalConfig=1 configKey=unassigned_daily_minutes >/dev/null
+
 step "limit of 0 minutes for Games: the client must emit the close action for the game only"
 ui_ok / setLimitConfig=1 userId=e2e limitId="$GAMES_LIMIT" configKey=minutes_day configValue=0 >/dev/null
 REPORT="$(dc run --ticks 6)"; echo "$REPORT"
