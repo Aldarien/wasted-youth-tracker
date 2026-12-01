@@ -1,0 +1,86 @@
+{% macro dur(s) %}{{ s // 3600 }}h {{ (s % 3600) // 60 }}m{% endmacro -%}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Wasted Youth Tracker - Charts</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css">
+    </head>
+    <body>
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                <h1>Screen time charts</h1>
+                <p class="subtitle"><a href="/">&larr; Back to the admin console</a></p>
+            </div>
+        </header>
+        <main id="main-content">
+        <section class="welcome-panel chart-panel">
+            <nav class="chart-ranges" aria-label="Time range">
+                {% for r in ranges %}
+                    {% if r == days %}<strong>{{ r }} days</strong>{% else %}<a href="/charts?days={{ r }}">{{ r }} days</a>{% endif %}
+                {% endfor %}
+            </nav>
+
+            <h2>Daily time per child (last {{ days }} days)</h2>
+            {% if chart.series %}
+            <svg class="trend-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
+                 aria-label="Line chart of daily screen time per child over the last {{ days }} days">
+                {% for t in chart.yTicks %}
+                    <line class="chart-grid" x1="{{ chart.plotLeft }}" x2="{{ chart.plotRight }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+                    <text class="chart-label" x="{{ chart.plotLeft - 6 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+                {% endfor %}
+                {% for t in chart.xTicks %}
+                    <text class="chart-label" x="{{ t.x }}" y="{{ chart.plotBottom + 18 }}" text-anchor="middle">{{ t.label }}</text>
+                {% endfor %}
+                {% for s in chart.series %}
+                    <polyline fill="none" stroke="{{ s.color }}" stroke-width="2.5" stroke-linejoin="round" points="{{ s.points }}">
+                        <title>{{ s.user }}</title>
+                    </polyline>
+                {% endfor %}
+            </svg>
+            <ul class="chart-legend">
+                {% for s in chart.series %}
+                    <li><svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" rx="3" fill="{{ s.color }}"/></svg> {{ s.user }}</li>
+                {% endfor %}
+            </ul>
+
+            <h2>Children side by side</h2>
+            <p class="help-text">Average screen time per day over the last {{ days }} days.</p>
+            <table class="config-table compare-table">
+                <thead><tr><th>Child</th><th>Average per day</th><th>Last 7 days</th><th>Total ({{ days }} days)</th></tr></thead>
+                <tbody>
+                {% for c in chart.comparison %}
+                    <tr>
+                        <td><strong>{{ c.user }}</strong></td>
+                        <td>
+                            <svg class="compare-bar" viewBox="0 0 100 12" preserveAspectRatio="none" role="img"
+                                 aria-label="{{ c.user }}: {{ _self.dur(c.averageSeconds) }} per day">
+                                <rect width="100" height="12" rx="3" fill="#eef1f6"/>
+                                <rect width="{{ c.width }}" height="12" rx="3" fill="{{ c.color }}"/>
+                            </svg>
+                            {{ _self.dur(c.averageSeconds) }}
+                        </td>
+                        <td>{{ _self.dur(c.last7Seconds) }}</td>
+                        <td>{{ _self.dur(c.totalSeconds) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+                <p class="empty-state">No children yet. <a href="/">Add one</a> to see charts.</p>
+            {% endif %}
+
+            <h2>Export</h2>
+            <p class="help-text">Download the activity history as a CSV file for a spreadsheet. The export is recorded in the activity log.</p>
+            <ul>
+                <li><a href="/export/activity.csv?days={{ days }}">All children, last {{ days }} days</a></li>
+                {% for child in children %}
+                    <li><a href="/export/activity.csv?days={{ days }}&amp;user={{ child|url_encode }}">{{ child }}, last {{ days }} days</a></li>
+                {% endfor %}
+            </ul>
+        </section>
+        </main>
+    </body>
+</html>
