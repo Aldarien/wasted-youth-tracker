@@ -244,8 +244,8 @@ database run only against a disposable test DB (never the dev DB).
 - P4-5.2 One-click "create rule from suggestion" using the existing flow.
 
 ### P4-6 Mobile pass
-- P4-6.1 Audit the dashboard at 375 px; list breakages.
-- P4-6.2 Fix cards and tables; add a frontend test where practical.
+- [x] P4-6.1 Audit the dashboard at 375 px; list breakages.
+- [x] P4-6.2 Fix cards and tables; add a frontend test where practical.
 
 ---
 
