@@ -177,6 +177,7 @@ database run only against a disposable test DB (never the dev DB).
 - P3-8.2 Helper process per session (launched at logon): connects, reports the Windows account SID/name (read from the process token).
 - P3-8.3 Service reads the account from the session token itself, not from the helper's claim; helper claims are ignored.
 - P3-8.4 IPC messages: `ShowWarning`, `ShowTimeUp`, `ShowStatus`, `CloseWindow(hwnd)` with tests over the codec.
+- [x] P3-8.7 Window enumeration moved into the session helper (`feature/helper-window-enumeration`): the SYSTEM service in session 0 cannot see user windows, so `ServiceMessage::ListWindows` / `HelperMessage::Windows` (protocol v2) make the helper of each session list its windows (and the focused one); the runner asks the helper(s) of each tracked SID, no helper or a failed request means nothing to enforce (logged once), no fallback to enumerating in session 0. Closes go to the session the window was listed in. Rows HI-22, HI-24..HI-26.
 - P3-8.5 Helper auto-restart/launch via the service when a session starts (`WTSQuerySessionInformation` + `CreateProcessAsUser`).
 
 ### P3-9 Helper UI (`feature/client-helper-ui`, `feature/helper-show-errors`; done except Windows verification, see `docs/client-parity.md` UI-*; debug mode = `disable-enforcement` file in the data dir, pushed to helpers over IPC)
@@ -231,7 +232,7 @@ database run only against a disposable test DB (never the dev DB).
 - [x] P3-15.5 Offline queue: one batch per account even when samples interleave.
 - [x] P3-15.6 Dev client `--script` with `accounts` (logon, logoff, disconnect); `e2e/run.sh` step with three accounts (mapped, unassigned then assigned through the UI, untracked). No server gap found: no server change.
 - [x] P3-15.7 Docs: `client-behavior.md` 8.9, `client-parity.md` (HI-10..HI-12 rewritten, HI-16..HI-22 added), `installing-client.md` (shared computers).
-- [ ] P3-15.8 Run HI-10..HI-22 on a real Windows PC. **HI-22 is the one to watch:** if the SYSTEM service in session 0 cannot enumerate the windows of other sessions (`EnumWindows` is per window station), window enumeration has to move into the session helper (the helper already runs per session; new IPC message with the sampled windows).
+- [ ] P3-15.8 Run HI-10..HI-26 on a real Windows PC. HI-22 and HI-24..HI-26 check the helper-based window enumeration (P3-8.7).
 
 ---
 
