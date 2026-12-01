@@ -21,6 +21,7 @@ host reverse proxy (TLS, basic auth) -> 127.0.0.1:8081 wyt-web (nginx) -> wyt-ph
 | `wyt-migrate.container` | one-shot `php bin/migrate.php`, runs before the app |
 | `wyt-assets.container` | one-shot copy of `public/` from the image into `wyt-public` |
 | `wyt-php.container`, `wyt-web.container` | the application |
+| `wyt-prune.container`, `wyt-prune.timer` | daily `php bin/prune.php` (03:10): expired sessions, retention pruning |
 | `wyt-backup.container`, `wyt-backup.timer`, `backup.sh` | daily `mysqldump` (03:30), 14 days kept |
 | `wyt.env.example` | non-secret settings |
 | `../nginx/default.conf.template` | nginx config template (copied next to the units on install) |
@@ -45,7 +46,7 @@ cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container \
 # 4. Start (keep running after logout)
 loginctl enable-linger "$USER"
 systemctl --user daemon-reload
-systemctl --user start wyt-web.service wyt-backup.timer
+systemctl --user start wyt-web.service wyt-prune.timer wyt-backup.timer
 ```
 
 `wyt-web` pulls in `wyt-php`, `wyt-assets` and `wyt-migrate`; `wyt-migrate` pulls in `wyt-db`.
@@ -74,11 +75,13 @@ the previous tag and restart the same units. Take a backup first
 
 ## Notes
 
-- No per-replica state: a single instance is expected. Parent sessions use PHP file sessions
-  inside the `wyt-php` container, so a restart logs parents out until P6-4 (database sessions).
+- Parent sessions are stored in the database (`SESSION_DRIVER=database`), so restarting `wyt-php`
+  does not log parents out. The database password can alternatively be mounted as a file
+  (`Secret=wyt-db-password,target=/run/secrets/db_pass` + `Environment=DB_PASS_FILE=...`); see
+  `docs/operations.md`.
 - The containers use `ReadOnly=true` with tmpfs for `/tmp` (and `/etc/nginx/conf.d`). If the app
   or nginx complains about a read-only path, fix the path rather than dropping `ReadOnly`.
-- Prune is currently run from the admin UI; a timer for it needs the CLI entry from P6-6.2.
+- Prune runs daily from `wyt-prune.timer` (`php bin/prune.php`); the retention policy is set in the admin UI.
 - Restore: see `docs/operations.md` (restore drill).
 
 ## Verification status

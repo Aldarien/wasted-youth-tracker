@@ -20,7 +20,8 @@ deploy/k8s/
    nginx reaches php-fpm on `127.0.0.1:9000`. Liveness uses `/health`, readiness uses `/ready`
    (database check). All containers drop capabilities, run with a read-only root filesystem
    and `seccompProfile: RuntimeDefault`; the pod is `runAsNonRoot`.
-4. `CronJob wyt-backup` dumps the database daily at 03:30 to the `wyt-backups` PVC and keeps
+4. `CronJob wyt-prune` runs `php bin/prune.php` daily at 03:10 (expired sessions, retention).
+5. `CronJob wyt-backup` dumps the database daily at 03:30 to the `wyt-backups` PVC and keeps
    14 days.
 
 Settings are in the `wyt-config` ConfigMap (non-secret) and the `wyt-secrets` Secret
@@ -60,14 +61,14 @@ basic-auth annotations) until the parent login (P1-1) is available and enabled.
 
 ## Limits and follow-ups
 
-- **One replica.** Parent sessions are PHP file sessions until P6-4 (database sessions); with
-  more than one replica logins would break. The Deployment uses `Recreate` for the same reason.
-- `LOG_DIRECTORY=/tmp/logs` points file logs at the container's `emptyDir`; the real logs are
-  the JSON lines on stderr. If the app fails to create that directory the startup check will say so.
+- **Replicas.** Sessions are in the database (`SESSION_DRIVER=database`), so `replicas` can be raised;
+  the manifests still ship `replicas: 1` with `Recreate` (not yet exercised on a cluster) - switch to
+  `RollingUpdate` when you scale.
+- File logs and the Twig cache default to `/tmp/wyt/...` on the pod's `emptyDir` `/tmp`; the real logs are
+  the JSON lines on stderr. If a directory is not writable the startup check says which one.
 - `base/files/default.conf.template` and `files/backup.sh` are copies of
   `deploy/nginx/default.conf.template` and `deploy/quadlet/backup.sh` (kustomize cannot read
   outside its directory). Keep them in sync.
-- Prune has no CLI entry yet (P6-6.2), so there is no prune CronJob; use the admin UI for now.
 
 ## Verification status
 
