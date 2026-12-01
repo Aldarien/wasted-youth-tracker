@@ -193,7 +193,7 @@ pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser> {
     pub surface: S,
     pub sounder: P,
     pub closer: C,
-    /// Show `ShowError` text (P3-9.5): set only when the config has `disable_enforcement`.
+    /// Show `ShowError` text (P3-9.5): switched by the service (`ShowErrors`, debug mode only).
     /// Otherwise errors go to `log` and the child sees nothing.
     pub show_errors: bool,
     pub log: Box<dyn FnMut(&str) + Send>,
@@ -234,6 +234,10 @@ impl<S: Surface, P: Sounder, C: WindowCloser> Ui for GuiUi<S, P, C> {
 
     fn show_status(&mut self, rows: &[StatusRow]) -> Result<(), String> {
         self.surface.show(&status_spec(rows))
+    }
+
+    fn set_show_errors(&mut self, enabled: bool) {
+        self.show_errors = enabled;
     }
 
     fn show_error(&mut self, text: &str) -> Result<(), String> {
@@ -417,6 +421,17 @@ mod tests {
         assert_eq!(*logs.lock().unwrap(), ["boom"]);
         let (mut on, rec, _) = ui(true, FakeDesktop::new());
         on.show_error("boom").unwrap();
+        assert_eq!(rec.all(), ["show Error", "sound Error"]);
+    }
+
+    #[test]
+    fn the_service_switches_error_windows_on_and_off() {
+        // CB-014, CB-147
+        let (mut u, rec, _) = ui(false, FakeDesktop::new());
+        u.set_show_errors(true);
+        u.show_error("a").unwrap();
+        u.set_show_errors(false);
+        u.show_error("b").unwrap();
         assert_eq!(rec.all(), ["show Error", "sound Error"]);
     }
 
