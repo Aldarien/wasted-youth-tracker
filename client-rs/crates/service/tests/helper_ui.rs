@@ -184,3 +184,34 @@ fn time_up_dialog_and_close_go_to_the_helper_of_the_account() {
     assert!(d.closed().is_empty());
     let _ = clock.now();
 }
+
+#[test]
+fn debug_mode_switches_error_windows_on_for_helpers_present_and_future() {
+    // CB-014, CB-147
+    use wyt_service::runner::HelperUi;
+    let clock = FakeClock::new(1_767_225_600);
+    let (hub, pipe) = hub(Some(1));
+    let early = pipe.connect(os_identity(1, KID, "kid"));
+    early.send(hello(1, KID, "kid"));
+    hub.poll();
+    assert_eq!(early.received(), vec![ServiceMessage::Ack]);
+
+    let d = desktop();
+    let (skew_clock, handle) = SkewClock::new(clock.clone());
+    let signer = RequestSigner::new(
+        ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+        skew_clock,
+        Nonces(0),
+    );
+    let api = ApiClient::new(ScriptedTransport::new(vec![]), signer, "", Some(7)).with_skew(handle);
+    let _r = Runner::new(api, clock, &d, &NoAddressBar, &hub)
+        .with_ui(&hub)
+        .with_disable_enforcement(true);
+    let on = ServiceMessage::ShowErrors { enabled: true };
+    assert_eq!(early.received(), vec![ServiceMessage::Ack, on.clone()]);
+
+    let late = pipe.connect(os_identity(2, PARENT, "parent"));
+    late.send(hello(2, PARENT, "parent"));
+    hub.poll();
+    assert_eq!(late.received(), vec![ServiceMessage::Ack, on]);
+}

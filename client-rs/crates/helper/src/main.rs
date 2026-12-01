@@ -1,7 +1,7 @@
-//! `wyt-helper [--pipe NAME] [--show-errors]`: started by the service in each user session.
-//! Connects to the service pipe (retrying forever, the service may not be up yet), says `Hello`
-//! and executes what it is told. `--show-errors` (passed when the config has
-//! `disable_enforcement`, P3-9.5) lets error windows appear; without it errors only go to stderr.
+//! `wyt-helper [--pipe NAME]`: started by the service in each user session. Connects to the
+//! service pipe (retrying forever, the service may not be up yet), says `Hello` and executes
+//! what it is told. Error windows stay off until the service sends `ShowErrors { enabled: true }`
+//! (config `disable_enforcement`, P3-9.5); until then errors only go to stderr.
 
 use std::fs::{File, OpenOptions};
 use std::time::Duration;
@@ -15,23 +15,21 @@ const RETRY: Duration = Duration::from_secs(2);
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut pipe = PIPE_NAME.to_owned();
-    let mut show_errors = false;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--pipe" => pipe = args.next().unwrap_or(pipe),
-            "--show-errors" => show_errors = true,
             "--version" => {
                 println!("wyt-helper {}", env!("CARGO_PKG_VERSION"));
                 return;
             }
             _ => {
-                eprintln!("usage: wyt-helper [--pipe NAME] [--show-errors]");
+                eprintln!("usage: wyt-helper [--pipe NAME]");
                 std::process::exit(2);
             }
         }
     }
 
-    let mut ui = match platform::ui(show_errors) {
+    let mut ui = match platform::ui() {
         Ok(ui) => ui,
         Err(e) => {
             eprintln!("cannot start the helper UI: {e}");
@@ -74,12 +72,12 @@ mod platform {
     use wyt_platform::win::Win32Control;
     use wyt_platform::win_token::{current_session_id, Token};
 
-    pub fn ui(show_errors: bool) -> Result<Box<dyn Ui>, String> {
+    pub fn ui() -> Result<Box<dyn Ui>, String> {
         Ok(Box::new(GuiUi {
             surface: Win32Surface::start()?,
             sounder: BeepSounder::start(),
             closer: Win32Control,
-            show_errors,
+            show_errors: false,
             log: Box::new(log_line),
         }))
     }
@@ -102,12 +100,12 @@ mod platform {
     use wyt_helper::dialog::{LogSurface, Silent};
     use wyt_platform::FakeDesktop;
 
-    pub fn ui(show_errors: bool) -> Result<Box<dyn Ui>, String> {
+    pub fn ui() -> Result<Box<dyn Ui>, String> {
         Ok(Box::new(GuiUi {
             surface: LogSurface(std::io::stderr()),
             sounder: Silent,
             closer: FakeDesktop::new(),
-            show_errors,
+            show_errors: false,
             log: Box::new(log_line),
         }))
     }

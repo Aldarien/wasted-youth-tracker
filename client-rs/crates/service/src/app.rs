@@ -171,14 +171,19 @@ pub fn run_loop(
         "wyt-service {} started, device {device_id}, server {origin}",
         env!("CARGO_PKG_VERSION")
     );
+    let debug = crate::paths::disable_enforcement(data_dir);
+    if debug {
+        log::warn!("debug mode: nothing will be closed or killed (disable-enforcement file)");
+    }
     let desktop = platform::desktop();
     #[cfg(windows)]
     if std::env::var_os("WYT_CONSOLE").is_none() {
-        return run_with_helpers(api, &desktop, &config, data_dir, stop, resume);
+        return run_with_helpers(api, &desktop, &config, data_dir, stop, resume, debug);
     }
     let accounts = platform::accounts();
-    let mut runner =
-        Runner::new(api, SystemClock, &desktop, &NoAddressBar, &accounts).with_resume_flag(resume);
+    let mut runner = Runner::new(api, SystemClock, &desktop, &NoAddressBar, &accounts)
+        .with_disable_enforcement(debug)
+        .with_resume_flag(resume);
     let (queue, cache) = open_offline(data_dir);
     runner = runner.with_offline(queue, cache);
     runner.run(&ChannelSleeper(stop));
@@ -241,6 +246,7 @@ fn run_with_helpers(
     data_dir: &Path,
     stop: Receiver<()>,
     resume: Arc<AtomicBool>,
+    debug: bool,
 ) -> Result<(), String> {
     use crate::hub::HelperHub;
     use crate::sessions::SharedSession;
@@ -256,6 +262,7 @@ fn run_with_helpers(
     let _spawner = SpawnerThread::start(helper, active);
     let mut runner = Runner::new(api, SystemClock, desktop, &NoAddressBar, &hub)
         .with_ui(&hub)
+        .with_disable_enforcement(debug)
         .with_resume_flag(resume);
     let (queue, cache) = open_offline(data_dir);
     runner = runner.with_offline(queue, cache);

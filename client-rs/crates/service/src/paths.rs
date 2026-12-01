@@ -6,6 +6,16 @@ use std::path::PathBuf;
 
 pub const DATA_DIR_ENV: &str = "WYT_DATA_DIR";
 pub const CONFIG_FILE: &str = "service.toml";
+/// An empty file with this name in the data directory switches the service to debug mode
+/// (`disable_enforcement`, CB-014): nothing is closed or killed, the would-be actions are shown in
+/// the helper's debug window (CB-092/093). It lives in the SYSTEM/admin-only data directory, so the
+/// child cannot create it and the server cannot send it. Read once at startup; restart to change.
+pub const DISABLE_ENFORCEMENT_FILE: &str = "disable-enforcement";
+
+/// Is debug mode on?
+pub fn disable_enforcement(data_dir: &std::path::Path) -> bool {
+    data_dir.join(DISABLE_ENFORCEMENT_FILE).is_file()
+}
 
 /// The data directory (not created here).
 pub fn data_dir() -> PathBuf {
@@ -28,6 +38,19 @@ fn data_dir_from(override_dir: Option<OsString>, program_data: Option<OsString>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_mode_is_the_presence_of_the_marker_file() {
+        // CB-014
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!disable_enforcement(dir.path()));
+        std::fs::write(dir.path().join(DISABLE_ENFORCEMENT_FILE), "").unwrap();
+        assert!(disable_enforcement(dir.path()));
+        // A directory of that name is not the flag.
+        let dir2 = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir2.path().join(DISABLE_ENFORCEMENT_FILE)).unwrap();
+        assert!(!disable_enforcement(dir2.path()));
+    }
 
     #[test]
     fn override_wins() {
