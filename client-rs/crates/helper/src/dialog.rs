@@ -193,7 +193,7 @@ pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser> {
     pub surface: S,
     pub sounder: P,
     pub closer: C,
-    /// Show `ShowError` text (P3-9.5): set only when the config has `disable_enforcement`.
+    /// Show `ShowError` text (P3-9.5): switched by the service (`ShowErrors`, debug mode only).
     /// Otherwise errors go to `log` and the child sees nothing.
     pub show_errors: bool,
     pub log: Box<dyn FnMut(&str) + Send>,

@@ -133,8 +133,10 @@ Windows build: ____________
 None of this was run: `crates/helper/src/win.rs` was only type-checked and linted for
 `x86_64-pc-windows-gnu`. The text, ordering and show/destroy rules are unit-tested in
 `crates/helper/src/{format,dialog}.rs`. Drive the helper by hand with a fake service (or through
-the real service as in HI-9). `--show-errors` is what the service must pass when the config has
-`disable_enforcement` (CB-014); wiring that flag into the helper launch is still open.
+the real service as in HI-9). Debug mode (`disable_enforcement`, CB-014) is a local switch: an empty
+file `%ProgramData%\WYT\disable-enforcement`, read when the service starts. The service then tells
+every helper over IPC (`ShowErrors`), so the error window with the would-be-action text
+(CB-092/093) can appear.
 
 | # | What | CB ids | Steps | Expected | Result (pass/fail, Windows version, notes) |
 |---|---|---|---|---|---|
@@ -145,7 +147,7 @@ the real service as in HI-9). `--show-errors` is what the service must pass when
 | UI-5 | Offline notice | CB-109 | `ShowTimeUp` with no rows and a message | Window with the message and no table; three beeps |  |
 | UI-6 | Status window | CB-140, CB-144, CB-135..137 | `ShowStatus` with 3 limits (one locked, one without a title, two sharing a name) and then with 25 rows | Columns Lock/Limit/Title/Now Left/Current Slot/Next Slot/Total Left, `L` on the locked row, `H:MM:SS` times, titled rows first by name, untitled last; shared names both present; 20 rows visible, scrollbar for the rest; normal window (not on top), takes focus, silent |  |
 | UI-7 | OK / Enter / Escape | CB-146 | For each window: click OK, press Enter, press Esc, click the title-bar X | The window closes each time; the helper keeps running and the next `Show*` works |  |
-| UI-8 | Error window gate | CB-014, CB-147, CB-143 | Start the helper without `--show-errors`, send `ShowError` | Nothing on screen, text on stderr. Restart with `--show-errors`: always-on-top `... - Error` window with the text and a 2000 Hz beep of 1 s |  |
+| UI-8 | Error window gate | CB-014, CB-147, CB-143, CB-092 | Service without the `disable-enforcement` file: give a limit 0 s and let the grace period run out. Then stop the service, create the empty file `%ProgramData%\WYT\disable-enforcement`, start it, repeat | First run: window closed, no error window. Second run: nothing is closed or killed; an always-on-top `... - Error` window `enforcement disabled: close/kill '<title>' (<id>)` with a 2000 Hz beep of 1 s. Kill the helper: the respawned one shows the window again (it gets `ShowErrors` on connect) |  |
 | UI-9 | Long/odd text | CB-037 | Title with 200 characters, with `&`, with non-Latin letters (e.g. `Ж`, `日本`) | Table readable (window width capped, text scrolls); `&` shown literally in the table; Unicode intact in the edit control. Note the fixed-font cell size estimate (8x16) against the real font at 125 %/150 % DPI: text must not be clipped |  |
 | UI-10 | Sounds muted | CB-141..143 | Mute the system sound scheme / set volume to 0, then unmute | Beep tones follow the speaker volume, not the Windows sound scheme; if a machine has no beep device nothing crashes (the helper just stays silent) |  |
 | UI-11 | Sound blocks UI? | CB-142 | Send `ShowTimeUp` then `ShowStatus` immediately | Status appears at once, while the beeps are still playing (they run on their own thread) |  |
@@ -223,7 +225,7 @@ a GUI prompt for the uninstall code is wanted for parents (today: command line o
 
 | CB id | AHK did | Rust client does | Why accepted |
 |---|---|---|---|
-| | | | |
+| CB-160..165 | `ShutdownTime` snippet (not wired into the AHK client, only a TODO for #52) | Nothing: dropped. **Proposed, parent to decide** | The value is written only on a *clean* shutdown, so it cannot reveal a crash; the stated goal (alert when the client stopped reporting) is already served by the server's per-device last-seen time. If it is wanted later: a "last clean shutdown" field in `/v1/rx` plus a registry adapter (`HKLM\SYSTEM\CurrentControlSet\Control\Windows\ShutdownTime`, FILETIME to epoch, `None` when missing: CB-160..163, CB-165) |
 
 ## 9. Where each CB case is covered
 
@@ -238,7 +240,7 @@ above. Cases the pure core defers belong to other crates:
 | CB-011..013, 015..017, 110..123 (config fetch, loop, logging) | service tests, sections 2-3 |
 | CB-035, 036, 038, 041, 059..064, 067, 068 (protocol, errors) | protocol tests, `e2e/run.sh`, section 2 |
 | CB-055..058, 070, 130..152 (dialogs, sounds, status table) | helper unit tests, section 5 |
-| CB-160..165 (`ShutdownTime`) | needs registry access; **no manual row yet**: decide in section 8 whether the feature is kept |
+| CB-160..165 (`ShutdownTime`) | needs registry access; dropped, see the proposed deviation in section 8 (parent to decide); no manual row |
 | CB-210..216 (offline queue and cache) | service tests, `e2e/run.sh` offline step, section 6 |
 
 ## 10. Sign-off

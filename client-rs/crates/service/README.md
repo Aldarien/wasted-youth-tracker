@@ -137,6 +137,14 @@ Enrollment must run first, as Administrator, with `WYT_DATA_DIR` unset.
 * **Config** is fetched at start and every 5 minutes (30 s after a failure). A failed fetch
   keeps the previous settings and is not an offline signal. A change of grace/kill/offline/warn
   values rebuilds the enforcer (pending doom timers restart with the next sample).
+* **Debug mode (`disable_enforcement`, CB-014).** The v1 config has no such key and the server must
+  not be able to switch enforcement off, so it is local: an empty file `disable-enforcement` in the
+  data directory (SYSTEM/admin-writable only), read at service start (restart to change). The
+  enforcer then closes and kills nothing and reports `Action::Skipped`; the hub shows that text
+  (CB-092/093) in the helper's error window. The helper's error windows are off by default and are
+  switched by the `ShowErrors` IPC message, sent after `Ack` to every helper that connects while
+  the mode is on (a launch flag would be wrong: the service decides, helpers start and restart on
+  their own).
 * **Standby/resume.** A power-resume event from the SCM, or a wall-clock jump of more than
   `2 * interval + 60 s` between iterations, calls `Enforcer::on_resume`: offline time is
   measured from the wake-up, so the first failed requests while the network comes back never

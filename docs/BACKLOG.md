@@ -179,7 +179,7 @@ database run only against a disposable test DB (never the dev DB).
 - P3-8.4 IPC messages: `ShowWarning`, `ShowTimeUp`, `ShowStatus`, `CloseWindow(hwnd)` with tests over the codec.
 - P3-8.5 Helper auto-restart/launch via the service when a session starts (`WTSQuerySessionInformation` + `CreateProcessAsUser`).
 
-### P3-9 Helper UI (`feature/client-helper-ui`, done except Windows verification, see `docs/client-parity.md` UI-*; the service does not yet pass `--show-errors` to the helper)
+### P3-9 Helper UI (`feature/client-helper-ui`, `feature/helper-show-errors`; done except Windows verification, see `docs/client-parity.md` UI-*; debug mode = `disable-enforcement` file in the data dir, pushed to helpers over IPC)
 - P3-9.1 Time-low dialog (parity CB ids).
 - P3-9.2 Time-up dialog listing the doomed windows (parity CB ids).
 - P3-9.3 Status window with remaining time per limit.
