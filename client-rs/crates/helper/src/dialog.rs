@@ -165,6 +165,29 @@ pub trait Sounder {
     fn play(&mut self, sound: Sound);
 }
 
+/// Development stand-in (Linux, or a dry run): writes what it would draw.
+#[derive(Debug)]
+pub struct LogSurface<W: std::io::Write>(pub W);
+
+impl<W: std::io::Write> Surface for LogSurface<W> {
+    fn show(&mut self, s: &DialogSpec) -> Result<(), String> {
+        let msg = s.message.as_deref().unwrap_or("");
+        writeln!(self.0, "[{}] {msg}\n{}", s.title, s.body).map_err(|e| e.to_string())
+    }
+
+    fn destroy(&mut self, kind: DialogKind) {
+        let _ = writeln!(self.0, "[destroy {kind:?}]");
+    }
+}
+
+/// A [`Sounder`] that stays silent.
+#[derive(Debug, Clone, Copy)]
+pub struct Silent;
+
+impl Sounder for Silent {
+    fn play(&mut self, _: Sound) {}
+}
+
 /// [`Ui`] over a [`Surface`], a [`Sounder`] and a [`WindowCloser`].
 pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser> {
     pub surface: S,
