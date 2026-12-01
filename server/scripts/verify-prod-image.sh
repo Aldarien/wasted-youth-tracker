@@ -13,7 +13,7 @@ HARDEN=(--read-only --tmpfs /tmp --cap-drop=ALL --security-opt no-new-privileges
 
 cleanup() {
   [ -z "${KEEP:-}" ] || return 0
-  rm -f "${ENVF:-}"
+  rm -f "${ENVF:-}" "${ENVF:-}.nopass"
   docker rm -f "$WEB" "$PHP" "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker volume rm "$VOL" >/dev/null 2>&1 || true
@@ -42,6 +42,23 @@ done
 echo "== migrate"
 docker run --rm --name "wytver-migrate-$S" --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" php bin/migrate.php
 
+echo "== migrate again (idempotent), --check, prune job"
+docker run --rm --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" php bin/migrate.php
+docker run --rm --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" php bin/migrate.php --check
+docker run --rm --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" php bin/prune.php
+
+echo "== DB_PASS_FILE instead of DB_PASS (secret mounted as a file)"
+SECF="$(mktemp)"; printf "%s\n" "$PW" > "$SECF"; SECF_ARG="$SECF"; command -v cygpath >/dev/null 2>&1 && SECF_ARG="$(cygpath -w "$SECF")"
+grep -v "^DB_PASS=" "$ENVF" > "$ENVF.nopass"; ENVNP_ARG="$ENVF.nopass"; command -v cygpath >/dev/null 2>&1 && ENVNP_ARG="$(cygpath -w "$ENVF.nopass")"
+docker run --rm --network "$NET" --env-file "$ENVNP_ARG" -e DB_PASS_FILE=/run/secrets/db_pass -v "$SECF_ARG:/run/secrets/db_pass:ro" \
+  "${HARDEN[@]}" "$IMG" php bin/migrate.php --check
+rm -f "$SECF" "$ENVF.nopass"
+
+echo "== read-only root without a /tmp tmpfs must fail with a clear message and exit 1"
+if docker run --rm --network "$NET" --env-file "$ENVF_ARG" --read-only --cap-drop=ALL "$IMG" php bin/migrate.php; then
+  echo "expected a failure" >&2; exit 1
+fi
+
 echo "== publish assets (like wyt-assets.container, run as the image user)"
 docker run --rm "${HARDEN[@]}" -v "$VOL:/srv/public" "$IMG" sh -c 'cp -a /app/public/. /srv/public/'
 
@@ -67,4 +84,6 @@ echo "== php container stderr (last lines)"
 docker logs "$PHP" 2>&1 | tail -15
 echo "== php container: user and writes"
 docker exec "$PHP" id -u
+echo "== sessions stored in the database (SESSION_DRIVER=database is the image default)"
+docker exec "$DB" mysql -uwyt -p"$PW" -N wasted_youth_tracker -e 'SELECT COUNT(*) AS sessions FROM sessions' 2>/dev/null
 docker exec "$PHP" sh -c 'touch /app/x 2>&1 || echo "root fs read-only: ok"; ls /tmp/wyt/logs 2>&1 || true'

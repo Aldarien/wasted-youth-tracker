@@ -48,7 +48,7 @@ try {
     $retention->recordPrune($cutoff);
     echo 'Activity and logs pruned up to ' . $cutoff->format(DATE_ATOM) . "\n";
 } catch (Throwable $error) {
-    $message = trim(html_entity_decode(strip_tags(str_replace('</li>', "\n", $error->getMessage()))));
+    $message = trim(html_entity_decode(strip_tags(str_replace(['</p>', '</li>'], "\n", $error->getMessage()))));
     fwrite(STDERR, 'Prune failed: ' . $message . "\n");
     if (isset($container)) {
         $container->get(LoggerInterface::class)->error('Prune failed', ['exception' => $error]);

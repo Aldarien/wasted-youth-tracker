@@ -38,7 +38,7 @@ try {
     echo "Database initialized.\n";
 } catch (Throwable $error) {
     // App::create reports unmet requirements as HTML for the browser; make it readable here.
-    $message = trim(html_entity_decode(strip_tags(str_replace('</li>', "\n", $error->getMessage()))));
+    $message = trim(html_entity_decode(strip_tags(str_replace(['</p>', '</li>'], "\n", $error->getMessage()))));
     fwrite(STDERR, 'Migration failed: ' . $message . "\n");
     exit(1);
 }
