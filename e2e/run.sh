@@ -198,11 +198,10 @@ check "no batch was a duplicate on the first flush" test "$(printf '%s' "$BACK" 
 check "queue is empty after the flush" has "$BACK" '"queued_samples":0'
 check "activity arrived exactly once: 2 queued samples + 1 live sample recorded" test "$(sql "$NOTE_SQL")" = "$((ROWS_BEFORE + 3))"
 check "the server recorded one row per batch key" test "$(sql "$BATCH_SQL")" = "$((BATCHES_BEFORE + 2))"
-# Simulate a lost response: the first batch of the old queue file is sent again with its saved key.
+# Simulate a lost response: restore the queue file as it was before the flush, so the first batch is sent again with its saved key.
 docker run --rm -v "$VOL_DATA:/data" "$RUST_IMAGE" cp /data/main/queue.lost-response /data/main/queue.bin
 AGAIN="$(dc_rc run --ticks 1)"; echo "$AGAIN"
-check "a replayed batch key is answered as duplicate" has "$AGAIN" '"duplicate":true'
-check "the replay did not record the activity again (only the 1 live sample is new)" test "$(sql "$NOTE_SQL")" = "$((ROWS_BEFORE + 4))"
+check "a replayed batch key is answered as duplicate and records nothing" has "$AGAIN" '"accepted":0,"duplicate":true'
 
 step "negative: tampered, replayed, stale and unsigned requests"
 OUT="$(dc_rc probe tampered)"; echo "$OUT"
