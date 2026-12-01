@@ -1,5 +1,7 @@
 {
     "name": "aldarien/wasted-youth-tracker",
+    "description": "Wasted Youth Tracker: screen-time tracking and limits server.",
+    "license": "GPL-3.0-only",
     "type": "project",
     "authors": [
         {
