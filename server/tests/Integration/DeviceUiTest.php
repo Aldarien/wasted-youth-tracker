@@ -54,6 +54,16 @@ final class DeviceUiTest extends WebTestCase
         $this->assertStringNotContainsString($device->publicKey, $page, 'keys are not listed');
     }
 
+    public function testAddDeviceShowsTheServerAddressAndTheSilentInstallCommand(): void
+    {
+        $html = $this->addDevice();
+        $token = $this->tokenFrom($html);
+
+        $this->assertSame(1, preg_match('#<code id="install-server"[^>]*>([^<]+)</code>#', $html, $server));
+        $this->assertSame(1, preg_match('#<code id="install-command">([^<]+)</code>#', $html, $command));
+        $this->assertStringContainsString('SERVER=' . $server[1] . ' ENROLL_TOKEN=' . $token, $command[1]);
+    }
+
     public function testAddDeviceResponseIsNotCacheable(): void
     {
         $response = $this->request($this->app, 'POST', '/devices', ['deviceName' => 'pc', 'userId' => '']);
