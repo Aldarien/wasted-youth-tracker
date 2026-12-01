@@ -120,6 +120,10 @@ return [
         create(\Zieren\WYT\Infrastructure\Persistence\PdoLimitRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
+    \Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoDeviceRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
     \Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoClassLimitMappingRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),

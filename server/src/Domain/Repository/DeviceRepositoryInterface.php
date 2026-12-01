@@ -1,0 +1,34 @@
+<?php
+
+namespace Zieren\WYT\Domain\Repository;
+
+use Zieren\WYT\Domain\Entity\Device;
+
+interface DeviceRepositoryInterface
+{
+    /** Inserts a device (normally pending: no key yet) and returns it with its id. */
+    public function add(Device $device): Device;
+
+    public function findById(int $id): ?Device;
+
+    public function findByPublicKey(string $publicKey): ?Device;
+
+    /**
+     * All devices, newest first.
+     *
+     * @return list<Device>
+     */
+    public function all(): array;
+
+    /**
+     * Stores the key on a pending device. A blank current name is replaced by `$reportedName`.
+     *
+     * @throws \Zieren\WYT\Domain\Exception\DeviceKeyAlreadyEnrolledException when another device has the key
+     */
+    public function enroll(int $id, string $publicKey, ?string $reportedName, int $now): void;
+
+    public function touch(int $id, int $now): void;
+
+    /** Idempotent: an already revoked device keeps its original revocation time. */
+    public function revoke(int $id, int $now): void;
+}
