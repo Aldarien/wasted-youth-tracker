@@ -8,13 +8,14 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use wyt_core::protocol::AccountRef;
-use wyt_core::Action;
+use wyt_core::{Action, RawWindow};
 use wyt_ipc::{HelperMessage, LimitRow, ServiceMessage};
 
 use crate::pipe::{Connection, PipeServer};
-use crate::runner::{AccountSource, ActiveAccount, HelperUi};
+use crate::runner::{AccountSource, ActiveAccount, EnumError, HelperUi};
 
 /// Session 0 is the services session: no child can sit there, and a "helper" claiming to be
 /// there is not one.
@@ -23,6 +24,8 @@ const SERVICES_SESSION: u32 = 0;
 const HELLO_POLLS: u32 = 30;
 /// More unidentified clients than this are refused outright.
 const MAX_PENDING: usize = 8;
+/// How long the service waits for a helper to list its windows before it gives up for this round.
+pub const ENUM_TIMEOUT: Duration = Duration::from_secs(3);
 /// Shown when the server cannot be reached and windows are doomed (CB-102).
 pub const OFFLINE_TEXT: &str = "Server is unreachable, please close all programs!";
 
@@ -64,11 +67,16 @@ struct Inner<S> {
     helpers: BTreeMap<u32, Helper>,
     /// Last `set_show_errors` value; new helpers are told when it is on.
     show_errors: bool,
+    /// Id of the last `ListWindows` request.
+    next_request: u64,
+    /// Session each enumerated window came from, so a close goes to the helper that can see it.
+    window_session: BTreeMap<u64, u32>,
 }
 
 pub struct HelperHub<S: PipeServer> {
     inner: Mutex<Inner<S>>,
     sessions: Box<dyn SessionSource>,
+    enum_timeout: Duration,
 }
 
 impl<S: PipeServer> std::fmt::Debug for HelperHub<S> {
@@ -119,9 +127,19 @@ impl<S: PipeServer> HelperHub<S> {
                 pending: Vec::new(),
                 helpers: BTreeMap::new(),
                 show_errors: false,
+                next_request: 0,
+                window_session: BTreeMap::new(),
             }),
             sessions,
+            enum_timeout: ENUM_TIMEOUT,
         }
+    }
+
+    /// How long to wait for a helper's window list (tests use a short one).
+    #[must_use]
+    pub fn with_enum_timeout(mut self, timeout: Duration) -> Self {
+        self.enum_timeout = timeout;
+        self
     }
 
     /// Sessions that currently have a registered helper (ascending).
@@ -240,6 +258,8 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
                 match h.conn.try_recv() {
                     Ok(None) => break,
                     Ok(Some(HelperMessage::Ack)) => {}
+                    // A late answer to a window list that already timed out.
+                    Ok(Some(HelperMessage::Windows { .. })) => {}
                     Ok(Some(HelperMessage::Error { message })) => {
                         log::warn!(
                             "helper (session {session}, pid {}) failed: {message}",
@@ -270,12 +290,174 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
         };
         let session = {
             let inner = lock(&self.inner);
-            match self.session_of(&inner, sid) {
+            // A close goes to the helper whose session the window was enumerated in (an account
+            // can be logged on in several sessions); everything else to its main session.
+            let owner = match action {
+                Action::Close { id, .. } => inner
+                    .window_session
+                    .get(id)
+                    .copied()
+                    .filter(|s| inner.helpers.get(s).is_some_and(|h| h.account.sid == sid)),
+                _ => None,
+            };
+            match owner.or_else(|| self.session_of(&inner, sid)) {
                 Some(s) => s,
                 None => return false,
             }
         };
         self.send_to_session(session, &msg)
+    }
+
+    fn lists_windows(&self) -> bool {
+        true
+    }
+
+    /// Ask the helper of every session of `sid` for its windows (the service itself, in session
+    /// 0, cannot see them). One request id per call; a stale answer of an earlier, timed-out call
+    /// is ignored. A helper that dies, answers with an error or stays silent for the timeout
+    /// counts as failed; the windows of the helpers that did answer are still returned.
+    fn enumerate_windows(&self, sid: &str) -> Result<Vec<RawWindow>, EnumError> {
+        let (request, mut waiting) = {
+            let mut inner = lock(&self.inner);
+            let sessions: Vec<u32> = inner
+                .helpers
+                .iter()
+                .filter(|(_, h)| h.account.sid == sid)
+                .map(|(s, _)| *s)
+                .collect();
+            if sessions.is_empty() {
+                return Err(EnumError::NoHelper);
+            }
+            inner.next_request += 1;
+            let request = inner.next_request;
+            let msg = ServiceMessage::ListWindows { request };
+            let mut sent = Vec::new();
+            for s in sessions {
+                let ok = inner
+                    .helpers
+                    .get_mut(&s)
+                    .is_some_and(|h| h.conn.send(&msg).is_ok());
+                if ok {
+                    sent.push(s);
+                } else {
+                    log::warn!("helper in session {s} is gone (could not ask for its windows)");
+                    inner.helpers.remove(&s);
+                }
+            }
+            if sent.is_empty() {
+                return Err(EnumError::NoHelper);
+            }
+            (request, sent)
+        };
+
+        let deadline = Instant::now() + self.enum_timeout;
+        let mut windows: Vec<(u32, RawWindow)> = Vec::new();
+        let mut answered = 0usize;
+        let mut failures: Vec<String> = Vec::new();
+        loop {
+            {
+                let mut inner = lock(&self.inner);
+                let mut still = Vec::new();
+                for s in waiting {
+                    let Some(h) = inner.helpers.get_mut(&s) else {
+                        failures.push(format!("helper in session {s} is gone"));
+                        continue;
+                    };
+                    let mut dead = false;
+                    let mut done = false;
+                    loop {
+                        match h.conn.try_recv() {
+                            Ok(Some(HelperMessage::Windows {
+                                request: r,
+                                windows: list,
+                                truncated,
+                                ..
+                            })) if r == request => {
+                                if truncated {
+                                    log::warn!(
+                                        "helper in session {s} cut its window list to fit one message"
+                                    );
+                                }
+                                windows.extend(list.into_iter().map(|w| {
+                                    (
+                                        s,
+                                        RawWindow {
+                                            id: w.id,
+                                            title: w.title,
+                                            process: w.process,
+                                        },
+                                    )
+                                }));
+                                answered += 1;
+                                done = true;
+                                break;
+                            }
+                            // An answer to an earlier request that timed out, or an Ack of a
+                            // dialog: not what we wait for.
+                            Ok(Some(HelperMessage::Windows { .. } | HelperMessage::Ack)) => {}
+                            Ok(Some(HelperMessage::Error { message })) => {
+                                failures.push(format!("helper in session {s}: {message}"));
+                                done = true;
+                                break;
+                            }
+                            Ok(Some(HelperMessage::Hello { .. })) => {
+                                failures.push(format!("helper in session {s} sent a second Hello"));
+                                dead = true;
+                                break;
+                            }
+                            Ok(None) => break,
+                            Err(e) => {
+                                failures
+                                    .push(format!("helper in session {s} died mid-request ({e})"));
+                                dead = true;
+                                break;
+                            }
+                        }
+                    }
+                    if dead {
+                        inner.helpers.remove(&s);
+                    } else if !done {
+                        still.push(s);
+                    }
+                }
+                waiting = still;
+            }
+            if waiting.is_empty() {
+                break;
+            }
+            if Instant::now() >= deadline {
+                for s in &waiting {
+                    failures.push(format!(
+                        "helper in session {s} did not answer within {} ms",
+                        self.enum_timeout.as_millis()
+                    ));
+                }
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        if answered == 0 {
+            return Err(EnumError::Failed(failures.join("; ")));
+        }
+        if !failures.is_empty() {
+            log::warn!(
+                "window list of {sid} is incomplete: {}",
+                failures.join("; ")
+            );
+        }
+        let mut inner = lock(&self.inner);
+        let mine: Vec<u32> = inner
+            .helpers
+            .iter()
+            .filter(|(_, h)| h.account.sid == sid)
+            .map(|(s, _)| *s)
+            .collect();
+        inner.window_session.retain(|_, s| !mine.contains(s));
+        for (s, w) in &windows {
+            inner.window_session.insert(w.id, *s);
+        }
+        Ok(windows.into_iter().map(|(_, w)| w).collect())
     }
 }
 
@@ -683,5 +865,137 @@ mod tests {
                 title: "t".into()
             })
         );
+    }
+
+    // ---- window enumeration by the helpers (HI-22) ----
+
+    use std::time::Duration;
+    use wyt_core::RawWindow;
+    use wyt_ipc::WindowInfo;
+
+    fn wi(id: u64, title: &str) -> WindowInfo {
+        WindowInfo {
+            id,
+            title: title.into(),
+            process: "p.exe".into(),
+        }
+    }
+
+    fn raw(id: u64, title: &str) -> RawWindow {
+        RawWindow {
+            id,
+            title: title.into(),
+            process: "p.exe".into(),
+        }
+    }
+
+    fn listed(hub: &HelperHub<FakePipeServer>, sid: &str) -> Result<Vec<RawWindow>, EnumError> {
+        hub.enumerate_windows(sid)
+    }
+
+    #[test]
+    fn the_windows_come_from_the_helper_of_that_account() {
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        c.auto_list_windows(vec![wi(5, "Minecraft")]);
+        assert_eq!(listed(&hub, KID), Ok(vec![raw(5, "Minecraft")]));
+        assert_eq!(
+            c.received().last(),
+            Some(&ServiceMessage::ListWindows { request: 1 })
+        );
+        assert!(hub.lists_windows());
+    }
+
+    #[test]
+    fn an_account_without_a_helper_has_no_windows_and_nobody_else_is_asked() {
+        let (hub, h) = setup(Some(1));
+        let parent = connect(&hub, &h, identity(1, PARENT, "parent"), hello(1, None));
+        parent.auto_list_windows(vec![wi(1, "Parent mail")]);
+        assert_eq!(listed(&hub, KID), Err(EnumError::NoHelper));
+        // The parent's helper was not asked for the kid's windows (CB-311).
+        assert_eq!(parent.received(), vec![ServiceMessage::Ack]);
+    }
+
+    #[test]
+    fn the_windows_of_all_sessions_of_an_account_are_merged_and_closes_find_their_session() {
+        let (hub, h) = setup(Some(1));
+        let console = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        let rdp = connect(&hub, &h, identity(2, KID, "kid"), hello(2, None));
+        console.auto_list_windows(vec![wi(10, "Console game")]);
+        rdp.auto_list_windows(vec![wi(20, "RDP game")]);
+        let mut got = listed(&hub, KID).unwrap();
+        got.sort_by_key(|w| w.id);
+        assert_eq!(got, vec![raw(10, "Console game"), raw(20, "RDP game")]);
+        // A close of the window seen in session 2 goes to session 2's helper, not the active one.
+        let close = Action::Close {
+            id: 20,
+            title: "RDP game".into(),
+        };
+        assert!(hub.dispatch(KID, &close));
+        assert!(rdp
+            .received()
+            .iter()
+            .any(|m| matches!(m, ServiceMessage::CloseWindow { hwnd: 20, .. })));
+        assert!(!console
+            .received()
+            .iter()
+            .any(|m| matches!(m, ServiceMessage::CloseWindow { .. })));
+    }
+
+    #[test]
+    fn a_helper_that_dies_mid_request_is_dropped_and_reported() {
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        c.die_when_asked_for_windows();
+        match listed(&hub, KID) {
+            Err(EnumError::Failed(why)) => assert!(why.contains("died mid-request"), "{why}"),
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            hub.connected_sessions().is_empty(),
+            "the dead helper stays registered"
+        );
+        assert_eq!(listed(&hub, KID), Err(EnumError::NoHelper));
+    }
+
+    #[test]
+    fn a_helper_that_never_answers_times_out_and_stays_registered() {
+        let (hub, h) = setup(Some(1));
+        let hub = hub.with_enum_timeout(Duration::from_millis(30));
+        connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        match listed(&hub, KID) {
+            Err(EnumError::Failed(why)) => assert!(why.contains("did not answer"), "{why}"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(hub.connected_sessions(), vec![1]);
+    }
+
+    #[test]
+    fn a_late_answer_to_an_earlier_request_is_not_taken_for_the_current_one() {
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        // Request 1 timed out earlier; its answer arrives while request 2 is pending.
+        lock(&hub.inner).next_request = 1;
+        c.send(HelperMessage::Windows {
+            request: 1,
+            windows: vec![wi(1, "Old")],
+            foreground: None,
+            truncated: false,
+        });
+        c.auto_list_windows(vec![wi(2, "New")]);
+        assert_eq!(listed(&hub, KID), Ok(vec![raw(2, "New")]));
+    }
+
+    #[test]
+    fn a_helper_error_fails_the_request_with_its_message() {
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        c.send(HelperMessage::Error {
+            message: "no desktop".into(),
+        });
+        match listed(&hub, KID) {
+            Err(EnumError::Failed(why)) => assert!(why.contains("no desktop"), "{why}"),
+            other => panic!("{other:?}"),
+        }
     }
 }

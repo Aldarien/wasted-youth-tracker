@@ -5,7 +5,7 @@ use wyt_ipc::{LimitRow, StatusRow};
 use wyt_platform::{CloseOutcome, WindowCloser};
 
 use crate::format::{order_status_rows, render_table, status_cells, visible_rows, STATUS_HEADERS};
-use crate::Ui;
+use crate::{Observer, Ui};
 
 pub const APP_NAME: &str = "Wasted Youth Tracker";
 
@@ -193,6 +193,8 @@ pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser> {
     pub surface: S,
     pub sounder: P,
     pub closer: C,
+    /// Enumerates this session's windows for the service (`ListWindows`).
+    pub observer: Box<dyn Observer + Send>,
     /// Show `ShowError` text (P3-9.5): switched by the service (`ShowErrors`, debug mode only).
     /// Otherwise errors go to `log` and the child sees nothing.
     pub show_errors: bool,
@@ -250,6 +252,10 @@ impl<S: Surface, P: Sounder, C: WindowCloser> Ui for GuiUi<S, P, C> {
         Ok(())
     }
 
+    fn list_windows(&mut self) -> Result<crate::Snapshot, String> {
+        self.observer.snapshot()
+    }
+
     fn close_window(&mut self, hwnd: u64, title: &str) -> Result<(), String> {
         match self.closer.close(hwnd, title) {
             Ok(CloseOutcome::Posted) => Ok(()),
@@ -304,6 +310,7 @@ mod tests {
             surface: rec.clone(),
             sounder: rec.clone(),
             closer,
+            observer: Box::new(FakeDesktop::new()),
             show_errors,
             log: Box::new(move |s| l.lock().unwrap().push(s.to_owned())),
         };

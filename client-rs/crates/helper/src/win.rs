@@ -19,6 +19,10 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::dialog::{beeps, DialogKind, DialogSpec, Placement, Sound, Sounder, Surface};
+use crate::{Observer, Snapshot};
+use wyt_ipc::WindowInfo;
+use wyt_platform::win::{Win32Input, Win32Windows};
+use wyt_platform::{ForegroundSource, WindowEnumerator};
 
 const CLASS: PCWSTR = w!("WytHelperDialog");
 /// Estimated cell of `ANSI_FIXED_FONT`; the controls are sized from it.
@@ -328,5 +332,33 @@ impl BeepSounder {
 impl Sounder for BeepSounder {
     fn play(&mut self, sound: Sound) {
         let _ = self.tx.send(sound);
+    }
+}
+
+/// [`Observer`] over `EnumWindows` and `GetForegroundWindow`. The helper runs in the child's
+/// session, so these calls see the child's desktop (the service in session 0 cannot).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Win32Observer;
+
+impl Observer for Win32Observer {
+    fn snapshot(&self) -> Result<Snapshot, String> {
+        let windows = Win32Windows::default()
+            .windows()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|w| WindowInfo {
+                id: w.id,
+                title: w.title,
+                process: w.process,
+            })
+            .collect();
+        let foreground = Win32Input
+            .foreground()
+            .map_err(|e| e.to_string())?
+            .map(|f| f.id);
+        Ok(Snapshot {
+            windows,
+            foreground,
+        })
     }
 }

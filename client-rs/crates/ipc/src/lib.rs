@@ -12,7 +12,7 @@ pub use codec::{
     decode_frame, encode, read_message, write_message, CodecError, FrameBuffer, MAX_FRAME_LEN,
     PROTOCOL_VERSION,
 };
-pub use message::{AccountClaim, HelperMessage, LimitRow, ServiceMessage, StatusRow};
+pub use message::{AccountClaim, HelperMessage, LimitRow, ServiceMessage, StatusRow, WindowInfo};
 
 /// Name of the named pipe the service listens on and the helpers connect to.
 pub const PIPE_NAME: &str = r"\\.\pipe\wyt-helper-v1";

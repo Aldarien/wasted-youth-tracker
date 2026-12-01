@@ -235,6 +235,15 @@ impl Desktop for ScriptedDesktop {
         Ok(out)
     }
 
+    fn sample_from(
+        &self,
+        _raw: Vec<wyt_core::RawWindow>,
+        _filter: &ProcessFilter,
+        _sessions: &[u32],
+    ) -> Result<Vec<Window>, String> {
+        Err("the scripted desktop has no helpers; it enumerates by itself".into())
+    }
+
     fn window_title(&self, id: u64) -> Option<String> {
         self.inner
             .borrow()

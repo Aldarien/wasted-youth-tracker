@@ -77,6 +77,7 @@ mod platform {
             surface: Win32Surface::start()?,
             sounder: BeepSounder::start(),
             closer: Win32Control,
+            observer: Box::new(wyt_helper::win::Win32Observer),
             show_errors: false,
             log: Box::new(log_line),
         }))
@@ -105,6 +106,7 @@ mod platform {
             surface: LogSurface(std::io::stderr()),
             sounder: Silent,
             closer: FakeDesktop::new(),
+            observer: Box::new(FakeDesktop::new()),
             show_errors: false,
             log: Box::new(log_line),
         }))

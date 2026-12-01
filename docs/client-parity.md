@@ -173,7 +173,7 @@ Windows build: ____________
 None of this was run: the Windows code was only type-checked and linted for
 `x86_64-pc-windows-gnu`. Use a VM with the service installed as in `crates/service/README.md`, the
 helper next to it (or `helper_path` in `service.toml`), and a dev server with two children and a parent
-account (rows HI-16 to HI-22 need two child accounts on one PC). `wyt-service` runs as LocalSystem, no `--console`. Every logged-on account is tracked at once (CB-300..CB-315).
+account (rows HI-16 to HI-22 and HI-26 need two child accounts on one PC). `wyt-service` runs as LocalSystem, no `--console`. Every logged-on account is tracked at once (CB-300..CB-315).
 
 | # | What | Steps | Expected | Result (pass/fail, Windows version, notes) |
 |---|---|---|---|---|
@@ -198,8 +198,11 @@ account (rows HI-16 to HI-22 need two child accounts on one PC). `wyt-service` r
 | HI-19 | RDP and console, same user | Log on as A on the console, then RDP in as A (Windows may disconnect the console session; with the "limit sessions" policy off both stay) | One account A, tracked once, with the windows of both sessions; no second rx stream for the same SID; a dialog is shown in the session whose helper receives it (the active one wins a tie, see the note in `hub.rs`). |  |
 | HI-20 | Unassigned account | Add a new local Windows user, log on once (the first time the PC reports it) | Within one interval the dashboard card "Unassigned accounts" lists the new account with its name; nothing is recorded for it; the account may use the default allowance (`unassigned_daily_minutes`, default 30 min per local day) and is closed when it is used up (set the global value to 1 for the test); the time-up dialog is shown in that account's session only. Log off and on again the same day: the used time is still counted (CB-300). |  |
 | HI-21 | Parent decides | With the account of HI-20 logged on, click "This is <child>" on the card | Within five minutes at most (config refresh, or at once when the next `/v1/rx` answer shows the new status) the account is judged by the child's limits and its activity is recorded for the child; the card entry is gone. "Parent / untracked" instead: the account is never closed; its activity is not recorded; the log shows exactly one `/v1/rx` for it after the service started. |  |
-| HI-22 | Windows of every session are seen | With A and B logged on (HI-16), look at the service log with debug logging, or at the first rx body of each | Each account's rx body lists real windows of that account's session. If the SYSTEM service in session 0 reports **no** windows for sessions 1+ (`EnumWindows` only sees the desktop of the calling window station), this row fails and window enumeration has to move into the session helper (new work, not covered by P3-15). |  |
+| HI-22 | Windows of every session are seen | With A and B logged on (HI-16), look at the service log with debug logging, or at the first rx body of each | Each account's rx body lists real windows of that account's session. The windows are listed by each session's helper (`ListWindows`, protocol v2), not by the SYSTEM service, which in session 0 would see none of them (`EnumWindows` only sees the desktop of the calling window station). If the rx body is empty although windows are open, look for a `wyt-helper.exe` in that session and a "could not list its windows" line in the service log (HI-24, HI-25). |  |
 | HI-23 | The pipe always has a free instance | Connect two clients at once; then connect and close a client five times in a row; then connect once more (a script with `NamedPipeClientStream`, or two helpers) | Every connection succeeds within a few seconds, never "all pipe instances are busy" (error 231); the service log shows no accept errors |  |
+| HI-24 | Helper-based enumeration: the no-helper case | With A logged on and playing a limited game, kill `wyt-helper.exe` of A's session in Task Manager (the service starts a new one at its next planning round, within about 15 s) | In the service log exactly one warning "no helper for ... its windows cannot be seen, nothing to enforce" (or "could not list its windows") while the helper is gone, **no** `/v1/rx` for A in that time, and **no** window closed by the service itself. When the new helper is up, rx and enforcement resume and the log needs no further line |  |
+| HI-25 | A helper dies in the middle of a request | Suspend `wyt-helper.exe` of A (Process Explorer or `pssuspend`) for 10 s, then resume; then kill it while it is suspended | While suspended: one warning "did not answer within 3000 ms" per outage, the service loop keeps running (other accounts unaffected, CB-310), a late answer after resuming is ignored. Killed: "died mid-request" and the helper is dropped, then as HI-24 |  |
+| HI-26 | Windows come from the helper in a second session | With A on the console and B in RDP (HI-16), each with a different limited game open | A's `/v1/rx` lists A's game only, B's lists B's only (the service cannot see either desktop itself); closing B's game at time-up posts `WM_CLOSE` to B's window through **B's** helper |  |
 
 ## 5. Helper windows and sounds (P3-9)
 
@@ -340,7 +343,7 @@ above. Cases the pure core defers belong to other crates:
 | CB-011..013, 015..017, 110..123 (config fetch, loop, logging) | service tests, sections 2-3 |
 | CB-035, 036, 038, 041, 059..064, 067, 068 (protocol, errors) | protocol tests, `e2e/run.sh`, section 2 |
 | CB-055..058, 070, 130..152 (dialogs, sounds, status table) | helper unit tests, section 5 |
-| CB-300..315 (several accounts at once, default allowance) | core and service unit tests (`multi_account.rs`, `cb3NN_...`), `e2e/run.sh` multi-account step, rows HI-10..HI-22 |
+| CB-300..315 (several accounts at once, default allowance) | core and service unit tests (`multi_account.rs`, `cb3NN_...`), `e2e/run.sh` multi-account step, rows HI-10..HI-22, HI-24..HI-26 (window lists come from the helpers) |
 | CB-160..165 (`ShutdownTime`) | needs registry access; dropped, see the deviation in section 8 (decided by the parent); no manual row |
 | CB-210..216 (offline queue and cache) | service tests, `e2e/run.sh` offline step, section 6 |
 
@@ -351,7 +354,7 @@ above. Cases the pure core defers belong to other crates:
 | 1 Adapters | | | | | |
 | 2 Enrollment | | | | | |
 | 3 Service | | | | | |
-| 4 Helper and IPC (HI-1..HI-23) | | | | | |
+| 4 Helper and IPC (HI-1..HI-26) | | | | | |
 | 5 Helper UI | | | | | |
 | 6 Offline | | | | | |
 | 7 Installer | | | | | |

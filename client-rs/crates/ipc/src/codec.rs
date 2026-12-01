@@ -1,7 +1,7 @@
 //! Framing and serialization.
 //!
 //! Wire format: `u32` little-endian payload length, then the payload: a UTF-8 JSON object
-//! `{"v": 1, "body": {...}}`.
+//! `{"v": 2, "body": {...}}`.
 //!
 //! **Why JSON.** The messages are tiny and rare (a few per minute), the helper and the service
 //! are built from the same workspace, and JSON is trivially inspectable when debugging on a real
@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 /// Current protocol version. Bumped on any incompatible change; mismatches are rejected.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 /// Largest accepted payload (the length header excluded). A status window with 100 rows is
 /// about 15 KiB, so 64 KiB is generous and still harmless to allocate.
 pub const MAX_FRAME_LEN: usize = 64 * 1024;
@@ -199,7 +199,9 @@ pub fn read_message<T: DeserializeOwned, R: Read>(r: &mut R) -> Result<T, CodecE
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::message::{AccountClaim, HelperMessage, LimitRow, ServiceMessage, StatusRow};
+    use crate::message::{
+        AccountClaim, HelperMessage, LimitRow, ServiceMessage, StatusRow, WindowInfo,
+    };
     use proptest::prelude::*;
 
     fn row() -> impl Strategy<Value = LimitRow> {
@@ -242,6 +244,7 @@ mod tests {
             (any::<u64>(), ".{0,40}")
                 .prop_map(|(hwnd, title)| ServiceMessage::CloseWindow { hwnd, title }),
             any::<bool>().prop_map(|enabled| ServiceMessage::ShowErrors { enabled }),
+            any::<u64>().prop_map(|request| ServiceMessage::ListWindows { request }),
             Just(ServiceMessage::Ack),
             ".{0,40}".prop_map(|message| ServiceMessage::Error { message }),
         ]
@@ -260,6 +263,23 @@ mod tests {
                     account: a.map(|(sid, name)| AccountClaim { sid, name }),
                 }),
             Just(HelperMessage::Ack),
+            (
+                any::<u64>(),
+                prop::collection::vec((any::<u64>(), ".{0,30}", ".{0,20}"), 0..6),
+                prop::option::of(any::<u64>()),
+                any::<bool>()
+            )
+                .prop_map(|(request, w, foreground, truncated)| {
+                    HelperMessage::Windows {
+                        request,
+                        windows: w
+                            .into_iter()
+                            .map(|(id, title, process)| WindowInfo { id, title, process })
+                            .collect(),
+                        foreground,
+                        truncated,
+                    }
+                }),
             ".{0,40}".prop_map(|message| HelperMessage::Error { message }),
         ]
     }
@@ -375,10 +395,16 @@ mod tests {
 
     #[test]
     fn unknown_version_is_rejected_even_if_the_body_is_garbage() {
-        let f = frame(r#"{"v":2,"body":"whatever"}"#);
+        let f = frame(r#"{"v":99,"body":"whatever"}"#);
         assert!(matches!(
             decode_frame::<ServiceMessage>(&f),
-            Err(CodecError::UnsupportedVersion(2))
+            Err(CodecError::UnsupportedVersion(99))
+        ));
+        // A version 1 peer (before ListWindows) is refused, not half understood.
+        let f = frame(r#"{"v":1,"body":{"type":"ack"}}"#);
+        assert!(matches!(
+            decode_frame::<ServiceMessage>(&f),
+            Err(CodecError::UnsupportedVersion(1))
         ));
         let f = frame(r#"{"v":0,"body":{"type":"ack"}}"#);
         assert!(matches!(
@@ -394,10 +420,10 @@ mod tests {
             "not json",
             "[]",
             r#"{"body":{"type":"ack"}}"#,
-            r#"{"v":1}"#,
-            r#"{"v":1,"body":{"type":"launch_missiles"}}"#,
-            r#"{"v":1,"body":{"type":"close_window","hwnd":"x","title":"t"}}"#,
-            r#"{"v":1,"body":{"type":"close_window","hwnd":-1,"title":"t"}}"#,
+            r#"{"v":2}"#,
+            r#"{"v":2,"body":{"type":"launch_missiles"}}"#,
+            r#"{"v":2,"body":{"type":"close_window","hwnd":"x","title":"t"}}"#,
+            r#"{"v":2,"body":{"type":"close_window","hwnd":-1,"title":"t"}}"#,
         ] {
             assert!(
                 matches!(
@@ -423,7 +449,27 @@ mod tests {
     #[test]
     fn the_wire_format_is_stable() {
         let bytes = encode(&ServiceMessage::Ack).unwrap();
-        assert_eq!(&bytes[4..], br#"{"v":1,"body":{"type":"ack"}}"#);
+        assert_eq!(&bytes[4..], br#"{"v":2,"body":{"type":"ack"}}"#);
+        let bytes = encode(&ServiceMessage::ListWindows { request: 7 }).unwrap();
+        assert_eq!(
+            &bytes[4..],
+            br#"{"v":2,"body":{"type":"list_windows","request":7}}"#
+        );
+        let bytes = encode(&HelperMessage::Windows {
+            request: 7,
+            windows: vec![WindowInfo {
+                id: 1,
+                title: "t".into(),
+                process: "p.exe".into(),
+            }],
+            foreground: Some(1),
+            truncated: false,
+        })
+        .unwrap();
+        assert_eq!(
+            &bytes[4..],
+            br#"{"v":2,"body":{"type":"windows","request":7,"windows":[{"id":1,"title":"t","process":"p.exe"}],"foreground":1,"truncated":false}}"#
+        );
         assert_eq!(
             u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize,
             bytes.len() - 4

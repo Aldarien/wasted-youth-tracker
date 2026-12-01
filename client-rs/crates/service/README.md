@@ -54,6 +54,14 @@ user session and the service talks to it over the named pipe `\.\pipe\wyt-helper
   they are only logged, and `Close` falls back to the service's own `WM_CLOSE`. `Kill` and
   `KillProcess` stay in the service. `ShowStatus` and a "dismiss" message for CB-055/CB-056 exist
   in the protocol but nothing sends them yet (P3-9).
+* **Windows are listed by the helpers.** The service runs in session 0 and cannot enumerate a
+  user's windows, so each round it sends `ListWindows { request }` to every helper of the SID and
+  builds the sample from the `Windows` answers (merged over the SID's sessions; the focused window
+  is in the reply too). Answers are matched by request id, a late one is ignored, the wait is 3 s.
+  No helper, a helper that errors, stays silent or dies mid-request means nothing is sampled or
+  enforced for that account in that round: logged once per outage, no `/v1/rx`, and the service
+  never enumerates windows itself (`runner::EnumError`; `--console` and the tests without a hub still
+  use the `Desktop`). A `Close` goes to the session the window was listed in.
 * **Launching.** `Spawner` starts `helper_path` (`service.toml`, default `wyt-helper.exe` next to
   the service; keep it in a folder users cannot write to) in every session that has a user and is
   Active, Connected or Disconnected, never in session 0. A dead helper is restarted at once if it

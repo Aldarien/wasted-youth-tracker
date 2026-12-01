@@ -29,6 +29,16 @@ pub struct AccountClaim {
     pub name: String,
 }
 
+/// One top-level window as the helper sees it in its own session: `id` and `title` are those of the
+/// root owner window, `process` the image name of the window's own process (same meaning as
+/// `wyt_core::RawWindow`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowInfo {
+    pub id: u64,
+    pub title: String,
+    pub process: String,
+}
+
 /// Service to helper.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -62,6 +72,11 @@ pub enum ServiceMessage {
         hwnd: u64,
         title: String,
     },
+    /// Enumerate the windows of the helper's own session. The helper answers with
+    /// [`HelperMessage::Windows`] carrying the same `request`. (Protocol version 2.)
+    ListWindows {
+        request: u64,
+    },
     /// The service accepted the helper's `Hello`.
     Ack,
     Error {
@@ -78,6 +93,15 @@ pub enum HelperMessage {
         pid: u32,
         session: u32,
         account: Option<AccountClaim>,
+    },
+    /// Answer to [`ServiceMessage::ListWindows`]. `truncated` is set when the list was cut to fit
+    /// one frame (the rest is not reported).
+    Windows {
+        request: u64,
+        windows: Vec<WindowInfo>,
+        /// Root owner window that has the focus, if any.
+        foreground: Option<u64>,
+        truncated: bool,
     },
     /// The last message was executed.
     Ack,

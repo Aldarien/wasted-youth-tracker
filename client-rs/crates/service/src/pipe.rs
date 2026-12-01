@@ -10,7 +10,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use wyt_core::protocol::AccountRef;
-use wyt_ipc::{HelperMessage, ServiceMessage};
+use wyt_ipc::{HelperMessage, ServiceMessage, WindowInfo};
 
 #[derive(Debug)]
 pub struct PipeError(pub String);
@@ -85,6 +85,10 @@ struct Wire {
     to_helper: Vec<ServiceMessage>,
     /// The helper side hung up (or the service dropped the connection).
     closed: bool,
+    /// Windows this fake helper reports whenever it is asked (`ListWindows`), if set.
+    auto_windows: Option<Vec<WindowInfo>>,
+    /// The fake helper hangs up as soon as it is asked for its windows (died mid-request).
+    die_when_asked: bool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -105,6 +109,24 @@ impl FakeClient {
     /// Everything the service sent so far.
     pub fn received(&self) -> Vec<ServiceMessage> {
         lock(&self.wire).to_helper.clone()
+    }
+
+    /// Play a helper that dies right after it received a `ListWindows`.
+    pub fn die_when_asked_for_windows(&self) {
+        lock(&self.wire).die_when_asked = true;
+    }
+
+    /// Play a helper that answers every `ListWindows` with these windows.
+    pub fn auto_list_windows(&self, windows: Vec<WindowInfo>) {
+        lock(&self.wire).auto_windows = Some(windows);
+    }
+
+    /// Like [`Self::received`], without the window-list requests the loop makes every round.
+    pub fn received_dialogs(&self) -> Vec<ServiceMessage> {
+        self.received()
+            .into_iter()
+            .filter(|m| !matches!(m, ServiceMessage::ListWindows { .. }))
+            .collect()
     }
 
     pub fn hang_up(&self) {
@@ -135,6 +157,19 @@ impl Connection for FakeConnection {
             return Err(PipeError("broken pipe".into()));
         }
         w.to_helper.push(msg.clone());
+        if matches!(msg, ServiceMessage::ListWindows { .. }) && w.die_when_asked {
+            w.closed = true;
+            return Ok(());
+        }
+        if let (ServiceMessage::ListWindows { request }, Some(list)) = (msg, w.auto_windows.clone())
+        {
+            w.to_service.push_back(HelperMessage::Windows {
+                request: *request,
+                windows: list,
+                foreground: None,
+                truncated: false,
+            });
+        }
         Ok(())
     }
 
