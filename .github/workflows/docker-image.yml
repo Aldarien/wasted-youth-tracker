@@ -3,14 +3,51 @@ name: Docker image
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - "server/**"
+      - "deploy/**"
+      - ".github/workflows/docker-image.yml"
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  publish:
+  check:
+    # Builds the production image (never pushed here) and checks it contains the application.
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          file: server/Dockerfile
+          target: production
+          load: true
+          push: false
+          tags: wyt-prod:check
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image contains the application and runs as non-root
+        run: |
+          docker run --rm wyt-prod:check sh -c \
+            'php -l public/index.php && test -f vendor/autoload.php && test -f public/assets/css/wasted.css && test -f public/assets/js/index.js'
+          test "$(docker run --rm wyt-prod:check id -u)" = 10001
+
+      - name: Hardened stack answers /health and /ready
+        run: bash server/scripts/verify-prod-image.sh wyt-prod:check
+
+  publish:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +73,7 @@ jobs:
         with:
           context: server
           file: server/Dockerfile
+          target: production
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
