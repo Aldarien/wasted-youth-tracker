@@ -13,7 +13,7 @@ use wyt_core::Clock;
 
 use crate::api::{ApiClient, ApiError};
 use crate::config::{ConfigError, ServiceConfig};
-use crate::keys::{load_or_create, KeyError, KeyStore, SeedSource};
+use crate::keys::{generate, KeyError, KeyStore, SeedSource};
 use crate::transport::Transport;
 
 /// Single-use enrollment secret.
@@ -101,8 +101,13 @@ pub fn enroll<T: Transport, C: Clock, N: NonceSource>(
         }
     }
 
-    let (key, _created) = load_or_create(keys, seeds).map_err(EnrollError::Key)?;
-    let signer = RequestSigner::new(key, clock, nonces);
+    // A key that exists is reused. A new one lives in memory until the server has accepted the
+    // token: a refused or unreachable enrollment must leave no `device.key` behind.
+    let (key, is_new) = match keys.load().map_err(EnrollError::Key)? {
+        Some(key) => (key, false),
+        None => (generate(seeds).map_err(EnrollError::Key)?, true),
+    };
+    let signer = RequestSigner::new(key.clone(), clock, nonces);
     let mut client = ApiClient::new(transport, signer, &prefix, None);
     let resp = client
         .enroll(
@@ -112,6 +117,9 @@ pub fn enroll<T: Transport, C: Clock, N: NonceSource>(
         )
         .map_err(EnrollError::Api)?;
     drop(token);
+    if is_new {
+        keys.save(&key).map_err(EnrollError::Key)?;
+    }
 
     ServiceConfig {
         server_url: params.server_url.to_owned(),
@@ -270,7 +278,20 @@ mod tests {
     }
 
     #[test]
-    fn network_failure_keeps_the_key_for_a_retry() {
+    fn rejected_token_writes_no_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = InMemoryKeyStore::default();
+        let t = ScriptedTransport::new(vec![Ok(HttpResponse::json(
+            403,
+            r#"{"error":{"code":"token_invalid","message":"Unknown or used token."}}"#,
+        ))]);
+        let (r, _) = run(dir.path(), "https://h.example", t, &store);
+        assert!(r.is_err());
+        assert!(store.load().unwrap().is_none(), "a key was stored");
+    }
+
+    #[test]
+    fn network_failure_writes_no_key_and_a_retry_works() {
         let dir = tempfile::tempdir().unwrap();
         let store = InMemoryKeyStore::default();
         let (r, _) = run(
@@ -280,7 +301,26 @@ mod tests {
             &store,
         );
         assert!(matches!(r, Err(EnrollError::Api(ApiError::Network(_)))));
+        assert!(store.load().unwrap().is_none());
+        let t = ScriptedTransport::new(vec![Ok(HttpResponse::json(201, OK))]);
+        let (r, _) = run(dir.path(), "https://h.example", t, &store);
+        assert_eq!(r.unwrap(), 7);
         assert!(store.load().unwrap().is_some());
+    }
+
+    #[test]
+    fn an_existing_key_is_reused_and_survives_a_rejection() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = InMemoryKeyStore::default();
+        store.save(&generate(&mut Seed(5)).unwrap()).unwrap();
+        let before = store.load().unwrap().unwrap().to_bytes();
+        let t = ScriptedTransport::new(vec![Ok(HttpResponse::json(
+            403,
+            r#"{"error":{"code":"token_invalid","message":"x"}}"#,
+        ))]);
+        let (r, _) = run(dir.path(), "https://h.example", t, &store);
+        assert!(r.is_err());
+        assert_eq!(store.load().unwrap().unwrap().to_bytes(), before);
     }
 
     #[test]
