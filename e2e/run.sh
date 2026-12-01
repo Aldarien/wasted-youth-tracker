@@ -34,7 +34,7 @@ check() { # check "description" command...   (command succeeds => pass)
   local d="$1"; shift
   if "$@" >/dev/null 2>&1; then PASS=$((PASS+1)); echo "  PASS  $d"; else FAIL=$((FAIL+1)); echo "  FAIL  $d"; fi
 }
-has() { printf '%s' "$1" | grep -qF -- "$2"; }
+has() { grep -qF -- "$2" <<<"$1"; } # here-string: a pipe to grep -q can SIGPIPE the writer under pipefail
 sql() { docker exec -i -e MYSQL_PWD="$PW" "$DB" mysql -N -B -uwyt wasted_youth_tracker -e "$1"; }
 
 # --- host path of ENVF for docker --env-file (Git Bash needs a Windows path)
