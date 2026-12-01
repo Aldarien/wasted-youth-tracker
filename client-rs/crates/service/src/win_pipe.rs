@@ -14,9 +14,13 @@
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{LocalFree, HANDLE, HLOCAL, INVALID_HANDLE_VALUE};
 use windows::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    ConvertSecurityDescriptorToStringSecurityDescriptorW,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
+    SE_KERNEL_OBJECT,
 };
-use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+use windows::Win32::Security::{
+    DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
+};
 use windows::Win32::Storage::FileSystem::{
     ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
 };
@@ -117,6 +121,7 @@ impl WinPipeServer {
     pub fn create(pipe_name: &str) -> Result<Self, PipeError> {
         let name: Vec<u16> = pipe_name.encode_utf16().chain(Some(0)).collect();
         let listening = create_instance(&name, true)?;
+        log_dacl(&listening);
         Ok(Self {
             name,
             listening: Some(listening),
@@ -150,6 +155,7 @@ impl PipeServer for WinPipeServer {
             }
         }
         let handle = self.listening.take().expect("checked above");
+        log::info!("helper pipe: a client connected, a new listening instance follows");
         Ok(Some(Box::new(WinConnection {
             handle,
             buffer: FrameBuffer::new(),
@@ -250,5 +256,57 @@ impl Connection for WinConnection {
         };
         self.peer = Some(identity.clone());
         Ok(identity)
+    }
+}
+
+/// Log the DACL the kernel really holds for the pipe, read from our own server handle (no client
+/// connection, so it cannot be confused by busy instances). The Windows checks read it from the
+/// log (HI-1): `helper pipe DACL: D:(A;;FA;;;SY)(A;;0x12019b;;;IU)`.
+fn log_dacl(pipe: &PipeHandle) {
+    let mut sd = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: `pipe.0` is a valid handle owned by `pipe`; only the DACL is requested and `sd`
+    // receives a LocalAlloc block that is freed below.
+    let status = unsafe {
+        GetSecurityInfo(
+            pipe.0,
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            None,
+            None,
+            Some(&mut sd),
+        )
+    };
+    if status.is_err() {
+        log::warn!("helper pipe DACL: GetSecurityInfo failed: {}", status.0);
+        return;
+    }
+    let mut text = windows::core::PWSTR::null();
+    // SAFETY: `sd` was filled by GetSecurityInfo; `text` receives a LocalAlloc string.
+    let converted = unsafe {
+        ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd,
+            SDDL_REVISION_1,
+            DACL_SECURITY_INFORMATION,
+            &mut text,
+            None,
+        )
+    };
+    match converted {
+        Ok(()) => {
+            // SAFETY: a NUL-terminated UTF-16 string returned by the call above.
+            let s = unsafe { text.to_string() }.unwrap_or_default();
+            log::info!("helper pipe DACL: {s}");
+            // SAFETY: allocated by the conversion call, freed once.
+            unsafe {
+                let _ = LocalFree(HLOCAL(text.0.cast()));
+            }
+        }
+        Err(e) => log::warn!("helper pipe DACL: cannot convert: {e}"),
+    }
+    // SAFETY: allocated by GetSecurityInfo, freed once.
+    unsafe {
+        let _ = LocalFree(HLOCAL(sd.0));
     }
 }
