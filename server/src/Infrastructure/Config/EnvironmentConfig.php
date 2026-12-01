@@ -8,21 +8,49 @@ class EnvironmentConfig
 {
     public function has(string $name): bool
     {
-        return array_key_exists($name, $_ENV) || getenv($name) !== false;
+        return $this->raw($name . '_FILE') !== null || $this->raw($name) !== null;
     }
 
+    /**
+     * Returns the value of NAME, or the contents of the file named by NAME_FILE (Podman and
+     * Kubernetes secrets can be mounted as files). Setting both is an error, so a stale
+     * variable can never silently shadow a rotated secret.
+     */
     public function getString(string $name, ?string $default = null): ?string
     {
-        if (array_key_exists($name, $_ENV)) {
-            $value = $_ENV[$name];
-            return $value === '' && $default !== null ? $default : (string) $value;
+        $file = $this->raw($name . '_FILE');
+        if ($file !== null && $file !== '') {
+            $direct = $this->raw($name);
+            if ($direct !== null && $direct !== '') {
+                throw new RuntimeException("Set only one of {$name} and {$name}_FILE, not both.");
+            }
+            return $this->readSecretFile($name . '_FILE', $file);
         }
 
-        $value = getenv($name);
-        if ($value === false) {
+        $value = $this->raw($name);
+        if ($value === null) {
             return $default;
         }
         return $value === '' && $default !== null ? $default : $value;
+    }
+
+    private function raw(string $name): ?string
+    {
+        if (array_key_exists($name, $_ENV)) {
+            return (string) $_ENV[$name];
+        }
+        $value = getenv($name);
+        return $value === false ? null : $value;
+    }
+
+    private function readSecretFile(string $variable, string $path): string
+    {
+        $contents = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
+        if ($contents === false) {
+            throw new RuntimeException("{$variable} points to {$path}, which is not a readable file.");
+        }
+        // Secret files usually end with a newline that is not part of the value.
+        return rtrim($contents, "\r\n");
     }
 
     public function getStringOrFail(string $name): string

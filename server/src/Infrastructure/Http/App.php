@@ -68,7 +68,13 @@ class App extends SlimApp
         if (!class_exists(\PDO::class) || !in_array('mysql', \PDO::getAvailableDrivers(), true)) {
             $unmet[] = 'The PDO MySQL driver is missing.';
         }
-        if (!(getenv('DB_NAME') ?: ($_ENV['DB_NAME'] ?? ''))) {
+        try {
+            $dbName = (new \Zieren\WYT\Infrastructure\Config\EnvironmentConfig())->getString('DB_NAME');
+        } catch (\RuntimeException $exception) {
+            $unmet[] = $exception->getMessage();
+            $dbName = 'unreadable';
+        }
+        if (!$dbName) {
             $unmet[] = 'The DB_NAME environment variable is missing.';
         }
         if (!$unmet) {
