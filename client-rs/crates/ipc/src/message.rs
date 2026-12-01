@@ -50,6 +50,12 @@ pub enum ServiceMessage {
     ShowError {
         text: String,
     },
+    /// Whether `ShowError` windows are shown (P3-9.5): true while the config has
+    /// `disable_enforcement` (CB-014). Sent after `Ack` when a helper connects and again on every
+    /// change; a helper that never hears it shows no error windows.
+    ShowErrors {
+        enabled: bool,
+    },
     /// Ask the window to close. `title` is the guard the service already checked; the helper may
     /// re-check it before posting `WM_CLOSE`.
     CloseWindow {

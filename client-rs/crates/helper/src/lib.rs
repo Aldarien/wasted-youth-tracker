@@ -24,6 +24,8 @@ pub trait Ui {
     fn show_time_up(&mut self, rows: &[LimitRow], message: Option<&str>) -> Result<(), String>;
     fn show_status(&mut self, rows: &[StatusRow]) -> Result<(), String>;
     fn show_error(&mut self, text: &str) -> Result<(), String>;
+    /// Switch error windows on or off (`ShowErrors`; P3-9.5).
+    fn set_show_errors(&mut self, enabled: bool);
     /// Ask the window to close; `title` is the guard to re-check.
     fn close_window(&mut self, hwnd: u64, title: &str) -> Result<(), String>;
 }
@@ -64,6 +66,10 @@ fn execute(ui: &mut dyn Ui, msg: &ServiceMessage) -> Option<HelperMessage> {
         ServiceMessage::ShowTimeUp { rows, message } => ui.show_time_up(rows, message.as_deref()),
         ServiceMessage::ShowStatus { rows } => ui.show_status(rows),
         ServiceMessage::ShowError { text } => ui.show_error(text),
+        ServiceMessage::ShowErrors { enabled } => {
+            ui.set_show_errors(*enabled);
+            Ok(())
+        }
         ServiceMessage::CloseWindow { hwnd, title } => ui.close_window(*hwnd, title),
         // `Ack` answers our Hello; nothing to execute and nothing to answer.
         ServiceMessage::Ack => return None,
@@ -156,6 +162,10 @@ impl<C: WindowCloser, W: Write> Ui for PlaceholderUi<C, W> {
 
     fn show_error(&mut self, text: &str) -> Result<(), String> {
         self.line(&format!("ERROR: {text}"))
+    }
+
+    fn set_show_errors(&mut self, enabled: bool) {
+        let _ = self.line(&format!("SHOW ERRORS: {enabled}"));
     }
 
     fn close_window(&mut self, hwnd: u64, title: &str) -> Result<(), String> {
@@ -274,6 +284,16 @@ mod tests {
     }
 
     #[test]
+    fn show_errors_message_reaches_the_ui_and_is_acked() {
+        // CB-014
+        let mut link = FakeLink::new(vec![Ok(ServiceMessage::ShowErrors { enabled: true })]);
+        let mut ui = ui();
+        serve(&mut link, &mut ui, &hello(1, 1, None));
+        assert!(text(&ui).contains("SHOW ERRORS: true"));
+        assert_eq!(link.sent[1], HelperMessage::Ack);
+    }
+
+    #[test]
     fn a_ui_failure_becomes_an_error_reply_and_the_loop_goes_on() {
         struct Failing;
         impl Ui for Failing {
@@ -289,6 +309,7 @@ mod tests {
             fn show_error(&mut self, _: &str) -> Result<(), String> {
                 Ok(())
             }
+            fn set_show_errors(&mut self, _: bool) {}
             fn close_window(&mut self, _: u64, _: &str) -> Result<(), String> {
                 Ok(())
             }

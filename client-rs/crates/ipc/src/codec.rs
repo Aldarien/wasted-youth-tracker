@@ -241,6 +241,7 @@ mod tests {
             ".{0,80}".prop_map(|text| ServiceMessage::ShowError { text }),
             (any::<u64>(), ".{0,40}")
                 .prop_map(|(hwnd, title)| ServiceMessage::CloseWindow { hwnd, title }),
+            any::<bool>().prop_map(|enabled| ServiceMessage::ShowErrors { enabled }),
             Just(ServiceMessage::Ack),
             ".{0,40}".prop_map(|message| ServiceMessage::Error { message }),
         ]
