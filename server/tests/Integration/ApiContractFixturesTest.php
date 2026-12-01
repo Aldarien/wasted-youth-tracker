@@ -12,12 +12,12 @@ use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 
 /**
- * P2-4.2: replays docs/api/fixtures/{enroll,config,rx}.json against the real v1 routes, so the
+ * P2-4.2: replays docs/api/fixtures/*.json against the real v1 routes, so the
  * server and the Rust client are tested against the same bytes (see the fixtures README).
  */
 final class ApiContractFixturesTest extends WebTestCase
 {
-    private const FILES = ['enroll', 'config', 'rx', 'rx-batch'];
+    private const FILES = ['enroll', 'config', 'rx', 'rx-batch', 'uninstall'];
 
     /** @return array<string, mixed> */
     private static function load(string $file): array
@@ -88,7 +88,7 @@ final class ApiContractFixturesTest extends WebTestCase
         foreach ([
             'invalid_request', 'signature_missing', 'timestamp_out_of_window', 'unknown_device', 'device_revoked',
             'bad_signature', 'nonce_replayed', 'token_invalid', 'token_expired', 'key_already_enrolled',
-            'clock_skew', 'sample_too_old',
+            'clock_skew', 'sample_too_old', 'uninstall_code_invalid', 'uninstall_code_expired',
         ] as $code) {
             $this->assertContains($code, $codes, "no fixture case for $code");
         }
@@ -156,6 +156,19 @@ final class ApiContractFixturesTest extends WebTestCase
                 'created_at' => $now - 100,
                 'expires_at' => $token['expires_at'],
                 'used_at' => $token['used_at'],
+            ]);
+        }
+        foreach ($state['uninstall_codes'] ?? [] as $code) {
+            $this->connection->insert('uninstall_codes', [
+                'device_id' => $code['device_id'],
+                'code_hash' => \Zieren\WYT\Application\Service\UninstallCodeService::hash(
+                    $code['device_id'],
+                    \Zieren\WYT\Application\Service\UninstallCodeService::normalize($code['code'])
+                ),
+                'created_at' => $now - 600,
+                'expires_at' => $code['expires_at'],
+                'failed_attempts' => $code['failed_attempts'],
+                'used_at' => $code['used_at'],
             ]);
         }
         foreach ($state['batch_keys'] ?? [] as $key) {
