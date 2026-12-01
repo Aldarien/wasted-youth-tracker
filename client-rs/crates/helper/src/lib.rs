@@ -5,6 +5,9 @@
 //! What the helper reports about itself (`Hello`) is a claim. The service identifies the helper
 //! from the pipe client's token and ignores the claim (`wyt-service` `hub`).
 
+pub mod dialog;
+pub mod format;
+
 use std::io::{Read, Write};
 
 use wyt_ipc::{
