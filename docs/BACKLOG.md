@@ -327,7 +327,7 @@ Prerequisites: P6-1 to P6-3 and P6-5 to P6-7 are independent of the client work;
 - P6-8.3 Ingress with TLS and `X-Forwarded-Proto`; `FORCE_HTTPS=true`.
 - P6-8.4 Migration `Job` (Helm hook or Kustomize ordering) and CronJobs for prune and backup.
 - P6-8.5 Optional database StatefulSet with PVC (off by default; external MySQL recommended).
-- P6-8.6 `deploy/k8s/overlays/{dev,prod}`; or a Helm chart if preferred (decide before starting).
+- P6-8.6 `deploy/k8s/overlays/{dev,prod}` (Kustomize; decided). A Helm chart is planned but not implemented, to be done only if wanted later.
 - P6-8.7 `deploy/k8s/README.md`.
 
 ### P6-9 Deployment smoke tests (after: P6-7, P6-8)
