@@ -13,10 +13,83 @@ pub mod win;
 use std::io::{Read, Write};
 
 use wyt_ipc::{
-    read_message, write_message, AccountClaim, CodecError, HelperMessage, LimitRow, ServiceMessage,
-    StatusRow,
+    encode, read_message, write_message, AccountClaim, CodecError, HelperMessage, LimitRow,
+    ServiceMessage, StatusRow, WindowInfo,
 };
-use wyt_platform::{CloseOutcome, WindowCloser};
+use wyt_platform::{CloseOutcome, FakeDesktop, ForegroundSource, WindowCloser, WindowEnumerator};
+
+/// The windows of this helper's session at one moment.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Snapshot {
+    pub windows: Vec<WindowInfo>,
+    /// Root owner window that has the focus.
+    pub foreground: Option<u64>,
+}
+
+/// Looks at the child's desktop from inside the child's session: the only place where the
+/// windows of that session can be enumerated (the service runs in session 0 and cannot).
+pub trait Observer {
+    fn snapshot(&self) -> Result<Snapshot, String>;
+}
+
+impl Observer for FakeDesktop {
+    fn snapshot(&self) -> Result<Snapshot, String> {
+        let windows = WindowEnumerator::windows(self)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|w| WindowInfo {
+                id: w.id,
+                title: w.title,
+                process: w.process,
+            })
+            .collect();
+        let foreground = ForegroundSource::foreground(self)
+            .map_err(|e| e.to_string())?
+            .map(|f| f.id);
+        Ok(Snapshot {
+            windows,
+            foreground,
+        })
+    }
+}
+
+const MAX_TITLE_CHARS: usize = 300;
+const MAX_PROCESS_CHARS: usize = 260;
+
+/// The reply to `ListWindows`, cut down until it fits one frame (titles first, then the tail of
+/// the list; `truncated` says so). A busy desktop must never make the reply unsendable.
+pub fn windows_reply(request: u64, snapshot: Snapshot) -> HelperMessage {
+    let cut = |s: String, n: usize| {
+        if s.chars().count() > n {
+            s.chars().take(n).collect()
+        } else {
+            s
+        }
+    };
+    let mut windows: Vec<WindowInfo> = snapshot
+        .windows
+        .into_iter()
+        .map(|w| WindowInfo {
+            id: w.id,
+            title: cut(w.title, MAX_TITLE_CHARS),
+            process: cut(w.process, MAX_PROCESS_CHARS),
+        })
+        .collect();
+    let mut truncated = false;
+    loop {
+        let msg = HelperMessage::Windows {
+            request,
+            windows: windows.clone(),
+            foreground: snapshot.foreground,
+            truncated,
+        };
+        if windows.is_empty() || encode(&msg).is_ok() {
+            return msg;
+        }
+        truncated = true;
+        windows.truncate(windows.len() * 3 / 4);
+    }
+}
 
 /// What the helper can show or do on the child's desktop.
 pub trait Ui {
@@ -28,6 +101,11 @@ pub trait Ui {
     fn set_show_errors(&mut self, enabled: bool);
     /// Ask the window to close; `title` is the guard to re-check.
     fn close_window(&mut self, hwnd: u64, title: &str) -> Result<(), String>;
+    /// Enumerate the windows of this session (`ListWindows`). Implementations that cannot see a
+    /// desktop say so; the service then enforces nothing for the account and logs it.
+    fn list_windows(&mut self) -> Result<Snapshot, String> {
+        Err("this helper cannot list windows".into())
+    }
 }
 
 /// The helper's end of the pipe: any blocking byte stream.
@@ -71,6 +149,12 @@ fn execute(ui: &mut dyn Ui, msg: &ServiceMessage) -> Option<HelperMessage> {
             Ok(())
         }
         ServiceMessage::CloseWindow { hwnd, title } => ui.close_window(*hwnd, title),
+        ServiceMessage::ListWindows { request } => {
+            return Some(match ui.list_windows() {
+                Ok(snapshot) => windows_reply(*request, snapshot),
+                Err(message) => HelperMessage::Error { message },
+            });
+        }
         // `Ack` answers our Hello; nothing to execute and nothing to answer.
         ServiceMessage::Ack => return None,
         ServiceMessage::Error { message } => {
@@ -389,5 +473,112 @@ mod tests {
             read_message::<HelperMessage, _>(&mut sent).unwrap(),
             HelperMessage::Ack
         );
+    }
+
+    /// A [`Ui`] that only knows how to list windows.
+    struct Lister(Result<Snapshot, String>);
+    impl Ui for Lister {
+        fn show_warning(&mut self, _: &[LimitRow]) -> Result<(), String> {
+            Ok(())
+        }
+        fn show_time_up(&mut self, _: &[LimitRow], _: Option<&str>) -> Result<(), String> {
+            Ok(())
+        }
+        fn show_status(&mut self, _: &[StatusRow]) -> Result<(), String> {
+            Ok(())
+        }
+        fn show_error(&mut self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_show_errors(&mut self, _: bool) {}
+        fn close_window(&mut self, _: u64, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn list_windows(&mut self) -> Result<Snapshot, String> {
+            self.0.clone()
+        }
+    }
+
+    fn win(id: u64, title: &str) -> WindowInfo {
+        WindowInfo {
+            id,
+            title: title.into(),
+            process: "p.exe".into(),
+        }
+    }
+
+    #[test]
+    fn list_windows_is_answered_with_the_request_id_and_the_session_windows() {
+        let snap = Snapshot {
+            windows: vec![win(1, "Notepad"), win(2, "Game")],
+            foreground: Some(2),
+        };
+        let mut link = FakeLink::new(vec![Ok(ServiceMessage::ListWindows { request: 41 })]);
+        let ended = serve(&mut link, &mut Lister(Ok(snap)), &hello(5, 2, None));
+        assert!(matches!(ended, Ended::Failed(_) | Ended::Disconnected));
+        assert_eq!(
+            link.sent[1],
+            HelperMessage::Windows {
+                request: 41,
+                windows: vec![win(1, "Notepad"), win(2, "Game")],
+                foreground: Some(2),
+                truncated: false,
+            }
+        );
+    }
+
+    #[test]
+    fn a_helper_that_cannot_list_answers_with_an_error_not_silence() {
+        let mut link = FakeLink::new(vec![Ok(ServiceMessage::ListWindows { request: 1 })]);
+        serve(
+            &mut link,
+            &mut Lister(Err("no desktop".into())),
+            &hello(5, 2, None),
+        );
+        assert_eq!(
+            link.sent[1],
+            HelperMessage::Error {
+                message: "no desktop".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_huge_window_list_is_cut_to_fit_one_frame() {
+        let windows: Vec<WindowInfo> = (0..2000).map(|i| win(i, &"x".repeat(400))).collect();
+        let reply = windows_reply(
+            9,
+            Snapshot {
+                windows,
+                foreground: None,
+            },
+        );
+        assert!(encode(&reply).is_ok());
+        match reply {
+            HelperMessage::Windows {
+                request,
+                windows,
+                truncated,
+                ..
+            } => {
+                assert_eq!(request, 9);
+                assert!(truncated);
+                assert!(!windows.is_empty() && windows.len() < 2000);
+                assert!(windows
+                    .iter()
+                    .all(|w| w.title.chars().count() <= MAX_TITLE_CHARS));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_fake_desktop_observer_reports_windows_and_focus() {
+        let d = FakeDesktop::new();
+        d.add_process(10, "notepad.exe");
+        d.add_window(1, "Notepad", 10);
+        let s = d.snapshot().unwrap();
+        assert_eq!(s.windows.len(), 1);
+        assert_eq!(s.windows[0].process, "notepad.exe");
     }
 }
