@@ -86,6 +86,12 @@ pub trait AccountSource {
     fn account(&self) -> Option<AccountRef>;
 }
 
+impl AccountSource for Box<dyn AccountSource> {
+    fn account(&self) -> Option<AccountRef> {
+        (**self).account()
+    }
+}
+
 /// Fixed answer, for tests and development.
 #[derive(Debug, Clone)]
 pub struct FixedAccount(pub Option<AccountRef>);
@@ -164,6 +170,13 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             last_step: now,
             resume: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Use a flag shared with the power-event handler instead of the private one.
+    #[must_use]
+    pub fn with_resume_flag(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.resume = flag;
+        self
     }
 
     /// Flag that tells the loop the machine just resumed from standby. Share it with the
