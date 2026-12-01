@@ -132,10 +132,22 @@ return [
         create(\Zieren\WYT\Infrastructure\Security\SodiumSignatureVerifier::class)
             ->constructor(get(\Zieren\WYT\Domain\Clock::class)),
 
+    \Zieren\WYT\Domain\Repository\NonceStoreInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoNonceStore::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Application\Service\NonceGuard::class =>
+        create(\Zieren\WYT\Application\Service\NonceGuard::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\NonceStoreInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
     \Zieren\WYT\Application\Service\EnrollDeviceService::class =>
         create(\Zieren\WYT\Application\Service\EnrollDeviceService::class)
             ->constructor(
                 get(\Zieren\WYT\Domain\Security\SignatureVerifierInterface::class),
+                get(\Zieren\WYT\Application\Service\NonceGuard::class),
                 get(\Zieren\WYT\Application\Service\EnrollmentTokenService::class),
                 get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\TransactionManagerInterface::class),

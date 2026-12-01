@@ -157,6 +157,18 @@ class DatabaseInitializer
             . 'FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // Request nonces seen inside the 5 minute window (docs/api/v1.md section 3.3 step 5).
+        // device_id 0 is used for /v1/enroll, which has no device yet. No foreign key on purpose:
+        // rows expire on their own and must not block device deletion or slow the hot path.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS request_nonces ('
+            . 'device_id INT NOT NULL, '
+            . 'nonce VARCHAR(86) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (device_id, nonce), '
+            . 'KEY request_nonces_expires (expires_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
         $this->insertDefaultRows();
     }

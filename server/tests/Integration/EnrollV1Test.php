@@ -135,6 +135,19 @@ final class EnrollV1Test extends WebTestCase
         $this->assertSame(['public_key'], $this->json($response)['error']['details']['fields']);
     }
 
+    public function testReplayedEnrollRequestIsRejected(): void
+    {
+        $device = new TestDevice();
+        $token = $this->issueToken();
+        $nonce = 'AAAAAAAAAAAAAAAAAAAAAA';
+        $this->assertSame(201, $this->app->handle($device->enrollRequest($token, [], null, $nonce))->getStatusCode());
+
+        $response = $this->app->handle($device->enrollRequest($token, [], null, $nonce));
+
+        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame('nonce_replayed', $this->json($response)['error']['code']);
+    }
+
     public function testKeyAlreadyEnrolledIs409AndTokenSurvives(): void
     {
         $device = new TestDevice();

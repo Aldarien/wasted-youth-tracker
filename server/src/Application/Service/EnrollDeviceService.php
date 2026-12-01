@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Service;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Exception\EnrollmentTokenException;
 use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
+use Zieren\WYT\Domain\Repository\NonceStoreInterface;
 use Zieren\WYT\Domain\Repository\TransactionManagerInterface;
 use Zieren\WYT\Domain\Security\SignatureVerifierInterface;
 use Zieren\WYT\Domain\Security\SignedRequest;
@@ -14,6 +15,7 @@ class EnrollDeviceService
 {
     public function __construct(
         private readonly SignatureVerifierInterface $verifier,
+        private readonly NonceGuard $nonces,
         private readonly EnrollmentTokenService $tokens,
         private readonly DeviceRepositoryInterface $devices,
         private readonly TransactionManagerInterface $transactions,
@@ -40,6 +42,7 @@ class EnrollDeviceService
         ?string $deviceName
     ): int {
         $this->verifier->verify($signed, $rawPublicKey);
+        $this->nonces->assertFresh(NonceStoreInterface::ENROLLMENT_SCOPE, $signed);
 
         return (int) $this->transactions->run(function () use ($token, $publicKey, $deviceName): int {
             $deviceId = $this->tokens->redeem($token);
