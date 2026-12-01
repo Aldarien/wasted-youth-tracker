@@ -100,7 +100,11 @@ impl LimitCache {
         if entry.status != status {
             *entry = AccountCache::empty(status, now);
         }
-        entry.saved_at = now;
+        if status != AccountStatus::Mapped {
+            // A "not mapped" answer stays fresh while the server keeps repeating it.
+            // A mapped entry only becomes fresh through a real `/v1/rx`.
+            entry.saved_at = now;
+        }
         self.evict_accounts();
     }
 
