@@ -22,6 +22,9 @@ deploy/k8s/
    and `seccompProfile: RuntimeDefault`; the pod is `runAsNonRoot`.
 4. `CronJob wyt-prune` runs `php bin/prune.php` daily at 03:10 (expired sessions, retention).
 5. `CronJob wyt-backup` dumps the database daily at 03:30 to the `wyt-backups` PVC and keeps
+   `CronJob wyt-weekly-report` (Mondays 07:00) emails the weekly report and `CronJob wyt-alerts` (every 10 min)
+   raises offline alerts and emails pending ones; email needs `SMTP_HOST`, `MAIL_FROM`, `MAIL_TO` in the `wyt-config`
+   ConfigMap (add them in your overlay): the weekly report job fails with a clear message without them, the alerts job then only raises UI alerts. Suspend the report job if you do not use email.
    14 days.
 
 Settings are in the `wyt-config` ConfigMap (non-secret) and the `wyt-secrets` Secret
