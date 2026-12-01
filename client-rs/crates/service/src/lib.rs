@@ -3,3 +3,6 @@
 //! `cfg(windows)` and kept thin.
 
 pub mod keys;
+pub mod store;
+#[cfg(windows)]
+pub mod win_store;
