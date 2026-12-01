@@ -1,6 +1,7 @@
 //! The real named pipe (Windows only; needs a real PC to verify, see `MANUAL-CHECKS.md` HI-*).
 //!
-//! * One listening instance is always waiting; every accepted client gets its own instance.
+//! * One listening instance is always waiting, whatever the main loop is doing: a thread of its
+//!   own (`pipe::AcceptThread`) accepts, creates the next instance first and queues the client.
 //! * DACL (SDDL below): SYSTEM full control, interactive users read/write data but **not**
 //!   `FILE_CREATE_PIPE_INSTANCE`, so a user process cannot create a look-alike instance of our
 //!   pipe. Nobody else (no `Network`, no `Everyone`, no anonymous) gets access.
@@ -33,8 +34,11 @@ use wyt_core::protocol::AccountRef;
 use wyt_ipc::{encode, FrameBuffer, HelperMessage, ServiceMessage, MAX_FRAME_LEN};
 use wyt_platform::win_token::Token;
 
+use std::time::Duration;
+
 use crate::pipe::{
-    classify_connect, ConnectState, Connection, PeerIdentity, PipeError, PipeServer, PIPE_SDDL,
+    classify_connect, AcceptThread, ConnectState, Connection, InstanceFactory, ListenInstance,
+    PeerIdentity, PipeError, PipeServer, PIPE_SDDL,
 };
 
 const BUFFER: u32 = (MAX_FRAME_LEN + 4) as u32;
@@ -109,58 +113,72 @@ fn create_instance(name: &[u16], first: bool) -> Result<PipeHandle, PipeError> {
     Ok(PipeHandle(handle))
 }
 
-/// The listening side.
-#[derive(Debug)]
-pub struct WinPipeServer {
-    name: Vec<u16>,
-    listening: Option<PipeHandle>,
-}
+/// How often the accept thread looks at its waiting instance (and the longest it needs to notice
+/// that the service is stopping).
+const ACCEPT_TICK: Duration = Duration::from_millis(10);
 
-impl WinPipeServer {
-    /// Create the first instance. Fails if the name is already taken by another process.
-    pub fn create(pipe_name: &str) -> Result<Self, PipeError> {
-        let name: Vec<u16> = pipe_name.encode_utf16().chain(Some(0)).collect();
-        let listening = create_instance(&name, true)?;
-        log_dacl(&listening);
-        Ok(Self {
-            name,
-            listening: Some(listening),
-        })
-    }
-}
+/// A server instance that waits for a client.
+struct WinListening(PipeHandle);
 
-impl PipeServer for WinPipeServer {
-    fn try_accept(&mut self) -> Result<Option<Box<dyn Connection>>, PipeError> {
-        if self.listening.is_none() {
-            self.listening = Some(create_instance(&self.name, false)?);
-        }
-        let Some(instance) = &self.listening else {
-            return Ok(None);
-        };
+impl ListenInstance for WinListening {
+    fn poll_connect(&mut self) -> Result<bool, PipeError> {
         // SAFETY: valid server pipe handle; no OVERLAPPED because the instance is non-blocking.
-        let result = unsafe { ConnectNamedPipe(instance.0, None) };
+        let result = unsafe { ConnectNamedPipe(self.0 .0, None) };
         let code = result.as_ref().err().map(|e| {
             // HRESULT_FROM_WIN32 -> the plain Win32 code
             (e.code().0 as u32) & 0xFFFF
         });
         match classify_connect(code) {
-            ConnectState::Connected => {}
-            ConnectState::Listening => return Ok(None),
-            ConnectState::Broken => {
-                // Never keep a dead instance as "the listener": drop it (disconnect + close) so
-                // the next poll creates a fresh one.
-                self.listening = None;
-                let e = result.expect_err("broken implies an error");
-                return Err(err("ConnectNamedPipe", e));
-            }
+            ConnectState::Connected => Ok(true),
+            ConnectState::Listening => Ok(false),
+            ConnectState::Broken => Err(err(
+                "ConnectNamedPipe",
+                result.expect_err("broken implies an error"),
+            )),
         }
-        let handle = self.listening.take().expect("checked above");
-        log::info!("helper pipe: a client connected, a new listening instance follows");
-        Ok(Some(Box::new(WinConnection {
-            handle,
+    }
+
+    fn into_connection(self: Box<Self>) -> Box<dyn Connection> {
+        Box::new(WinConnection {
+            handle: self.0,
             buffer: FrameBuffer::new(),
             peer: None,
-        })))
+        })
+    }
+}
+
+struct WinFactory {
+    name: Vec<u16>,
+}
+
+impl InstanceFactory for WinFactory {
+    fn create(&mut self, first: bool) -> Result<Box<dyn ListenInstance>, PipeError> {
+        Ok(Box::new(WinListening(create_instance(&self.name, first)?)))
+    }
+}
+
+/// The listening side: a thread keeps one instance waiting at all times (see
+/// [`AcceptThread`]); the main loop only collects the clients it has accepted.
+#[derive(Debug)]
+pub struct WinPipeServer(AcceptThread);
+
+impl WinPipeServer {
+    /// Create the first instance. Fails if the name is already taken by another process.
+    pub fn create(pipe_name: &str) -> Result<Self, PipeError> {
+        let name: Vec<u16> = pipe_name.encode_utf16().chain(Some(0)).collect();
+        let first = create_instance(&name, true)?;
+        log_dacl(&first);
+        Ok(Self(AcceptThread::start(
+            Box::new(WinFactory { name }),
+            Box::new(WinListening(first)),
+            ACCEPT_TICK,
+        )))
+    }
+}
+
+impl PipeServer for WinPipeServer {
+    fn try_accept(&mut self) -> Result<Option<Box<dyn Connection>>, PipeError> {
+        self.0.try_accept()
     }
 }
 
