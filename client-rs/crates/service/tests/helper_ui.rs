@@ -7,7 +7,7 @@ use wyt_core::protocol::AccountRef;
 use wyt_core::signing::NonceSource;
 use wyt_core::signing::RequestSigner;
 use wyt_core::{Clock as _, FakeClock};
-use wyt_ipc::{AccountClaim, HelperMessage, ServiceMessage};
+use wyt_ipc::{AccountClaim, HelperMessage, ServiceMessage, WindowInfo};
 use wyt_platform::{FakeDesktop, NoAddressBar};
 use wyt_service::api::ApiClient;
 use wyt_service::hub::{FixedSession, HelperHub};
@@ -56,6 +56,15 @@ fn desktop() -> FakeDesktop {
     d
 }
 
+/// What the child's helper sees in its session (the service cannot: it runs in session 0).
+fn firefox() -> WindowInfo {
+    WindowInfo {
+        id: 1,
+        title: "YouTube - Mozilla Firefox".into(),
+        process: "firefox.exe".into(),
+    }
+}
+
 fn os_identity(session: u32, sid: &str, name: &str) -> PeerIdentity {
     PeerIdentity {
         session,
@@ -93,6 +102,7 @@ fn rx_carries_the_os_verified_account_not_the_helpers_claim() {
     // The child's helper (kid, session 1) pretends to be the parent.
     let client = pipe.connect(os_identity(1, KID, "kid"));
     client.send(hello(1, PARENT, "parent"));
+    client.auto_list_windows(vec![firefox()]);
 
     let d = desktop();
     let (skew_clock, handle) = SkewClock::new(clock.clone());
@@ -146,6 +156,7 @@ fn time_up_dialog_and_close_go_to_the_helper_of_the_account() {
     let (hub, pipe) = hub(Some(1));
     let kid = pipe.connect(os_identity(1, KID, "kid"));
     kid.send(hello(1, KID, "kid"));
+    kid.auto_list_windows(vec![firefox()]);
     let d = desktop();
     let (skew_clock, handle) = SkewClock::new(clock.clone());
     let signer = RequestSigner::new(
@@ -162,7 +173,12 @@ fn time_up_dialog_and_close_go_to_the_helper_of_the_account() {
         clock.advance(1);
     }
 
-    let got = kid.received();
+    // The loop also asked this helper for its windows every round; leave those requests out.
+    let got: Vec<ServiceMessage> = kid
+        .received()
+        .into_iter()
+        .filter(|m| !matches!(m, ServiceMessage::ListWindows { .. }))
+        .collect();
     assert_eq!(got[0], ServiceMessage::Ack);
     assert!(
         matches!(&got[1], ServiceMessage::ShowTimeUp { rows, .. } if rows[0].title.contains("YouTube"))
@@ -206,4 +222,71 @@ fn debug_mode_switches_error_windows_on_for_helpers_present_and_future() {
     late.send(hello(2, PARENT, "parent"));
     hub.poll();
     assert_eq!(late.received(), vec![ServiceMessage::Ack, on]);
+}
+
+fn runner_for<'a>(
+    clock: &FakeClock,
+    d: &'a FakeDesktop,
+    hub: &'a HelperHub<FakePipeServer>,
+    script: Vec<Result<HttpResponse, TransportError>>,
+) -> Runner<'a, ScriptedTransport, FakeClock, Nonces> {
+    let (skew_clock, handle) = SkewClock::new(clock.clone());
+    let signer = RequestSigner::new(
+        ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+        skew_clock,
+        Nonces(0),
+    );
+    let api = ApiClient::new(ScriptedTransport::new(script), signer, "", Some(7)).with_skew(handle);
+    Runner::new(api, clock.clone(), d, &NoAddressBar, hub).with_ui(hub)
+}
+
+#[test]
+fn the_reported_windows_are_the_helpers_not_the_services_own_view() {
+    // HI-22: the service (session 0) would see this window on its own desktop; the helper in the
+    // child's session sees another one. Only the helper's list is reported.
+    let clock = FakeClock::new(1_767_225_600);
+    let (hub, pipe) = hub(Some(1));
+    let kid = pipe.connect(os_identity(1, KID, "kid"));
+    kid.send(hello(1, KID, "kid"));
+    kid.auto_list_windows(vec![WindowInfo {
+        id: 77,
+        title: "Minecraft".into(),
+        process: "javaw.exe".into(),
+    }]);
+    let d = desktop();
+    let mut r = runner_for(
+        &clock,
+        &d,
+        &hub,
+        vec![ok(&config_json()), ok(&rx_json(1500))],
+    );
+    r.step();
+    let reqs = &r.api().transport().requests;
+    let rx = reqs.iter().find(|q| q.path == "/v1/rx").expect("an rx");
+    let body = String::from_utf8_lossy(&rx.body).into_owned();
+    assert!(body.contains("Minecraft"), "{body}");
+    assert!(!body.contains("YouTube"), "{body}");
+}
+
+#[test]
+fn a_helper_that_dies_mid_request_means_nothing_to_enforce_this_round() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (hub, pipe) = hub(Some(1));
+    let kid = pipe.connect(os_identity(1, KID, "kid"));
+    kid.send(hello(1, KID, "kid"));
+    kid.die_when_asked_for_windows();
+    let d = desktop();
+    let mut r = runner_for(&clock, &d, &hub, vec![ok(&config_json())]);
+    let actions = r.step();
+    assert!(actions.is_empty());
+    assert!(
+        r.api()
+            .transport()
+            .requests
+            .iter()
+            .all(|q| q.path != "/v1/rx"),
+        "samples were reported without a window list"
+    );
+    // The service did not fall back to enumerating (or closing) windows itself.
+    assert!(d.closed().is_empty());
 }

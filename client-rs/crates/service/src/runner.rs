@@ -16,8 +16,8 @@ use wyt_core::protocol::{
 };
 use wyt_core::signing::NonceSource;
 use wyt_core::{
-    Action, CachedLimit, Clock, Config, Enforcer, LimitCache, LimitStatus, ProcessFilter, Window,
-    WindowLookup,
+    Action, CachedLimit, Clock, Config, Enforcer, LimitCache, LimitStatus, ProcessFilter,
+    RawWindow, Window, WindowLookup,
 };
 use wyt_platform::{
     hostname_for, sample_with_watch, AddressBarSource, CloseOutcome, ProcessKiller, ProcessLister,
@@ -51,6 +51,14 @@ const MAX_BATCHES_PER_STEP: usize = 16;
 pub trait Desktop {
     /// The windows of the Terminal-services `sessions` (empty: all), filtered and grouped.
     fn sample(&self, filter: &ProcessFilter, sessions: &[u32]) -> Result<Vec<Window>, String>;
+    /// Group and filter windows that were enumerated elsewhere (by a session helper), adding the
+    /// watched processes of `sessions` that have no window (CB-029).
+    fn sample_from(
+        &self,
+        raw: Vec<RawWindow>,
+        filter: &ProcessFilter,
+        sessions: &[u32],
+    ) -> Result<Vec<Window>, String>;
     fn window_title(&self, id: u64) -> Option<String>;
     fn close_window(&self, id: u64, expected_title: &str) -> Result<CloseOutcome, String>;
     fn kill_window_owner(&self, id: u64) -> Result<(), String>;
@@ -64,6 +72,15 @@ where
     fn sample(&self, filter: &ProcessFilter, sessions: &[u32]) -> Result<Vec<Window>, String> {
         let raw =
             WindowEnumerator::windows_in_sessions(self, sessions).map_err(|e| e.to_string())?;
+        sample_with_watch(filter, &raw, self, sessions).map_err(|e| e.to_string())
+    }
+
+    fn sample_from(
+        &self,
+        raw: Vec<RawWindow>,
+        filter: &ProcessFilter,
+        sessions: &[u32],
+    ) -> Result<Vec<Window>, String> {
         sample_with_watch(filter, &raw, self, sessions).map_err(|e| e.to_string())
     }
 
@@ -176,6 +193,25 @@ pub trait HelperUi {
     /// The service runs with `disable_enforcement` (P3-9.5): helpers show error windows only
     /// then. Called at startup; helpers that connect later are told by the hub.
     fn set_show_errors(&self, _enabled: bool) {}
+    /// The helpers enumerate the windows (the service itself runs in session 0 and cannot see a
+    /// user's desktop). When false, the loop enumerates through the [`Desktop`] (development,
+    /// `--console`, tests).
+    fn lists_windows(&self) -> bool {
+        false
+    }
+    /// The windows of the Windows account `sid`, listed by its helper(s) in their own sessions.
+    fn enumerate_windows(&self, _sid: &str) -> Result<Vec<RawWindow>, EnumError> {
+        Err(EnumError::NoHelper)
+    }
+}
+
+/// Why the windows of an account could not be listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnumError {
+    /// The account has no helper (not started yet, died, session gone): nothing to enforce.
+    NoHelper,
+    /// A helper did not answer in time, died mid-request or reported an error.
+    Failed(String),
 }
 
 /// Waits between iterations. Returns `false` when the service must stop.
@@ -229,6 +265,8 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     base_config: Config,
     /// One entry per logged-on account (CB-310).
     states: BTreeMap<String, AccountState<C>>,
+    /// Accounts whose missing or failed helper was already logged (cleared on the next success).
+    enum_warned: std::collections::BTreeSet<String>,
     next_sample_at: i64,
     /// `last_error` of the offline queue batches.
     last_error: String,
@@ -274,6 +312,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             ui: None,
             base_config: Config::default(),
             states: BTreeMap::new(),
+            enum_warned: std::collections::BTreeSet::new(),
             next_sample_at: now,
             last_error: String::new(),
             last_step: now,
@@ -620,7 +659,32 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         if status == Some(AccountStatus::Untracked) && st.reported {
             return Vec::new();
         }
-        let windows = match self.desktop.sample(&st.config.filter, &st.sessions) {
+        let sampled = match self.ui.filter(|ui| ui.lists_windows()) {
+            // Service mode: the windows are in the child's session, which only that session's
+            // helper can see. No helper, no windows, nothing to enforce (logged once per outage).
+            Some(ui) => match ui.enumerate_windows(sid) {
+                Ok(raw) => {
+                    self.enum_warned.remove(sid);
+                    self.desktop
+                        .sample_from(raw, &st.config.filter, &st.sessions)
+                }
+                Err(e) => {
+                    if self.enum_warned.insert(sid.to_owned()) {
+                        match e {
+                            EnumError::NoHelper => log::warn!(
+                                "no helper for {sid}: its windows cannot be seen, nothing to enforce"
+                            ),
+                            EnumError::Failed(why) => log::warn!(
+                                "the helper of {sid} could not list its windows, nothing to enforce: {why}"
+                            ),
+                        }
+                    }
+                    return Vec::new();
+                }
+            },
+            None => self.desktop.sample(&st.config.filter, &st.sessions),
+        };
+        let windows = match sampled {
             Ok(w) => w,
             Err(e) => {
                 log::warn!("enumerating windows of {sid} failed: {e}");

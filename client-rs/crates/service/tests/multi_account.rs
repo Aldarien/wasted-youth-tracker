@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use wyt_core::protocol::AccountRef;
 use wyt_core::signing::{NonceSource, RequestSigner};
 use wyt_core::{Action, Clock as _, FakeClock};
-use wyt_ipc::{HelperMessage, ServiceMessage};
+use wyt_ipc::{HelperMessage, ServiceMessage, WindowInfo};
 use wyt_platform::{FakeDesktop, NoAddressBar};
 use wyt_service::api::ApiClient;
 use wyt_service::hub::{FixedSession, HelperHub};
@@ -221,6 +221,12 @@ fn helper(pipe: &FakePipeHandle, session: u32, sid: &str, name: &str) -> FakeCli
         session,
         account: None,
     });
+    // What this account's helper sees in its session (see `desktop`: window id = session).
+    c.auto_list_windows(vec![WindowInfo {
+        id: u64::from(session),
+        title: "Super Game".into(),
+        process: "game.exe".into(),
+    }]);
     c
 }
 
@@ -243,7 +249,7 @@ fn cb310_two_accounts_have_separate_limits_requests_and_dialogs() {
     assert_eq!(m.rx_for(KID)[0]["windows"].as_array().unwrap().len(), 1);
     drop(m);
 
-    let kid_msgs = kid.received();
+    let kid_msgs = kid.received_dialogs();
     assert!(
         kid_msgs
             .iter()
@@ -257,7 +263,7 @@ fn cb310_two_accounts_have_separate_limits_requests_and_dialogs() {
         "{kid_msgs:?}"
     );
     // The sibling had time left: nothing was shown or closed on its desktop.
-    assert_eq!(sibling.received(), vec![ServiceMessage::Ack]);
+    assert_eq!(sibling.received_dialogs(), vec![ServiceMessage::Ack]);
     assert!(d.closed().is_empty(), "closing went through the helper");
     assert_eq!(r.tracked_sids(), vec![KID.to_owned(), SIBLING.to_owned()]);
 }
@@ -301,13 +307,13 @@ fn cb300_an_unassigned_account_gets_the_default_allowance_and_is_closed_when_it_
     run(&mut r, 40, &w.clock);
     assert!(
         !guest
-            .received()
+            .received_dialogs()
             .iter()
             .any(|m| matches!(m, ServiceMessage::ShowTimeUp { .. })),
         "still within the allowance after 40 s"
     );
     run(&mut r, 60, &w.clock);
-    let got = guest.received();
+    let got = guest.received_dialogs();
     assert!(
         got.iter()
             .any(|m| matches!(m, ServiceMessage::ShowTimeUp { rows, .. } if rows[0].title == "Super Game")),
@@ -340,10 +346,10 @@ fn cb300_the_allowance_is_per_account_and_a_zero_allowance_means_no_time() {
     let mut r = Runner::new(w.api(), w.clock.clone(), &d, &NoAddressBar, &hub).with_ui(&hub);
     run(&mut r, 50, &w.clock);
     assert!(guest
-        .received()
+        .received_dialogs()
         .iter()
         .any(|m| matches!(m, ServiceMessage::CloseWindow { .. })));
-    assert_eq!(sibling.received(), vec![ServiceMessage::Ack]);
+    assert_eq!(sibling.received_dialogs(), vec![ServiceMessage::Ack]);
 }
 
 #[test]
@@ -370,9 +376,9 @@ fn cb304_an_untracked_account_is_reported_once_and_never_closed() {
     assert_eq!(m.rx_for(PARENT).len(), 1, "reported exactly once");
     assert!(m.rx_for(KID).len() > 3, "the child keeps being sampled");
     drop(m);
-    assert_eq!(parent.received(), vec![ServiceMessage::Ack]);
+    assert_eq!(parent.received_dialogs(), vec![ServiceMessage::Ack]);
     assert!(kid
-        .received()
+        .received_dialogs()
         .iter()
         .any(|m| matches!(m, ServiceMessage::CloseWindow { .. })));
 }
