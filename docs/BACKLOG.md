@@ -12,31 +12,31 @@ database run only against a disposable test DB (never the dev DB).
 ## P0 - Hygiene
 
 ### P0-1 PHP constraint and ignores (`feature/hygiene-basics`)
-- P0-1.1 Add `"require": {"php": "^8.4"}` to `server/composer.json`; refresh `composer.lock` hash. Done: `composer validate` passes.
-- P0-1.2 Add `server/logs/` to `server/.gitignore`. Done: running the app leaves `git status` clean.
+- [x] P0-1.1 Add `"require": {"php": "^8.4"}` to `server/composer.json`; refresh `composer.lock` hash. Done: `composer validate` passes.
+- [x] P0-1.2 Add `server/logs/` to `server/.gitignore`. Done: running the app leaves `git status` clean.
 
 ### P0-2 Dashboard query tests (`feature/dashboard-tests`)
-- P0-2.1 Add in-memory fake `ActivityQueryRepository` for tests. Done: fake implements the interface, PHPStan clean.
-- P0-2.2 Test `isLiveNow` threshold (live / just past threshold / never seen).
-- P0-2.3 Test per-site seconds are clipped to today and capped at "now".
-- P0-2.4 Test per-site `lastSeen` is the max end timestamp per hostname.
-- P0-2.5 Regression test: two users in one run, second user's queries use the original `$from` (shadowing bug).
-- P0-2.6 Test recent-activity feed: 10-row cap, `time` and `duration` formatting ("less than 1 min").
+- [x] P0-2.1 Add in-memory fake `ActivityQueryRepository` for tests. Done: fake implements the interface, PHPStan clean.
+- [x] P0-2.2 Test `isLiveNow` threshold (live / just past threshold / never seen).
+- [x] P0-2.3 Test per-site seconds are clipped to today and capped at "now".
+- [x] P0-2.4 Test per-site `lastSeen` is the max end timestamp per hostname.
+- [x] P0-2.5 Regression test: two users in one run, second user's queries use the original `$from` (shadowing bug).
+- [x] P0-2.6 Test recent-activity feed: 10-row cap, `time` and `duration` formatting ("less than 1 min").
 
 ### P0-3 CI covers frontend (`feature/ci-frontend`)
-- P0-3.1 Add a CI step: `npm ci` and `npm run test:frontend` in `server/`.
-- P0-3.2 Add a CI step: `npm run build:assets`, then fail if `git diff --exit-code public/assets` is non-empty. Done: stale assets fail the build.
+- [x] P0-3.1 Add a CI step: `npm ci` and `npm run test:frontend` in `server/`.
+- [x] P0-3.2 Add a CI step: `npm run build:assets`, then fail if `git diff --exit-code public/assets` is non-empty. Done: stale assets fail the build.
 
 ### P0-4 Test gate script (`feature/test-gate`)
-- P0-4.1 Write `server/scripts/test-gate.sh`: start disposable MySQL on a private network, wait for health, run PHPStan then PHPUnit, always tear down.
-- P0-4.2 Add a PowerShell wrapper `test-gate.ps1` that calls the same containers.
-- P0-4.3 Document the gate in `README.md` and state that tests never target the dev DB.
+- [x] P0-4.1 Write `server/scripts/test-gate.sh`: start disposable MySQL on a private network, wait for health, run PHPStan then PHPUnit, always tear down.
+- [x] P0-4.2 Add a PowerShell wrapper `test-gate.ps1` that calls the same containers.
+- [x] P0-4.3 Document the gate in `README.md` and state that tests never target the dev DB.
 
 ### P0-5 Rewrite `text.md` install docs (`feature/docs-install`)
-- P0-5.1 Remove the upstream-only steps (`common/config-sample.php`, shared-host upload, `.htaccess`).
-- P0-5.2 Write the Docker + `.env` install and migration steps.
-- P0-5.3 Update the "How it works / status" sections for the current UI (wizard, feed, Sites).
-- P0-5.4 Add a short client-install placeholder that links to the future Rust installer (P3-14).
+- [x] P0-5.1 Remove the upstream-only steps (`common/config-sample.php`, shared-host upload, `.htaccess`).
+- [x] P0-5.2 Write the Docker + `.env` install and migration steps.
+- [ ] P0-5.3 Update the "How it works / status" sections for the current UI (wizard, feed, Sites). Still open: `text.md` says the web UI has no login yet (parent login shipped in P1-1).
+- [x] P0-5.4 Add a short client-install placeholder that links to the future Rust installer (P3-14).
 
 ---
 
