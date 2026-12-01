@@ -127,10 +127,12 @@ for e in all_el:
         err(f"ComponentRef to unknown component {e.get('Id')}")
 
 # 6. Every secret property is hidden in the log
-hidden = next((e.text for e in all_el if tag(e) == "Property" and e.get("Id") == "MsiHiddenProperties"), "")
+if any(tag(e) == "Property" and e.get("Id") == "MsiHiddenProperties" for e in all_el):
+    err("a literal MsiHiddenProperties property is rejected by WiX 3 (CNDL0070): use Hidden='yes'")
+hidden = {e.get("Id") for e in all_el if tag(e) == "Property" and e.get("Hidden") == "yes"}
 for p in ("ENROLL_TOKEN", "UNINSTALL_CODE", "WytEnroll", "WytAuthorizeUninstall"):
-    if p not in (hidden or ""):
-        err(f"{p} is missing from MsiHiddenProperties")
+    if p not in hidden:
+        err(f"{p} must be declared as a Property with Hidden='yes'")
 
 # 7. Edit controls bound to secrets must not be echoed as text anywhere
 for e in all_el:
