@@ -154,9 +154,52 @@ All jobs run the same image with the same environment as the app.
 | Migrate | `php bin/migrate.php` (idempotent; `--check` is read-only and exits 1 when the database is unreachable or tables are missing) | before the app starts (Quadlet `wyt-migrate`, Kubernetes init container) |
 | Prune | `php bin/prune.php [--before=YYYY-MM-DD]` deletes expired sessions, then prunes activity and old log files older than the retention policy set in the admin UI (or `--before`); with no policy and no `--before` only sessions are deleted | daily 03:10 (`wyt-prune.timer`, `CronJob wyt-prune`) |
 | Backup | `bin/backup.sh` in the `mysql:8.0` image | daily 03:30 (`wyt-backup.timer`, `CronJob wyt-backup`) |
-| Weekly report | not implemented (backlog P4-1) | - |
+| Weekly report | `php bin/send-weekly-report.php [--print]` emails the last 7 days (time per app group, top sites, per child) to `MAIL_TO`; `--print` writes the text version to stdout instead and needs no SMTP | Mondays 07:00 (`wyt-report.timer`, `CronJob wyt-weekly-report`) |
+| Alerts | `php bin/evaluate-alerts.php` raises device-offline alerts and emails pending alerts as one digest (skipped when email is not configured) | every 10 minutes (`wyt-alerts.timer`, `CronJob wyt-alerts`) |
 
 All of them exit non-zero with a one-line message on stderr on failure, and are safe to re-run.
+
+
+### Weekly report and alerts (P4-1, P4-2)
+
+Pages (same login as the admin UI): `/report` (last 7 days: time per app group and top sites per
+child, overlapping windows counted once) and `/alerts` (open alerts, dismiss, and the rules).
+
+**Email settings** (`server/.env.example`): email is on when `SMTP_HOST`, `MAIL_FROM` and `MAIL_TO`
+(comma-separated) are all set. `SMTP_ENCRYPTION` is `starttls` (default, port 587), `tls` (port 465)
+or `none` (port 25); certificates are verified. `SMTP_USERNAME` enables AUTH PLAIN;
+`SMTP_PASSWORD` can be given as `SMTP_PASSWORD_FILE` (Podman/Kubernetes secret file). Without
+these, `bin/send-weekly-report.php` fails with "Email is not configured" (exit 1) and alerts stay
+in the UI.
+
+**Alert rules** (edited on `/alerts`, stored in the global config; 0 switches a rule off):
+
+| Rule | Default | Raised when | One alert per |
+|------|---------|-------------|---------------|
+| Limit reached | on | a request reports windows counted against a time budget that has no time left (a budget a parent locked does not count) | budget, child and day |
+| Device offline | 60 min | an enrolled, not revoked device that reported before has been silent that long | outage (identified by the device's last contact) |
+| Unclassified | 30 min | a child's unclassified windows add up to that much in one day | child and day |
+
+**Evaluation cost.** After each `/v1/rx` for a tracked child the server dispatches
+`EvaluateAlertsCommand`: limit reached costs nothing extra (it reads the result already computed
+for the response), the unclassified check scans one day of one child's activity only when the request
+contained an unclassified window and the day's alert does not exist yet, and the offline check reads the
+small `devices` table. A condition that already raised its alert costs one indexed lookup. Failures
+are logged and never fail the request. **Email is never sent inside a request**: alerts wait in the
+`alerts` table (`emailed_at` empty) until `bin/evaluate-alerts.php` (every 10 minutes) sends them as one digest;
+alerts older than 24 h are not emailed. That job also raises offline alerts, because when every PC is silent no
+request arrives to trigger the check. A dismissed alert is not raised again for the same condition.
+
+**Scheduling.** Quadlet: `wyt-report.timer` (Mondays 07:00) and `wyt-alerts.timer` (every 10 min) with
+the Podman secret `wyt-smtp-password` (`printf '%s' "$PW" | podman secret create wyt-smtp-password -`; create it
+with any value when the SMTP server needs no login). Kubernetes: `CronJob wyt-weekly-report` and `CronJob wyt-alerts`;
+put `SMTP_HOST`, `MAIL_FROM`, `MAIL_TO` in the `wyt-config` ConfigMap and `SMTP_PASSWORD` in `wyt-secrets`
+(optional key). Plain cron:
+
+```
+0 7 * * 1      cd /app && php bin/send-weekly-report.php
+*/10 * * * *   cd /app && php bin/evaluate-alerts.php
+```
 
 ### Web tier decision (P6-2)
 

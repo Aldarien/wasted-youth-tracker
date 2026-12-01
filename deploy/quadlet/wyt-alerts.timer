@@ -1,0 +1,10 @@
+[Unit]
+Description=Wasted Youth Tracker - alert evaluation every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+Unit=wyt-alerts.service
+
+[Install]
+WantedBy=timers.target

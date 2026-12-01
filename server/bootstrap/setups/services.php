@@ -38,6 +38,9 @@ return [
         $twig->getEnvironment()->addGlobal('authMode', $authMode->value);
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
         $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
+        $twig->getEnvironment()->addGlobal('alertBanner', new \Zieren\WYT\Infrastructure\Http\AlertBanner(
+            $container->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class)
+        ));
         return $twig;
     },
 
@@ -344,6 +347,7 @@ return [
             \Zieren\WYT\Domain\Clock $clock,
             \Zieren\WYT\Application\Service\DeviceAccountService $accounts,
             \Zieren\WYT\Application\Service\RxBatchService $batches,
+            \Zieren\WYT\Application\Command\CommandBus $commandBus,
             EnvironmentConfig $config
         ): \Zieren\WYT\Application\Action\V1\PostRxV1Action {
             return new \Zieren\WYT\Application\Action\V1\PostRxV1Action(
@@ -352,7 +356,8 @@ return [
                 $accounts,
                 $batches,
                 $config->getPositiveInt('RX_BATCH_MAX_SKEW_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_SKEW_SECONDS),
-                $config->getPositiveInt('RX_BATCH_MAX_AGE_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_AGE_SECONDS)
+                $config->getPositiveInt('RX_BATCH_MAX_AGE_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_AGE_SECONDS),
+                $commandBus
             );
         },
 
@@ -524,6 +529,8 @@ return [
             \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler,
             \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler,
             \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
+            \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
+            \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger
@@ -651,6 +658,10 @@ return [
                 \Zieren\WYT\Application\Command\UnassignDeviceAccountCommand::class,
                 $deviceAccountHandler->unassign(...)
             );
+
+            $bus->register(\Zieren\WYT\Application\Command\EvaluateAlertsCommand::class, $alertEvaluator(...));
+            $bus->register(\Zieren\WYT\Application\Command\AcknowledgeAlertCommand::class, $alertCommandHandler->acknowledge(...));
+            $bus->register(\Zieren\WYT\Application\Command\SetAlertRulesCommand::class, $alertCommandHandler->setRules(...));
 
             // Every successful command is recorded in the parent activity log, in this one place.
             return new \Zieren\WYT\Application\Audit\AuditingCommandBus(

@@ -10,6 +10,8 @@ resources:
   - ingress.yaml
   - cronjob-backup.yaml
   - cronjob-prune.yaml
+  - cronjob-weekly-report.yaml
+  - cronjob-alerts.yaml
 
 configMapGenerator:
   - name: wyt-config

@@ -1,0 +1,11 @@
+[Unit]
+Description=Wasted Youth Tracker - weekly report (Mondays)
+
+[Timer]
+OnCalendar=Mon *-*-* 07:00:00
+RandomizedDelaySec=10m
+Persistent=true
+Unit=wyt-report.service
+
+[Install]
+WantedBy=timers.target

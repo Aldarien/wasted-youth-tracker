@@ -4,6 +4,8 @@ namespace Zieren\WYT\Application\Action\V1;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Zieren\WYT\Application\Command\CommandBus;
+use Zieren\WYT\Application\Command\EvaluateAlertsCommand;
 use Zieren\WYT\Application\Service\DeviceAccountService;
 use Zieren\WYT\Application\Service\RxBatchService;
 use Zieren\WYT\Application\Service\RxService;
@@ -27,7 +29,8 @@ class PostRxV1Action
         private readonly DeviceAccountService $accounts,
         private readonly RxBatchService $batches,
         private readonly int $maxSkewSeconds = self::DEFAULT_MAX_SKEW_SECONDS,
-        private readonly int $maxAgeSeconds = self::DEFAULT_MAX_AGE_SECONDS
+        private readonly int $maxAgeSeconds = self::DEFAULT_MAX_AGE_SECONDS,
+        private readonly ?CommandBus $commandBus = null
     ) {
     }
 
@@ -83,6 +86,8 @@ class PostRxV1Action
                 $windowCount = count($parsed->titles);
             }
             $payload = RxV1Response::toArray($result, $serverTime, $windowCount);
+            // Alerts are recorded here, never emailed: the handler swallows its own failures.
+            $this->commandBus?->dispatch(new EvaluateAlertsCommand($account->userId, $result));
         } else {
             $payload = RxV1Response::withoutChild(
                 $account->isUntracked() ? 'untracked' : 'unassigned',
