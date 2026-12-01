@@ -252,8 +252,8 @@ database run only against a disposable test DB (never the dev DB).
 ## P5 - Operations
 
 ### P5-1 Metrics
-- P5-1.1 `/metrics` endpoint (requests, errors, DB errors) behind auth or a token.
-- P5-1.2 Client last-seen lag gauge per device.
+- [x] P5-1.1 `/metrics` endpoint (requests, errors, DB errors) behind auth or a token. (Prometheus text, bearer `METRICS_TOKEN`/`_FILE`, 404 when unset; DB-backed counters shared by replicas, nginx listener 9145; docs/operations.md "Metrics")
+- [x] P5-1.2 Client last-seen lag gauge per device. (`wyt_device_last_seen_lag_seconds{device}`)
 
 ### P5-2 Backup/restore
 - P5-2.1 `bin/backup.sh` (mysqldump with timestamp).
