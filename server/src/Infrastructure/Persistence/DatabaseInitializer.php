@@ -6,6 +6,13 @@ use Zieren\WYT\Domain\Defaults;
 
 class DatabaseInitializer
 {
+    /** Every table initialize() creates; `bin/migrate.php --check` verifies they exist. */
+    public const TABLES = [
+        'users', 'classes', 'activity', 'classification', 'limits', 'mappings', 'limit_config',
+        'user_config', 'global_config', 'overrides', 'parents', 'devices', 'enrollment_tokens',
+        'device_accounts', 'request_nonces', 'login_attempts', 'audit_log', 'sessions',
+    ];
+
     public function __construct(
         private readonly Connection $connection
     ) {
@@ -217,8 +224,30 @@ class DatabaseInitializer
             . 'KEY audit_log_created (created_at) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // PHP sessions for SESSION_DRIVER=database (stateless replicas). id is the PHP session id
+        // (case-sensitive); expired rows are removed by the prune job.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS sessions ('
+            . 'id VARCHAR(128) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'data MEDIUMBLOB NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'KEY sessions_expires (expires_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
         $this->insertDefaultRows();
+    }
+
+    /**
+     * Tables from self::TABLES that do not exist yet (read-only; used by `migrate.php --check`).
+     *
+     * @return string[]
+     */
+    public function missingTables(): array
+    {
+        $existing = array_map('strtolower', $this->connection->tableList());
+        return array_values(array_diff(self::TABLES, $existing));
     }
 
     private function removeLegacyTotalLimitTriggers(): void

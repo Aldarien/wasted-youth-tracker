@@ -1,0 +1,20 @@
+# Daily maintenance (expired sessions, retention pruning), started by wyt-prune.timer.
+[Unit]
+Description=Wasted Youth Tracker - prune expired sessions and old data
+Requires=wyt-db.service wyt-migrate.service
+After=wyt-db.service wyt-migrate.service
+
+[Container]
+Image=ghcr.io/aldarien/wasted-youth-tracker:latest
+ContainerName=wyt-prune
+Network=wyt.network
+EnvironmentFile=%E/wyt/wyt.env
+Secret=wyt-db-password,type=env,target=DB_PASS
+Exec=php bin/prune.php
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Type=oneshot

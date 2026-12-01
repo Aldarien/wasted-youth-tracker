@@ -9,6 +9,7 @@ resources:
   - service.yaml
   - ingress.yaml
   - cronjob-backup.yaml
+  - cronjob-prune.yaml
 
 configMapGenerator:
   - name: wyt-config
@@ -19,7 +20,7 @@ configMapGenerator:
       - FORCE_HTTPS=true
       - LOG_LEVEL=INFO
       - LOG_STDERR=true
-      - LOG_DIRECTORY=/tmp/logs
+      - SESSION_DRIVER=database
       - LOG_MAX_FILES=3
       - LOG_SLOW_REQUEST_MS=1000
   - name: wyt-nginx

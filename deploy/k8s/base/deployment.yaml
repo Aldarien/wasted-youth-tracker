@@ -5,7 +5,8 @@ metadata:
   labels:
     app.kubernetes.io/name: wyt
 spec:
-  # One replica: parent sessions are PHP file sessions until backlog task P6-4 (database sessions).
+  # Parent sessions are stored in the database (SESSION_DRIVER=database), so replicas may be raised;
+  # the migrate init container is idempotent and safe to run in several pods.
   replicas: 1
   strategy:
     type: Recreate

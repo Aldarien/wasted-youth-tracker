@@ -286,8 +286,8 @@ Prerequisites: P6-1 to P6-3 and P6-5 to P6-7 are independent of the client work;
 
 ### P6-2 Web tier (`feature/web-tier`)
 - P6-2.1 Production `nginx.conf` (no `sendfile off`, long cache for fingerprinted assets, `fastcgi_pass` to a configurable upstream).
-- P6-2.2 Nginx image with `public/` baked in (build stage copies from the app build), non-root, port 8080.
-- P6-2.3 Probes: nginx answers `/health`; `/ready` is passed to PHP.
+- P6-2.2 Nginx image with `public/` baked in: replaced by the stock nginx-unprivileged (port 8080) plus the assets copied from the app image into a shared volume; no second image.
+- P6-2.3 Probes: `/health` and `/ready` are both passed to PHP (`/health` does not touch the database).
 - P6-2.4 Decide and document single-container (php-fpm + nginx under a supervisor) versus two containers; implement the chosen default.
 
 ### P6-3 Runtime hardening (`feature/runtime-hardening`)
@@ -309,7 +309,7 @@ Prerequisites: P6-1 to P6-3 and P6-5 to P6-7 are independent of the client work;
 
 ### P6-6 One-shot jobs
 - P6-6.1 Make `bin/migrate.php` idempotent and exit non-zero on failure; add a `--check` mode.
-- P6-6.2 CLI entry for prune (`bin/prune.php`) using the existing `PruneCommand`.
+- P6-6.2 CLI entry for prune (`bin/prune.php`), calling the same services as `PruneCommand`; also deletes expired sessions.
 - P6-6.3 Backup job container: `mysqldump` client image wrapping `bin/backup.sh`.
 - P6-6.4 Document schedules (daily prune, daily backup, weekly report once P4-1 exists).
 

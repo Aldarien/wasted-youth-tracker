@@ -55,6 +55,31 @@ final class LoggingConfigurationTest extends TestCase
         rmdir($directory);
     }
 
+    public function testEmptyLogDirectoryDisablesFileLoggingAndForcesStderr(): void
+    {
+        $this->setEnvironment(['LOG_DIRECTORY' => '', 'LOG_STDERR' => 'false']);
+
+        $logger = $this->logger();
+        $this->assertInstanceOf(Logger::class, $logger);
+        $this->assertCount(1, $logger->getHandlers());
+        $this->assertInstanceOf(\Monolog\Handler\StreamHandler::class, $logger->getHandlers()[0]);
+    }
+
+    public function testRuntimePathsDefaultToTheSystemTempDirectory(): void
+    {
+        $this->setEnvironment(['TWIG_CACHE_DIR' => '', 'LOG_DIRECTORY' => '']);
+        $definitions = $this->definitions();
+        $this->assertFalse(($definitions['twig.cache'])(new EnvironmentConfig()));
+        $this->assertSame('', ($definitions['log.directory'])(new EnvironmentConfig()));
+
+        foreach (['TWIG_CACHE_DIR', 'LOG_DIRECTORY'] as $name) {
+            putenv($name);
+            unset($_ENV[$name]);
+        }
+        $this->assertSame(sys_get_temp_dir() . '/wyt/twig', ($definitions['twig.cache'])(new EnvironmentConfig()));
+        $this->assertSame(sys_get_temp_dir() . '/wyt/logs', ($definitions['log.directory'])(new EnvironmentConfig()));
+    }
+
     public function testRejectsInvalidLogLevel(): void
     {
         $this->setEnvironment(['LOG_LEVEL' => 'not-a-level']);

@@ -17,7 +17,9 @@ class StartupHealthCheck
 
     public function __construct(
         private readonly EnvironmentConfig $environmentConfig,
-        private readonly Connection $connection
+        private readonly Connection $connection,
+        /** @var array<string, string> setting name => directory that must be writable */
+        private readonly array $writableDirectories = []
     ) {
     }
 
@@ -28,6 +30,14 @@ class StartupHealthCheck
             $value = $this->environmentConfig->getString($name);
             if ($value === null || $value === '') {
                 $unmet[] = "The environment variable {$name} is missing or empty.";
+            }
+        }
+
+        foreach ($this->writableDirectories as $setting => $directory) {
+            $problem = self::directoryProblem($directory);
+            if ($problem !== null) {
+                $unmet[] = "{$setting} ({$directory}) {$problem} "
+                    . 'Mount a writable volume or tmpfs there, or point the setting at a writable path.';
             }
         }
 
@@ -44,6 +54,20 @@ class StartupHealthCheck
                 $exception
             );
         }
+    }
+
+    /** Null when the directory exists (or can be created) and is writable. */
+    public static function directoryProblem(string $directory): ?string
+    {
+        if (!is_dir($directory) && !@mkdir($directory, 0750, true) && !is_dir($directory)) {
+            $user = function_exists('posix_geteuid') ? ' as uid ' . posix_geteuid() : '';
+            return "does not exist and cannot be created{$user}.";
+        }
+        if (!is_writable($directory)) {
+            $user = function_exists('posix_geteuid') ? ' by uid ' . posix_geteuid() : '';
+            return "is not writable{$user}.";
+        }
+        return null;
     }
 
     /**

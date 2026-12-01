@@ -11,7 +11,11 @@ final class NativeParentSession implements ParentSessionInterface
     public const COOKIE_NAME = 'WYTSESSID';
     private const KEY = 'parent_id';
     private const CSRF_KEY = 'csrf_token';
-    private const LIFETIME_SECONDS = 28800;
+    public const LIFETIME_SECONDS = 28800;
+
+    public function __construct(private readonly ?\SessionHandlerInterface $handler = null)
+    {
+    }
 
     /**
      * Cookie options: HttpOnly and SameSite=Lax always; Secure when the request came over TLS.
@@ -34,6 +38,10 @@ final class NativeParentSession implements ParentSessionInterface
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             return;
+        }
+        if ($this->handler !== null) {
+            // Database-backed sessions (SESSION_DRIVER=database); registered before session_start().
+            session_set_save_handler($this->handler, true);
         }
         session_name(self::COOKIE_NAME);
         session_set_cookie_params(self::cookieOptions(SecurityHeadersMiddleware::isSecure($request)));
