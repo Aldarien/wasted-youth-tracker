@@ -14,6 +14,7 @@ final class DeviceSchemaTest extends IntegrationTestCase
 
     public function testInitializeUpgradesADatabaseCreatedBeforeDevicesExisted(): void
     {
+        $this->connection->rawQuery('DROP TABLE enrollment_tokens');
         $this->connection->rawQuery('DROP TABLE devices');
         $this->assertNotContains('devices', $this->connection->tableList());
 
@@ -33,6 +34,23 @@ final class DeviceSchemaTest extends IntegrationTestCase
 
         $this->expectException(\PDOException::class);
         $this->connection->insert('devices', $row + ['public_key' => 'AbC']);
+    }
+
+    public function testEnrollmentTokensTableAndCascadeOnDeviceDelete(): void
+    {
+        $this->assertSame(
+            ['token_hash', 'device_id', 'created_at', 'expires_at', 'used_at'],
+            $this->columns('enrollment_tokens')
+        );
+        $this->connection->insert('devices', ['name' => 'a', 'created_at' => 1]);
+        $id = $this->connection->insertId();
+        $this->connection->insert('enrollment_tokens', [
+            'token_hash' => str_repeat('a', 64), 'device_id' => $id, 'created_at' => 1, 'expires_at' => 2,
+        ]);
+
+        $this->connection->delete('devices', 'id = %i', $id);
+
+        $this->assertNull($this->connection->queryFirstRow('SELECT 1 FROM enrollment_tokens'));
     }
 
     /** @return list<string> */

@@ -145,6 +145,18 @@ class DatabaseInitializer
             . 'FOREIGN KEY (default_user_id) REFERENCES users(id) ON DELETE SET NULL '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // One-time enrollment tokens: only the SHA-256 hash is stored; used_at burns the token.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS enrollment_tokens ('
+            . 'token_hash CHAR(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'device_id INT NOT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'used_at BIGINT DEFAULT NULL, '
+            . 'PRIMARY KEY (token_hash), '
+            . 'FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
         $this->insertDefaultRows();
     }
