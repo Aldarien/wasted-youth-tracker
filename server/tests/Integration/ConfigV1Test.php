@@ -3,6 +3,8 @@
 namespace Zieren\WYT\Tests\Integration;
 
 use Nyholm\Psr7\Response;
+use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 use Nyholm\Psr7\ServerRequest;
 use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
 use Zieren\WYT\Application\Service\ClientConfigService;
@@ -27,10 +29,12 @@ final class ConfigV1Test extends IntegrationTestCase
     /**
      * @return array<string, mixed>
      */
-    private function get(string $query = 'sid=S-1-5-21-1-2-3-1001'): array
+    private function get(string $query = 'sid=S-1-5-21-1-2-3-1001', ?string $userId = null): array
     {
         parse_str($query, $params);
-        $response = ($this->action)((new ServerRequest('GET', '/v1/config'))->withQueryParams($params), new Response());
+        $response = ($this->action)((new ServerRequest('GET', '/v1/config'))
+                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, new Device(1, 'pc', null, $userId, 1))
+                ->withQueryParams($params), new Response());
         $this->assertStringStartsWith('application/json', $response->getHeaderLine('Content-Type'));
         return ['status' => $response->getStatusCode()]
             + json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
@@ -42,7 +46,7 @@ final class ConfigV1Test extends IntegrationTestCase
 
         $this->assertSame(200, $r['status']);
         $this->assertSame(1767225600, $r['server_time']);
-        $this->assertSame(['status' => 'mapped'], $r['account']);
+        $this->assertSame(['status' => 'unassigned'], $r['account']);
         $this->assertSame([
             'sample_interval_seconds' => 15,
             'grace_period_seconds' => 30,
@@ -83,5 +87,27 @@ final class ConfigV1Test extends IntegrationTestCase
         $this->assertSame(400, $r['status']);
         $this->assertSame('invalid_request', $r['error']['code']);
         $this->assertSame(['sid'], $r['error']['details']['fields']);
+    }
+
+    public function testDeviceWithAChildGetsTheirOverridesAndIsMapped(): void
+    {
+        $this->connection->insert('users', ['id' => 'kevin']);
+        $this->config->setGlobalConfig('grace_period_seconds', '45');
+        $this->config->setUserConfig('kevin', 'grace_period_seconds', '99');
+
+        $r = $this->get('sid=S-1-5-21-1-2-3-1001', 'kevin');
+
+        $this->assertSame(['status' => 'mapped'], $r['account']);
+        $this->assertSame(99, $r['settings']['grace_period_seconds']);
+    }
+
+    public function testDeviceWithoutAChildIsUnassignedWithGlobalValues(): void
+    {
+        $this->config->setGlobalConfig('grace_period_seconds', '45');
+
+        $r = $this->get();
+
+        $this->assertSame(['status' => 'unassigned'], $r['account']);
+        $this->assertSame(45, $r['settings']['grace_period_seconds']);
     }
 }

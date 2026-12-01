@@ -16,6 +16,7 @@ use Zieren\WYT\Application\Action\V1\EnrollAction;
 use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
 use Zieren\WYT\Application\Action\V1\PostRxV1Action;
 use Zieren\WYT\Infrastructure\Config\AuthMode;
+use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 use Zieren\WYT\Infrastructure\Http\RequireParentSession;
 
 return static function (App $app) {
@@ -42,10 +43,11 @@ return static function (App $app) {
         $app->post('/setup', PostSetupAction::class);
     }
 
-    // Client API v1, see docs/api/v1.md. Handlers are stubs until P1-5 / P2-2 / P2-3.
+    // Client API v1, see docs/api/v1.md. /enroll authenticates itself (token + proof of
+    // possession); everything else needs a signed request from an enrolled device.
     $app->group('/v1', static function (RouteCollectorProxy $v1) {
         $v1->post('/enroll', EnrollAction::class);
-        $v1->get('/config', GetConfigV1Action::class);
-        $v1->post('/rx', PostRxV1Action::class);
+        $v1->get('/config', GetConfigV1Action::class)->add(DeviceAuthMiddleware::class);
+        $v1->post('/rx', PostRxV1Action::class)->add(DeviceAuthMiddleware::class);
     });
 };

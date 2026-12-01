@@ -3,6 +3,8 @@
 namespace Zieren\WYT\Tests\Integration;
 
 use Nyholm\Psr7\Response;
+use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 use Nyholm\Psr7\ServerRequest;
 use Nyholm\Psr7\Stream;
 use Zieren\WYT\Application\Action\PostRxAction;
@@ -115,7 +117,9 @@ final class RxV1ParityTest extends IntegrationTestCase
             $windows[] = ['title' => $title, 'hostname' => $hosts[$i], 'process' => 'app' . $i . '.exe'];
         }
         $v1Response = ($this->v1)(
-            (new ServerRequest('POST', '/v1/rx'))->withBody(Stream::create(json_encode([
+            (new ServerRequest('POST', '/v1/rx'))
+                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, new Device(1, 'pc', null, 'u1', 1))
+                ->withBody(Stream::create(json_encode([
                 'account' => ['sid' => 'S-1-5-21-1-2-3-1001', 'name' => 'u1'],
                 'last_error' => '',
                 'windows' => $windows,
@@ -161,7 +165,9 @@ final class RxV1ParityTest extends IntegrationTestCase
     public function testInvalidBodyIsRejectedWithErrorCode(): void
     {
         $response = ($this->v1)(
-            (new ServerRequest('POST', '/v1/rx'))->withBody(Stream::create('{"windows":[]}')),
+            (new ServerRequest('POST', '/v1/rx'))
+                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, new Device(1, 'pc', null, 'u1', 1))
+                ->withBody(Stream::create('{"windows":[]}')),
             new Response()
         );
 

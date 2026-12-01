@@ -10,6 +10,22 @@ use Zieren\WYT\Application\ValueObject\RxResult;
 final class RxV1Response
 {
     /**
+     * A device without a child gets no limits and nothing is recorded (interim rule, see
+     * PostRxV1Action).
+     *
+     * @return array<string, mixed>
+     */
+    public static function unassigned(int $serverTime, int $windowCount): array
+    {
+        return [
+            'server_time' => $serverTime,
+            'account' => ['status' => 'unassigned'],
+            'limits' => [],
+            'windows' => array_fill(0, $windowCount, ['limit_ids' => []]),
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public static function toArray(RxResult $result, int $serverTime, int $windowCount): array
