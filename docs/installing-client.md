@@ -14,7 +14,8 @@ command line: the installer is a normal setup wizard.
 * The PC runs 64-bit Windows 10 or 11, and you have an administrator account on it.
 * The installer file `wasted-youth-tracker.msi` from your server administrator. It should be
   signed: right-click the file, **Properties**, **Digital Signatures** tab. If there is no
-  signature or it is not valid, do not install it.
+  signature or it is not valid, only install it if you built or received it from someone you
+  trust directly (see "Signing the installer" below).
 * The dashboard open in a browser (on any device), logged in as a parent. You will copy two
   things from it: the **server address** and a one-time **enrollment token**.
 
@@ -122,6 +123,50 @@ that reports is assigned to that child automatically; later accounts ask.)
 
 If two children share one Windows account, they cannot be told apart: give each child their own
 account. To count two accounts for the same child, assign both to that child.
+
+## Signing the installer
+
+Signing is optional for a family install. CI builds the MSI either way, and labels it
+`UNSIGNED` when no certificate is configured (`.github/workflows/client-msi.yml`).
+
+**Option 1: do not sign.** An unsigned MSI only shows the SmartScreen "unknown publisher"
+warning when it was downloaded through a browser. Copied by USB stick or network share it
+normally installs without one. Run it as an administrator.
+
+**Option 2: sign with your own certificate (free).** Create it once, on any PC:
+
+```powershell
+$c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Wasted Youth Tracker" `
+     -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(5)
+$pw = Read-Host -AsSecureString "pfx password"
+Export-PfxCertificate -Cert $c -FilePath wyt-sign.pfx -Password $pw
+Export-Certificate -Cert $c -FilePath wyt-sign.cer
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("wyt-sign.pfx")) | Set-Clipboard
+```
+
+1. In GitHub, **Settings, Secrets and variables, Actions**, add two repository secrets:
+   `WINDOWS_SIGN_PFX_BASE64` (the clipboard value) and `WINDOWS_SIGN_PFX_PASSWORD`. The next
+   MSI build is signed and labelled `signed`.
+2. On each PC, as an administrator, trust the certificate (the `.cer` file is public and safe
+   to copy):
+   ```powershell
+   certutil -addstore TrustedPublisher wyt-sign.cer
+   certutil -addstore Root wyt-sign.cer
+   ```
+   Do this before installing the MSI. The **Digital Signatures** tab then shows a valid
+   signature from "Wasted Youth Tracker".
+3. Keep `wyt-sign.pfx` and its password private (delete the clipboard content). Anyone who
+   has them can sign software that your PCs will trust. Never put them in the repository.
+
+Trusting the certificate in the `Root` store means Windows accepts anything signed by it, so
+use it only on PCs you manage, and remove it (`certutil -delstore Root "Wasted Youth Tracker"`)
+if the `.pfx` is ever lost.
+
+**Option 3: a certificate from a certificate authority.** Needed only if you hand the
+installer to other families. Certificate authorities now keep the private key on a hardware
+token or cloud HSM, so you cannot export a `.pfx` and the secrets above do not apply: use the
+provider's cloud signing service (for example Azure Artifact Signing, or SignPath Foundation
+for public open-source repositories) in the workflow instead.
 
 ## Update
 
