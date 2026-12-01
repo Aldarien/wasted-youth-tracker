@@ -50,6 +50,16 @@ CI: `.github/workflows/e2e.yml` runs it on pull requests that touch `server/**`,
    still active; with the right code -> accepted, the device is revoked and listed as uninstalled,
    the code is burned, the client deleted its key and settings, the audit log has `DeviceUninstalled`
    and never the code; an expired code -> 403 `uninstall_code_expired` and the device keeps working.
+8. Several Windows accounts at once (P3-15, `wyt-devclient run --script` with `accounts`): one device,
+   three accounts logged on together. One `/v1/rx` per account per tick, each with the account's own
+   windows and SID; the first account is mapped to the device's child, the others are `unassigned`
+   (rows with their names) and appear in the dashboard card "Unassigned accounts"; nothing is
+   recorded for them; `/v1/config` carries `default_limit`. After the parent marks one account
+   untracked (UI) and sets `unassigned_daily_minutes` to 0: the untracked account is reported once
+   and never closed, the unassigned one is closed by the client (default allowance used up) and the
+   mapped one is not. After the parent assigns the guest to a second child (UI): its activity is
+   recorded for that child only, and the first child's exhausted limit closes only the first
+   account's window while the second child's window of the same group stays open.
 
 ## What it does NOT prove
 
@@ -60,7 +70,7 @@ CI: `.github/workflows/e2e.yml` runs it on pull requests that touch `server/**`,
 * Real TLS and the OS root store: plain HTTP inside the Docker network; no reverse proxy in front.
 * Real time passing: the clock is real time plus simulated seconds per tick (grace periods are
   crossed without waiting; the total is kept below the server's 300 s window).
-* Multiple devices/children, account SID mapping (interim rule: the device's default child),
+* Several real Windows sessions (the devclient scripts one session per account); the Windows rows HI-16..HI-22 cover them. Multiple devices, and the device default child rule,
   covered per side by the unit suites and fixtures.
 * The offline cache and queue **are** covered (stop the nginx container, run ticks, restart, flush, replayed key), but
   with the queue file unprotected and a simulated clock; DPAPI and a real outage are manual checks (OF-*).
