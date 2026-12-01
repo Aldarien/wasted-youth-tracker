@@ -257,7 +257,7 @@ an outage. `queue.bin` and `limits.bin` live in `C:\ProgramData\WYT`.
 
 Windows build: ____________. Take a VM snapshot first and restore between destructive rows.
 
-> **CI:** MI-1 to MI-6, MI-8 to MI-12, MI-14 to MI-18, MI-20 (when signed), MI-22 to MI-25 and MI-34 run in `msi-checks.ps1` (MI-3 partially). MI-7, MI-13, MI-19, MI-21 and the wizard rows MI-26 to MI-33, MI-35 to MI-40 are manual.
+> **CI:** MI-1 to MI-6, MI-8 to MI-12, MI-14 to MI-18, MI-20 (when signed), MI-22 to MI-25 and MI-34 run in `msi-checks.ps1` (MI-3 partially). MI-7, MI-13, MI-19, MI-21 and the wizard rows MI-26 to MI-33, MI-35 to MI-40 and MI-41 to MI-43 are manual.
 
 Nothing about the MSI could be built or run in Docker/Linux: the WiX source, `candle`/`light`, the
 custom action DLL inside `msiexec`, the service registration, ACLs, signing and the upgrade path
@@ -275,7 +275,7 @@ Build first: `cd client-rs; ./crates/installer/scripts/build-msi.ps1` (or take t
 | MI-3 | Install + enroll | `msiexec /i x.msi /l*v i.log SERVER=http://<dev> ENROLL_TOKEN=<token>` | Install succeeds; `C:\ProgramData\WYT\service.toml` has `device_id`; `device.key` is a DPAPI blob; the service is Running; the server lists the device and `/v1/config` calls arrive signed |  |
 | MI-4 | Enroll failure | Same with a used token, then with a wrong `SERVER`, then without `SERVER` | Install fails (1603) with the plain-language reason of `docs/installing-client.md`, rolled back: no service, no files in Program Files; no `device.key` written for a rejected token |  |
 | MI-5 | ACLs | `icacls C:\ProgramData\WYT` and on `device.key`; try to read as a standard user | Only SYSTEM and Administrators, inheritance off; standard user denied; the same after the service restarted |  |
-| MI-6 | Token never logged | After MI-3 run `findstr /s /i "<token>" i.log C:\ProgramData\WYT\* C:\Windows\Temp\*.log %TEMP%\*.log`; also open `i.log` and read the `WytEnroll` lines | Token appears nowhere; `ENROLL_TOKEN`, `UNINSTALL_CODE` and the action data show `(*******)` |  |
+| MI-6 | Token never logged | After MI-3 run `findstr /s /i "<token>" i.log C:\ProgramData\WYT\* C:\Windows\Temp\*.log %TEMP%\*.log`; also open `i.log` and read the `WytEnroll` lines | Token appears nowhere (the enrollment is an immediate action without `CustomActionData`); `ENROLL_TOKEN` and `UNINSTALL_CODE` show `(*******)` |  |
 | MI-7 | Autostart | Reboot without logging in; then `sc query WytService` | Running without a user session; service log shows the start; helper appears after logon |  |
 | MI-8 | Failure recovery | Kill `wyt-service.exe` in Task Manager | Service restarts after ~30 s |  |
 | MI-9 | Service start condition | Install with a token, uninstall (with code), install again without a token on a PC that still has `service.toml` | Second install starts the service (the `WYT_ENROLLED` search worked) |  |
@@ -310,6 +310,9 @@ Build first: `cd client-rs; ./crates/installer/scripts/build-msi.ps1` (or take t
 | MI-38 | Remove from the maintenance page | Double-click the MSI, Remove | Code page with Back; Back returns to the type page; Next with code leads to Ready, then removal |  |
 | MI-39 | Code errors | Empty, `AB`, wrong code, expired code, used code, 5 wrong then the right one | Shape errors pop up before removal; wrong/used/burned/expired show their messages after the attempt; nothing removed and the service keeps running every time; the code never appears in the log |  |
 | MI-40 | Uninstall offline, and not admin | Valid code, network off; then a standard user's `msiexec /x /qn` | Offline: "cannot reach the server ... hotspot" and still installed; standard user: the administrator message (or Windows' credential prompt), not only error 1925 |  |
+| MI-41 | Rollback after enrollment | Install with a valid token while a later step fails (for example make `C:Program FilesWasted Youth Trackerwyt-helper.exe` unwritable, or kill the install during file copy); then install again with a **new** token | Install fails and rolls back; `C:ProgramDataWYTdevice.key` and `service.toml` are gone again (`WytUndoEnroll` line in the verbose log); the retry enrolls cleanly; the log shows no secret |  |
+| MI-42 | Elevation of the immediate actions | Install with a token (a) by double-click as an administrator, accepting UAC, (b) `msiexec /qn` from an elevated prompt, (c) as a standard user typing administrator credentials in the UAC prompt, (d) `msiexec /qn` from a non-elevated prompt; repeat (a) to (d) for a removal with a code | (a) to (c) enroll/remove; (d) is stopped by the launch condition ("must be installed by a Windows administrator") before anything changes; with a policy-elevated standard user the action itself refuses with the same text; the log shows `Privileged`-related lines and no secret |  |
+| MI-43 | No secret in the log, all channels | After MI-3, MI-15 and a wrong-code run, search all logs for the token and the code | No `CustomActionSchedule`/`CustomActionData` line contains a secret (none carries data for these actions); `ENROLL_TOKEN` and `UNINSTALL_CODE` show `(*******)` where they appear |  |
 
 Open points to decide after the first run: whether the `WytSecureDataDir` action leaves exactly
 SYSTEM and Administrators on the folder (MI-5, MI-24; `util:PermissionEx` did not, first CI run), whether the `WYT_ENROLLED` `DirectorySearch` with `[%ProgramData]`

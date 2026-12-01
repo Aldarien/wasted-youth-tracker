@@ -13,7 +13,7 @@ machine, so WiX, signing and every install/upgrade/uninstall behaviour are liste
 | Path | What |
 |---|---|
 | `client-rs/crates/installer/wix/main.wxs` | WiX 3 source (compiled by `candle`, linked by `light`) |
-| `client-rs/crates/installer/src/` | `wyt_installer.dll`: the deferred actions (`WytEnroll`, `WytAuthorizeUninstall`), the wizard checks (`WytCheckInput`, `WytCheckCode`, `WytPrepareFinish`) and `friendly.rs` (checks and plain-language messages) |
+| `client-rs/crates/installer/src/` | `wyt_installer.dll`: the immediate actions `WytEnroll` and `WytAuthorizeUninstall` (they read the secret properties themselves), the rollback `WytUndoEnroll`, the wizard checks (`WytCheckInput`, `WytCheckCode`, `WytPrepareFinish`) and `friendly.rs` (checks and plain-language messages) |
 | `client-rs/crates/installer/scripts/check-wix.py` | static check of `main.wxs` (no WiX needed) |
 | `client-rs/crates/installer/scripts/build-msi.ps1` | build, sign, `candle` + `light`, sign the MSI |
 | `client-rs/crates/installer/scripts/sign.ps1` | `signtool` with the CI secret |
@@ -40,23 +40,95 @@ machine, so WiX, signing and every install/upgrade/uninstall behaviour are liste
 msiexec /i wasted-youth-tracker.msi /qn SERVER=https://wyt.example.org ENROLL_TOKEN=<token>
 ```
 
-* Deferred custom action `WytEnroll`, scheduled after `InstallFiles` and before the service is
+* **Immediate** custom action `WytEnroll`, scheduled right after `InstallInitialize`, so it runs
+  while the install script is generated: before any file is copied and before the service is
   registered and started. It runs the **same code as `wyt-service enroll`**
-  (`wyt_service::app::run_enroll`, in-process), as LocalSystem.
+  (`wyt_service::app::run_enroll`, in-process), in the installing administrator's context
+  (see "Secrets never enter CustomActionData").
 * Failure (bad/used/expired token, server unreachable, missing `SERVER`) fails the install and rolls
   it back, with the reason in the installer message and exit code 1603.
-* **The token is never logged.** It reaches the DLL only through the deferred `CustomActionData`
-  (never a command line). the `Hidden='yes'` property attribute (WiX 3 rejects a literal `MsiHiddenProperties` property) covers `ENROLL_TOKEN`, `UNINSTALL_CODE` and the
-  names of both actions, so Windows Installer masks them in `msiexec /l*v` logs, including the
-  action data. The DLL never writes the token to any log or message, errors never echo the input
-  (tests: `errors_never_echo_the_input`, `enroll::tests`), and `EnrollToken` is redacted in `Debug`.
-  The manual check MI-6 greps a verbose log for the token.
+* **The token is never logged.** It stays in the hidden property `ENROLL_TOKEN` (never on a
+  command line, never copied into another property, never in the data of a deferred action: see
+  "Secrets never enter CustomActionData") and the DLL reads it with `MsiGetProperty`. `Hidden='yes'`
+  (WiX 3 rejects a literal `MsiHiddenProperties` property) makes Windows Installer mask it in
+  `msiexec /l*v` logs. The DLL never writes the token to any log or message, errors never echo the
+  input (tests: `input_errors_never_echo_the_input`, `enroll::tests`), and `EnrollToken` is
+  redacted in `Debug`. MI-6 greps every log for the token.
 * Idempotent: when `service.toml` already has a device id (repair, reinstall, upgrade with a token
   by mistake) the action succeeds without calling the server and **never replaces the key**.
 * A token on the command line is visible to other processes on the PC while `msiexec` runs and in
   shell history. Parents run the command in an elevated window on the child's PC and should clear
   the history; the token is single use and expires (server side), which limits the damage.
   The wizard (below) avoids it: the token is pasted into a dialog. The one-click bootstrapper (P3-13) would remove the paste altogether.
+
+### Secrets never enter CustomActionData (P3-14.11)
+
+**Problem (seen in a real `windows-checks` run).** The first design copied the token and the
+uninstall code into the data of two *deferred* actions (`CustomAction Property='WytEnroll'
+Value='[SERVER]|[ENROLL_TOKEN]'`). `Hidden='yes'` masked the properties themselves
+(`Property(S)`, `PROPERTY CHANGE`, the command line were clean), but Windows Installer wrote the
+deferred action's data in clear text into the verbose log:
+`Executing op: CustomActionSchedule(Action=WytEnroll,...,CustomActionData=<server>|<token>)`. The
+data of a deferred action is a copy of a property value, so the mask does not follow it. Masking
+cannot be fixed from the MSI side; the secret must not be there at all.
+
+**Options considered**
+
+| | A. Immediate actions read the property | B. Stage the secret in a protected file | C. Seal it (DPAPI) into the data |
+|---|---|---|---|
+| Secret lives in | the hidden property and the DLL's memory | a file with an ACL, deleted after use | the log, as ciphertext |
+| Logged | no: nothing is copied | file path only, but a crash leaves the file | ciphertext + a key that any process on the PC can use (machine scope) |
+| Moving parts | none added | writer, reader, cleanup on every failure path, an ACL race | key handling, still in the log |
+| Needs LocalSystem | no, but an **elevated token** | the write needs one too | no |
+| Verdict | **chosen** | rejected: a secret on disk is a new leak channel, and cleanup must survive crashes and rollbacks | rejected: the data is still logged and the "encryption" is local to the PC |
+
+**Design (A).**
+
+* `WytEnroll` and `WytAuthorizeUninstall` are **immediate** actions (no `Execute`, no data) placed
+  right after `InstallInitialize`. They read `SERVER`, `ENROLL_TOKEN` and `UNINSTALL_CODE` with
+  `MsiGetProperty`: a hidden property is masked in the log but readable by an immediate action.
+  They make the network call themselves (the same `wyt_service` code as before). No deferred
+  action receives a secret, nothing is written to a file, and `check-wix.py` fails the build if a
+  `[ENROLL_TOKEN]` / `[UNINSTALL_CODE]` reference appears anywhere in `main.wxs` except as the
+  hidden property itself, or if one of the two actions is not immediate.
+* Immediate actions of the execute sequence run while the script is generated, before any
+  operation is executed. A refused token or code therefore stops the run **before anything is
+  installed, stopped or deleted**: the uninstall fails closed (wrong, expired, used, offline: MI-14
+  to MI-17) and a refused token leaves no `device.key` (`wyt_service::enroll` only stores a key after
+  the server accepted the token).
+* **Rollback.** The enrollment does change the machine (`device.key`, `service.toml`), and a
+  *later* step (file copy, service registration) can still fail. `WytEnroll` sets
+  `WYT_ENROLLED_NOW=1` only when it enrolled this PC in this run (not for an already enrolled PC
+  that is upgraded or repaired). That schedules the **rollback** action `WytUndoEnroll`
+  (`Execute='rollback'`, LocalSystem, no data) as the first operation of the script; if the install
+  fails afterwards it deletes `device.key` and `service.toml` again so a retry enrolls cleanly. The
+  device stays registered on the server (the token is spent); the parent deletes it there. A
+  cancel during script generation (before the first operation runs) cannot roll back: the next
+  install finds `service.toml`, keeps that identity and does not use a token (idempotent), which is
+  harmless.
+* **Elevation.** Immediate actions do not run as LocalSystem (`Impersonate='no'` only applies to
+  deferred ones), they run in the context of the user who started the install, and
+  `%ProgramData%\WYT` and `device.key` are readable and writable only by SYSTEM and Administrators.
+  Each action therefore checks for an **elevated** token itself (`GetTokenInformation(TokenElevation)`
+  on the thread token, then the process token) and otherwise stops with a plain message ("must be
+  installed/removed by a Windows administrator"). The `Privileged` launch condition is necessary
+  but not sufficient: it is also true when a policy elevates the install for a standard user,
+  whose own token cannot touch the data folder.
+
+| How the install is started | `Privileged` | Immediate action context | Result |
+|---|---|---|---|
+| Double-click as an administrator, UAC prompt accepted | true | elevated administrator | works |
+| `msiexec /qn` from an elevated prompt | true | elevated administrator | works |
+| Standard user, administrator credentials typed in the UAC prompt | true | the client is relaunched as that elevated administrator | works |
+| Standard user, no elevation (`/qn` or cancelled UAC) | false | not applicable | launch condition: "must be installed by a Windows administrator" |
+| Install elevated by a policy (AlwaysInstallElevated, assigned package) for a standard user | true | the user's non-elevated token | the action refuses with the same message: not supported on purpose |
+
+**What a real Windows run must confirm** (MI-6, MI-11, MI-15, MI-16, MI-41 to MI-43): that the log
+has no secret at all (`CustomActionSchedule` lines carry no data now); that immediate actions of
+the execute sequence really see the elevated token in the three supported start modes; that
+`MsiGetProperty` returns the hidden properties there (the `SecureCustomProperties` hand-over from
+client to server); that `WytUndoEnroll` runs when a later step fails; that the 5 to 10 s network
+call inside script generation does not make the progress dialog look hung.
 
 ## Upgrade (P3-12.5)
 
@@ -72,8 +144,9 @@ refused. Run `msiexec /i new.msi /qn` (no properties) to upgrade.
 Goal: a child with an administrator account cannot remove the client from "Apps & features" or with
 `msiexec /x` without a parent.
 
-* Client (done): on a real removal (`REMOVE="ALL"` and not an upgrade) the deferred action
-  `WytAuthorizeUninstall` runs first. It needs the property `UNINSTALL_CODE`:
+* Client (done): on a real removal (`REMOVE="ALL"` and not an upgrade) the **immediate** action
+  `WytAuthorizeUninstall` runs first, right after `InstallInitialize`, before anything is stopped or
+  deleted (so a refusal changes nothing). It needs the property `UNINSTALL_CODE`:
 
   ```
   msiexec /x wasted-youth-tracker.msi /qn UNINSTALL_CODE=<code>
@@ -151,10 +224,10 @@ before and are all that is needed. Passing both values with a full UI skips `Wyt
 address shape (`https://host[/prefix]`), token shape (no spaces, at least 16 URL-safe characters, not
 a URL), uninstall code shape, and `GET <server>/health` with a 5 s connect / 10 s total timeout.
 Nothing secret is sent: a token or code cannot be verified without being used up, so the server's
-verdict stays in the deferred actions at the end. The server address is normalized (trimmed,
+verdict stays in the enrollment and uninstall actions (below). The server address is normalized (trimmed,
 trailing `/` removed) and written back to `SERVER`.
 
-**Errors.** The deferred actions get the raw reason from `wyt_service` and pass it through
+**Errors.** The enrollment and uninstall actions get the raw reason from `wyt_service` and pass it through
 `explain_enroll_error` / `explain_uninstall_error`, which classify by the server's stable error codes
 and the transport error text, and add "Nothing was installed/removed" and a "Technical detail" line
 (never the token or code). The message goes to the installer's error channel (`MsiProcessMessage`),
