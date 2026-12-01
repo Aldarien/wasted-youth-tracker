@@ -426,7 +426,8 @@ return [
             \Zieren\WYT\Application\Service\Contract\RetentionServiceInterface $retentionService,
             \Zieren\WYT\Application\Command\LoginHandler $loginHandler,
             \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
-            \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler
+            \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler,
+            \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler
         ):\Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
@@ -538,6 +539,7 @@ return [
                 $createFirstParentHandler(...)
             );
             $bus->register(\Zieren\WYT\Application\Command\AddDeviceCommand::class, $addDeviceHandler(...));
+            $bus->register(\Zieren\WYT\Application\Command\RevokeDeviceCommand::class, $revokeDeviceHandler(...));
 
             return $bus;
         }),

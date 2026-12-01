@@ -6,6 +6,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\App;
 use Zieren\WYT\Application\Command\AddDeviceCommand;
 use Zieren\WYT\Application\Command\CommandBus;
+use Zieren\WYT\Application\Command\RevokeDeviceCommand;
 use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Application\Service\IssuedEnrollmentTokens;
 use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
@@ -148,6 +149,25 @@ final class DeviceAuthTest extends WebTestCase
         $pending->deviceId = $container?->get(IssuedEnrollmentTokens::class)->take()['deviceId'];
 
         $this->assertSame('unknown_device', $this->errorCode($this->config($pending)));
+    }
+
+    public function testRevokedDeviceIsRejectedEvenWithAValidSignature(): void
+    {
+        $this->assertSame(200, $this->config($this->device)->getStatusCode());
+
+        $this->app->getContainer()?->get(CommandBus::class)
+            ->dispatch(new RevokeDeviceCommand((int) $this->device->deviceId));
+
+        foreach ([$this->config($this->device), $this->app->handle($this->device->request('POST', '/v1/rx', $this->rxBody()))] as $response) {
+            $this->assertSame(401, $response->getStatusCode());
+            $this->assertSame('device_revoked', $this->errorCode($response));
+        }
+    }
+
+    public function testRevokingAnUnknownDeviceIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->app->getContainer()?->get(CommandBus::class)->dispatch(new RevokeDeviceCommand(4242));
     }
 
     public function testSignatureFromAnotherKeyIsRejected(): void
