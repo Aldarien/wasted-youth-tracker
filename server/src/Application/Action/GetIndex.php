@@ -14,6 +14,7 @@ use Zieren\WYT\Application\ViewModel\DeviceAccountView;
 use Zieren\WYT\Domain\Entity\DeviceAccount;
 use Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface;
 use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
+use Zieren\WYT\Domain\Repository\UninstallCodeRepositoryInterface;
 
 class GetIndex
 {
@@ -25,7 +26,8 @@ class GetIndex
         private readonly ?ClientConfigService $clientConfigService = null,
         private readonly ?AuditLogQuery $auditLog = null,
         private readonly ?DeviceRepositoryInterface $devices = null,
-        private readonly ?DeviceAccountRepositoryInterface $deviceAccounts = null
+        private readonly ?DeviceAccountRepositoryInterface $deviceAccounts = null,
+        private readonly ?UninstallCodeRepositoryInterface $uninstallCodes = null
     ) {
     }
 
@@ -53,6 +55,8 @@ class GetIndex
         $views = [];
         foreach ($this->devices?->all() ?? [] as $device) {
             $view = DeviceView::fromDevice($device)->toArray();
+            $view['uninstalled'] = $device->isRevoked() && $device->id !== null
+                && $this->uninstallCodes?->find($device->id)?->usedAt !== null;
             $view['accounts'] = array_map(
                 static fn (DeviceAccount $a): array => DeviceAccountView::fromAccount($a)->toArray(),
                 $device->id === null ? [] : ($this->deviceAccounts?->findByDevice($device->id) ?? [])

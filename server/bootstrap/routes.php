@@ -40,6 +40,11 @@ return static function (App $app) {
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
     $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
+    // P3-12.6: the one-time code that lets a device's Windows client be uninstalled.
+    $adminRoute($csrf($app->post(
+        '/devices/{id}/uninstall-code',
+        \Zieren\WYT\Application\Action\PostDeviceUninstallCodeAction::class
+    )));
     // P4-3 charts and CSV export, P4-5 rule suggestions (read-only pages; rules post to "/").
     $adminRoute($app->get('/charts', \Zieren\WYT\Application\Action\GetChartsAction::class));
     $adminRoute($app->get('/export/activity.csv', \Zieren\WYT\Application\Action\GetActivityExportAction::class));
@@ -63,5 +68,7 @@ return static function (App $app) {
         $v1->post('/enroll', EnrollAction::class);
         $v1->get('/config', GetConfigV1Action::class)->add(DeviceAuthMiddleware::class);
         $v1->post('/rx', PostRxV1Action::class)->add(DeviceAuthMiddleware::class);
+        $v1->post('/uninstall', \Zieren\WYT\Application\Action\V1\PostUninstallV1Action::class)
+            ->add(DeviceAuthMiddleware::class);
     });
 };
