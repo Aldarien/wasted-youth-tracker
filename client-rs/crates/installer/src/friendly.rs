@@ -216,9 +216,39 @@ pub fn explain_uninstall_error(raw: &str, code_was_empty: bool) -> String {
     )
 }
 
+/// Text of the last wizard page (the stock `ExitDialog`'s optional text). `server` is the
+/// address typed by the parent, empty on an upgrade or reinstall of an enrolled PC.
+pub fn finish_text(removing: bool, server: &str) -> String {
+    let server = server.trim();
+    if removing {
+        "Wasted Youth Tracker was removed from this PC. In the dashboard the device now shows \
+         as uninstalled; you can delete it there."
+            .into()
+    } else if server.is_empty() {
+        "Wasted Youth Tracker is installed and keeps its connection to the server. Nothing \
+         else to do."
+            .into()
+    } else {
+        format!(
+            "Next, open the dashboard ({server}). This PC appears under Devices within a \
+             minute. Assign each Windows account on it to a child, or leave an account \
+             untracked."
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finish_text_says_what_happens_next() {
+        let t = finish_text(false, " https://h.example ");
+        assert!(t.contains("https://h.example") && t.contains("Assign each Windows account"));
+        assert!(finish_text(false, "").contains("Nothing else to do"));
+        assert!(finish_text(true, "https://h").contains("uninstalled"));
+        assert!(!finish_text(true, "https://h").contains("https://h"));
+    }
     use wyt_service::transport::{HttpResponse, ScriptedTransport, TransportError};
 
     const TOKEN: &str = "abcDEF123456_-ghijKLMNOPqrstuvw012345678";

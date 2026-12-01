@@ -203,6 +203,40 @@ pub extern "system" fn WytCheckCode(h: MsiHandle) -> u32 {
             .err()
             .unwrap_or_default();
         set_property(h, "WYT_INPUT_ERROR", &text);
+        prepare_finish(h);
+        ERROR_SUCCESS
+    })
+}
+
+/// Fill the optional text and checkbox of the stock `ExitDialog` (the last page).
+fn prepare_finish(h: MsiHandle) {
+    let removing = property(h, "REMOVE").is_some_and(|r| r == "ALL");
+    let server = property(h, "SERVER").unwrap_or_default();
+    set_property(
+        h,
+        "WIXUI_EXITDIALOGOPTIONALTEXT",
+        &friendly::finish_text(removing, &server),
+    );
+    let link = !removing && !server.trim().is_empty();
+    let label = if link {
+        "Open the dashboard in my web browser"
+    } else {
+        ""
+    };
+    set_property(h, "WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT", label);
+    set_property(
+        h,
+        "WIXUI_EXITDIALOGOPTIONALCHECKBOX",
+        if link { "1" } else { "" },
+    );
+}
+
+/// Immediate action `WytPrepareFinish`, run when the parent presses Install on the last
+/// confirmation page: prepares the final page (what to do next, link to the dashboard).
+#[no_mangle]
+pub extern "system" fn WytPrepareFinish(h: MsiHandle) -> u32 {
+    guarded(h, || {
+        prepare_finish(h);
         ERROR_SUCCESS
     })
 }
