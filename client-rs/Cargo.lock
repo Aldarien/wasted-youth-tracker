@@ -1365,6 +1365,7 @@ dependencies = [
  "windows",
  "windows-service",
  "wyt-core",
+ "wyt-ipc",
  "wyt-platform",
 ]
 

@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 wyt-core = { path = "../core" }
+wyt-ipc = { path = "../ipc" }
 wyt-platform = { path = "../platform" }
 log = { version = "0.4", features = ["std"] }
 base64 = "0.22"

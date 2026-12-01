@@ -10,6 +10,7 @@ pub mod http;
 pub mod keys;
 pub mod logging;
 pub mod paths;
+pub mod pipe;
 pub mod runner;
 pub mod skew;
 pub mod store;
