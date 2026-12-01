@@ -102,6 +102,16 @@ impl AccountSource for FixedAccount {
     }
 }
 
+/// The session helpers as the loop sees them (P3-8): the way dialogs reach the child's desktop.
+/// Implemented by [`crate::hub::HelperHub`].
+pub trait HelperUi {
+    /// Accept new helpers and read their messages; called once per iteration.
+    fn poll(&self);
+    /// Hand a UI action (warning, time-up, close) to the helper of the Windows account `sid`.
+    /// False if the action is not a UI action or that account has no helper.
+    fn dispatch(&self, sid: &str, action: &Action) -> bool;
+}
+
 /// Waits between iterations. Returns `false` when the service must stop.
 pub trait Sleeper {
     fn sleep(&self, seconds: u64) -> bool;
@@ -126,6 +136,9 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     desktop: &'a dyn Desktop,
     bars: &'a dyn AddressBarSource,
     accounts: &'a dyn AccountSource,
+    ui: Option<&'a dyn HelperUi>,
+    /// SID of the account sampled last: the one the actions of this iteration belong to.
+    current_sid: Option<String>,
     config: Config,
     enforcer: Enforcer<C>,
     next_sample_at: i64,
@@ -163,6 +176,8 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             desktop,
             bars,
             accounts,
+            ui: None,
+            current_sid: None,
             config,
             next_sample_at: now,
             next_config_at: now,
@@ -176,6 +191,13 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     #[must_use]
     pub fn with_resume_flag(mut self, flag: Arc<AtomicBool>) -> Self {
         self.resume = flag;
+        self
+    }
+
+    /// Show dialogs (and close windows) through the session helpers.
+    #[must_use]
+    pub fn with_ui(mut self, ui: &'a dyn HelperUi) -> Self {
+        self.ui = Some(ui);
         self
     }
 
@@ -206,6 +228,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     /// One iteration: refresh the configuration and sample when due, then advance the doom
     /// timers. Returns the actions that were emitted (and already executed).
     pub fn step(&mut self) -> Vec<Action> {
+        if let Some(ui) = self.ui {
+            ui.poll();
+        }
         let now = self.clock.now();
         self.detect_resume(now);
         if now >= self.next_config_at {
@@ -293,6 +318,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             log::debug!("no interactive account, skipping sample");
             return Vec::new();
         };
+        self.current_sid = Some(account.sid.clone());
         let windows = match self.desktop.sample(&self.config.filter) {
             Ok(w) => w,
             Err(e) => {
@@ -349,9 +375,21 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         self.enforcer.on_failure(windows)
     }
 
+    /// True if the helper of the current account took the action.
+    fn to_helper(&self, action: &Action) -> bool {
+        match (self.ui, &self.current_sid) {
+            (Some(ui), Some(sid)) => ui.dispatch(sid, action),
+            _ => false,
+        }
+    }
+
     fn execute(&self, actions: &[Action]) {
         for a in actions {
+            let by_helper = self.to_helper(a);
             match a {
+                Action::Close { id, title } if by_helper => {
+                    log::info!("asked the helper to close '{title}' ({id})");
+                }
                 Action::Close { id, title } => match self.desktop.close_window(*id, title) {
                     Ok(outcome) => log::info!("close '{title}' ({id}): {outcome:?}"),
                     Err(e) => log::warn!("close '{title}' ({id}) failed: {e}"),
@@ -364,7 +402,8 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                     Ok(()) => log::info!("killed process {pid}"),
                     Err(e) => log::warn!("kill process {pid} failed: {e}"),
                 },
-                // The dialogs belong to the session helper (P3-8/P3-9); for now only log them.
+                // The dialogs are shown by the session helper (P3-8/P3-9); without one they are
+                // only logged.
                 Action::Warn(rows) => log::info!("time low: {} window(s)", rows.len()),
                 Action::AskClose(rows) => log::info!("time up: {} window(s)", rows.len()),
                 Action::OfflineNotice => {

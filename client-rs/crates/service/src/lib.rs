@@ -7,6 +7,7 @@ pub mod app;
 pub mod config;
 pub mod enroll;
 pub mod http;
+pub mod hub;
 pub mod keys;
 pub mod logging;
 pub mod paths;
