@@ -32,7 +32,7 @@ Anything you decide differently from the AHK behaviour goes into section 8 with 
 `.github/workflows/windows-checks.yml` (`workflow_dispatch`, and on pull requests that touch
 `client-rs/`) runs every row that a hosted `windows-latest` runner can show. It reuses
 `client-msi.yml` through `workflow_call`, so the MSI under test is the one the normal build makes
-(plus two newer versions for the upgrade rows, built with `cargo wix --install-version`). The
+(plus two newer versions for the upgrade rows, built with `build-msi.ps1 -InstallVersion`). The
 scripts are in `client-rs/ci/`; every one prints one line per row, `MI-4 PASS`,
 `MI-4 FAIL <reason>` or `MI-4 SKIP <reason>`, appends it to `ci-results/results.txt`, writes a table to the
 job summary and uploads everything as the artifact `windows-checks-results`. The same artifact
@@ -259,19 +259,18 @@ Windows build: ____________. Take a VM snapshot first and restore between destru
 
 > **CI:** MI-1 to MI-6, MI-8 to MI-12, MI-14 to MI-18, MI-20 (when signed), MI-22 to MI-25 and MI-34 run in `msi-checks.ps1` (MI-3 partially). MI-7, MI-13, MI-19, MI-21 and the wizard rows MI-26 to MI-33, MI-35 to MI-40 are manual.
 
-Nothing about the MSI could be built or run in Docker/Linux: the WiX source, `cargo-wix`, the
+Nothing about the MSI could be built or run in Docker/Linux: the WiX source, `candle`/`light`, the
 custom action DLL inside `msiexec`, the service registration, ACLs, signing and the upgrade path
 are all unverified. Use a clean Windows 10/11 VM with a snapshot, a dev server with a parent
 account (the uninstall code endpoints of P3-12.6 are on the server) for rows MI-14 and up.
 Record pass/fail and the Windows version per row.
 
 Build first: `cd client-rs; ./crates/installer/scripts/build-msi.ps1` (or take the artifact of
-`.github/workflows/client-msi.yml`; note whether CI itself succeeded, including `cargo wix` and
-the `-C -dBin=...` / `-ext WixUtilExtension` / `-ext WixUIExtension` arguments).
+`.github/workflows/client-msi.yml`; note whether CI itself succeeded, including the `candle` and `light` steps, whose full output the build log shows).
 
 | # | Area | Steps | Expected | Result (pass/fail, Windows version, notes) |
 |---|---|---|---|---|
-| MI-1 | Build (CI) | Run the workflow on `windows-latest` | Green; artifact `wasted-youth-tracker-msi-...`; if `cargo wix` rejects the arguments, fix `build-msi.ps1` (then candle/light directly) |  |
+| MI-1 | Build (CI) | Run the workflow on `windows-latest` | Green; artifact `wasted-youth-tracker-msi-...`; on a candle/light error read its message in the log and fix `main.wxs` or `build-msi.ps1` (`-SkipIce` tells a compile error from an ICE validation error) |  |
 | MI-2 | Install, no token | `msiexec /i x.msi /l*v i.log` on a clean PC | Installs; files in `C:\Program Files\Wasted Youth Tracker\`; service `WytService` exists, LocalSystem, start type Automatic, **not running** (no enrollment) and the install did not fail with error 1920 |  |
 | MI-3 | Install + enroll | `msiexec /i x.msi /l*v i.log SERVER=http://<dev> ENROLL_TOKEN=<token>` | Install succeeds; `C:\ProgramData\WYT\service.toml` has `device_id`; `device.key` is a DPAPI blob; the service is Running; the server lists the device and `/v1/config` calls arrive signed |  |
 | MI-4 | Enroll failure | Same with a used token, then with a wrong `SERVER`, then without `SERVER` | Install fails (1603) with the plain-language reason of `docs/installing-client.md`, rolled back: no service, no files in Program Files; no `device.key` written for a rejected token |  |

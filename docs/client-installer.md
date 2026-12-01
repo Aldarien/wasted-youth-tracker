@@ -12,10 +12,10 @@ machine, so WiX, signing and every install/upgrade/uninstall behaviour are liste
 
 | Path | What |
 |---|---|
-| `client-rs/crates/installer/wix/main.wxs` | WiX 3 source (built by `cargo-wix`) |
+| `client-rs/crates/installer/wix/main.wxs` | WiX 3 source (compiled by `candle`, linked by `light`) |
 | `client-rs/crates/installer/src/` | `wyt_installer.dll`: the deferred actions (`WytEnroll`, `WytAuthorizeUninstall`), the wizard checks (`WytCheckInput`, `WytCheckCode`, `WytPrepareFinish`) and `friendly.rs` (checks and plain-language messages) |
 | `client-rs/crates/installer/scripts/check-wix.py` | static check of `main.wxs` (no WiX needed) |
-| `client-rs/crates/installer/scripts/build-msi.ps1` | build, sign, `cargo wix`, sign the MSI |
+| `client-rs/crates/installer/scripts/build-msi.ps1` | build, sign, `candle` + `light`, sign the MSI |
 | `client-rs/crates/installer/scripts/sign.ps1` | `signtool` with the CI secret |
 | `.github/workflows/client-msi.yml` | builds on `windows-latest`, uploads the MSI |
 | `client-rs/crates/service/src/uninstall.rs` | the client half of the uninstall code check |
@@ -220,7 +220,7 @@ the rest of the pipeline does not change. Releases attaching the MSI is P5-4.3.
 
 ## Building locally
 
-On Windows with WiX Toolset 3.x (the build uses WixUtilExtension and WixUIExtension) and `cargo install cargo-wix --locked`:
+On Windows with WiX Toolset 3.x (the build uses WixUtilExtension and WixUIExtension) (`candle.exe` and `light.exe` are called directly; `%WIX%` locates them):
 
 ```powershell
 cd client-rs
