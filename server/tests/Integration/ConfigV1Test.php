@@ -9,20 +9,27 @@ use Nyholm\Psr7\ServerRequest;
 use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
 use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Infrastructure\Clock\FrozenClock;
+use Zieren\WYT\Application\Service\DeviceAccountService;
 use Zieren\WYT\Infrastructure\Persistence\PdoConfigRepository;
+use Zieren\WYT\Infrastructure\Persistence\PdoDeviceAccountRepository;
+use Zieren\WYT\Infrastructure\Persistence\PdoDeviceRepository;
 
 final class ConfigV1Test extends IntegrationTestCase
 {
     private PdoConfigRepository $config;
     private GetConfigV1Action $action;
+    private PdoDeviceRepository $devices;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->config = new PdoConfigRepository($this->connection);
+        $clock = new FrozenClock(new \DateTimeImmutable('@1767225600'));
+        $this->devices = new PdoDeviceRepository($this->connection);
         $this->action = new GetConfigV1Action(
             new ClientConfigService($this->config),
-            new FrozenClock(new \DateTimeImmutable('@1767225600'))
+            $clock,
+            new DeviceAccountService(new PdoDeviceAccountRepository($this->connection), $this->devices, $clock)
         );
     }
 
@@ -32,8 +39,10 @@ final class ConfigV1Test extends IntegrationTestCase
     private function get(string $query = 'sid=S-1-5-21-1-2-3-1001', ?string $userId = null): array
     {
         parse_str($query, $params);
+        // A device added with a child maps the first SID it reports to that child (interim rule).
+        $device = $this->devices->add(new Device(null, 'pc', null, $userId, 1));
         $response = ($this->action)((new ServerRequest('GET', '/v1/config'))
-                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, new Device(1, 'pc', null, $userId, 1))
+                ->withAttribute(DeviceAuthMiddleware::DEVICE_ATTRIBUTE, $device)
                 ->withQueryParams($params), new Response());
         $this->assertStringStartsWith('application/json', $response->getHeaderLine('Content-Type'));
         return ['status' => $response->getStatusCode()]

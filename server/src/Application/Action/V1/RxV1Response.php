@@ -10,16 +10,17 @@ use Zieren\WYT\Application\ValueObject\RxResult;
 final class RxV1Response
 {
     /**
-     * A device without a child gets no limits and nothing is recorded (interim rule, see
-     * PostRxV1Action).
+     * An account that is waiting for a parent's decision or is marked untracked gets no limits and
+     * nothing is recorded.
      *
+     * @param 'unassigned'|'untracked' $status
      * @return array<string, mixed>
      */
-    public static function unassigned(int $serverTime, int $windowCount): array
+    public static function withoutChild(string $status, int $serverTime, int $windowCount): array
     {
         return [
             'server_time' => $serverTime,
-            'account' => ['status' => 'unassigned'],
+            'account' => ['status' => $status],
             'limits' => [],
             'windows' => array_fill(0, $windowCount, ['limit_ids' => []]),
         ];

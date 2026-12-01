@@ -82,6 +82,11 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
         $this->connection->update('devices', ['last_seen_at' => $now], 'id = %i', $id);
     }
 
+    public function clearDefaultUser(int $id): void
+    {
+        $this->connection->update('devices', ['default_user_id' => null], 'id = %i', $id);
+    }
+
     public function revoke(int $id, int $now): void
     {
         $this->connection->update('devices', ['revoked_at' => $now], 'id = %i AND revoked_at IS NULL', $id);
