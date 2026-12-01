@@ -5,6 +5,7 @@
 //! clock), so the whole loop runs on any platform with fakes. [`Runner::step`] is one iteration
 //! of about one second: it samples when due and always advances the doom timers.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
@@ -48,7 +49,8 @@ const MAX_BATCHES_PER_STEP: usize = 16;
 /// Everything the loop needs from the operating system's desktop, as one object-safe trait.
 /// Blanket-implemented for anything that provides the platform traits (`Win32*`, `FakeDesktop`).
 pub trait Desktop {
-    fn sample(&self, filter: &ProcessFilter) -> Result<Vec<Window>, String>;
+    /// The windows of the Terminal-services `sessions` (empty: all), filtered and grouped.
+    fn sample(&self, filter: &ProcessFilter, sessions: &[u32]) -> Result<Vec<Window>, String>;
     fn window_title(&self, id: u64) -> Option<String>;
     fn close_window(&self, id: u64, expected_title: &str) -> Result<CloseOutcome, String>;
     fn kill_window_owner(&self, id: u64) -> Result<(), String>;
@@ -59,9 +61,10 @@ impl<T> Desktop for T
 where
     T: WindowEnumerator + ProcessLister + WindowLookup + WindowCloser + ProcessKiller,
 {
-    fn sample(&self, filter: &ProcessFilter) -> Result<Vec<Window>, String> {
-        let raw = WindowEnumerator::windows(self).map_err(|e| e.to_string())?;
-        sample_with_watch(filter, &raw, self).map_err(|e| e.to_string())
+    fn sample(&self, filter: &ProcessFilter, sessions: &[u32]) -> Result<Vec<Window>, String> {
+        let raw =
+            WindowEnumerator::windows_in_sessions(self, sessions).map_err(|e| e.to_string())?;
+        sample_with_watch(filter, &raw, self, sessions).map_err(|e| e.to_string())
     }
 
     fn window_title(&self, id: u64) -> Option<String> {
@@ -89,16 +92,42 @@ impl WindowLookup for Lookup<'_> {
     }
 }
 
-/// Which Windows account is being tracked right now. `None` while nobody is logged on.
-/// (The real implementation reads it from the session token; P3-8 replaces it with the helper
-/// session mapping.)
+/// One Windows account that has a logged-on session on this PC right now (CB-310 series).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveAccount {
+    /// SID and display name; the SID is the one Windows reports, never a helper's claim.
+    pub account: AccountRef,
+    /// The Terminal-services sessions the account is logged on in (console, fast user switching,
+    /// RDP). Its windows are the ones that run in these sessions; empty means "all windows"
+    /// (development and `--console` only).
+    pub sessions: Vec<u32>,
+    /// A display is attached to at least one of the sessions. A disconnected account keeps being
+    /// tracked only while its windows exist (CB-312).
+    pub connected: bool,
+}
+
+impl ActiveAccount {
+    /// An account with a display and no session restriction.
+    pub fn new(account: AccountRef) -> Self {
+        Self {
+            account,
+            sessions: Vec::new(),
+            connected: true,
+        }
+    }
+}
+
+/// The Windows accounts being tracked right now: every interactive account with a logged-on
+/// session, in any order, at most once per SID. Empty while nobody is logged on. (The real
+/// implementation reads them from the verified helper connections, P3-8; `--console` mode uses
+/// the account of the process itself.)
 pub trait AccountSource {
-    fn account(&self) -> Option<AccountRef>;
+    fn accounts(&self) -> Vec<ActiveAccount>;
 }
 
 impl AccountSource for Box<dyn AccountSource> {
-    fn account(&self) -> Option<AccountRef> {
-        (**self).account()
+    fn accounts(&self) -> Vec<ActiveAccount> {
+        (**self).accounts()
     }
 }
 
@@ -107,8 +136,31 @@ impl AccountSource for Box<dyn AccountSource> {
 pub struct FixedAccount(pub Option<AccountRef>);
 
 impl AccountSource for FixedAccount {
-    fn account(&self) -> Option<AccountRef> {
-        self.0.clone()
+    fn accounts(&self) -> Vec<ActiveAccount> {
+        self.0.iter().cloned().map(ActiveAccount::new).collect()
+    }
+}
+
+/// A list of accounts that can change while the loop runs (logon, logoff), for tests and the
+/// development client. Clones share the list.
+#[derive(Debug, Clone, Default)]
+pub struct SharedAccounts(Arc<std::sync::Mutex<Vec<ActiveAccount>>>);
+
+impl SharedAccounts {
+    pub fn set(&self, accounts: Vec<ActiveAccount>) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = accounts;
+    }
+}
+
+impl AccountSource for SharedAccounts {
+    fn accounts(&self) -> Vec<ActiveAccount> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -117,8 +169,9 @@ impl AccountSource for FixedAccount {
 pub trait HelperUi {
     /// Accept new helpers and read their messages; called once per iteration.
     fn poll(&self);
-    /// Hand a UI action (warning, time-up, close) to the helper of the Windows account `sid`.
-    /// False if the action is not a UI action or that account has no helper.
+    /// Hand a UI action (warning, time-up, close) to the helper of the Windows account `sid`
+    /// and to no other account's helper (CB-311). False if the action is not a UI action or
+    /// that account has no helper.
     fn dispatch(&self, sid: &str, action: &Action) -> bool;
     /// The service runs with `disable_enforcement` (P3-9.5): helpers show error windows only
     /// then. Called at startup; helpers that connect later are told by the hub.
@@ -143,6 +196,27 @@ impl Sleeper for ChannelSleeper {
     }
 }
 
+/// Everything that belongs to one Windows account (CB-310): its settings, its enforcement
+/// state machine, what the server last said about it. Nothing here is shared with another
+/// account, so accounts can never use up or hold each other's limits.
+struct AccountState<C: Clock + Clone> {
+    account: AccountRef,
+    sessions: Vec<u32>,
+    connected: bool,
+    /// Settings as the server serves them for this account (a child may have overrides).
+    config: Config,
+    enforcer: Enforcer<C>,
+    /// Mapping state from the last answer of the server (`/v1/config` or `/v1/rx`).
+    status: Option<AccountStatus>,
+    /// Daily allowance of an `unassigned` account, in seconds (`/v1/config`).
+    default_daily: Option<i64>,
+    next_config_at: i64,
+    /// `last_error` sent in this account's next request.
+    last_error: String,
+    /// The server has answered a `/v1/rx` for this account since the service started.
+    reported: bool,
+}
+
 pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     api: ApiClient<T, SkewClock<C>, N>,
     clock: C,
@@ -150,12 +224,13 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     bars: &'a dyn AddressBarSource,
     accounts: &'a dyn AccountSource,
     ui: Option<&'a dyn HelperUi>,
-    /// SID of the account sampled last: the one the actions of this iteration belong to.
-    current_sid: Option<String>,
-    config: Config,
-    enforcer: Enforcer<C>,
+    /// Defaults for accounts the server has not answered for yet, plus the local
+    /// `disable_enforcement` switch.
+    base_config: Config,
+    /// One entry per logged-on account (CB-310).
+    states: BTreeMap<String, AccountState<C>>,
     next_sample_at: i64,
-    next_config_at: i64,
+    /// `last_error` of the offline queue batches.
     last_error: String,
     /// Wall-clock time of the previous iteration, to detect standby by the jump.
     last_step: i64,
@@ -167,13 +242,16 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     cache: LimitCache,
     cache_store: Option<Box<dyn BlobStore>>,
     cache_saved_at: i64,
+    /// Offset of local time from UTC in seconds at the given Unix time, for the day boundary of
+    /// the default allowance (CB-301).
+    local_offset: fn(i64) -> i64,
 }
 
 impl<T: Transport, C: Clock + Clone, N: NonceSource> std::fmt::Debug for Runner<'_, T, C, N> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Runner")
             .field("next_sample_at", &self.next_sample_at)
-            .field("next_config_at", &self.next_config_at)
+            .field("accounts", &self.states.keys().collect::<Vec<_>>())
             .finish_non_exhaustive()
     }
 }
@@ -186,20 +264,17 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         bars: &'a dyn AddressBarSource,
         accounts: &'a dyn AccountSource,
     ) -> Self {
-        let config = Config::default();
         let now = clock.now();
         Self {
             api,
-            enforcer: Enforcer::new(clock.clone(), &config),
             clock,
             desktop,
             bars,
             accounts,
             ui: None,
-            current_sid: None,
-            config,
+            base_config: Config::default(),
+            states: BTreeMap::new(),
             next_sample_at: now,
-            next_config_at: now,
             last_error: String::new(),
             last_step: now,
             resume: Arc::new(AtomicBool::new(false)),
@@ -207,6 +282,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             cache: LimitCache::default(),
             cache_store: None,
             cache_saved_at: 0,
+            local_offset: |_| 0,
         }
     }
 
@@ -214,6 +290,14 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     #[must_use]
     pub fn with_resume_flag(mut self, flag: Arc<AtomicBool>) -> Self {
         self.resume = flag;
+        self
+    }
+
+    /// How local time differs from UTC at a given Unix time (default: not at all). Decides when
+    /// the day of the default allowance of an unassigned account ends (CB-301).
+    #[must_use]
+    pub fn with_local_offset(mut self, offset: fn(i64) -> i64) -> Self {
+        self.local_offset = offset;
         self
     }
 
@@ -279,8 +363,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     /// are reported instead. A local setting: the v1 config has no such key, and the server must
     /// not be able to switch enforcement off.
     pub fn with_disable_enforcement(mut self, disabled: bool) -> Self {
-        self.config.disable_enforcement = disabled;
-        self.enforcer = Enforcer::new(self.clock.clone(), &self.config);
+        self.base_config.disable_enforcement = disabled;
         if let Some(ui) = self.ui {
             ui.set_show_errors(disabled);
         }
@@ -293,8 +376,17 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         Arc::clone(&self.resume)
     }
 
+    /// The settings of the first tracked account (by SID), or the defaults while there is none.
     pub fn config(&self) -> &Config {
-        &self.config
+        self.states
+            .values()
+            .next()
+            .map_or(&self.base_config, |s| &s.config)
+    }
+
+    /// SIDs of the accounts tracked right now (ascending).
+    pub fn tracked_sids(&self) -> Vec<String> {
+        self.states.keys().cloned().collect()
     }
 
     pub fn api(&self) -> &ApiClient<T, SkewClock<C>, N> {
@@ -312,25 +404,108 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         self.flush_state();
     }
 
-    /// One iteration: refresh the configuration and sample when due, then advance the doom
-    /// timers. Returns the actions that were emitted (and already executed).
+    /// One iteration (see [`Self::step_by_account`]); the actions of all accounts together.
     pub fn step(&mut self) -> Vec<Action> {
+        self.step_by_account()
+            .into_iter()
+            .flat_map(|(_, actions)| actions)
+            .collect()
+    }
+
+    /// One iteration: follow logons and logoffs, refresh the settings of the accounts that are
+    /// due, sample every account when due, then advance every account's doom timers. Returns the
+    /// actions that were emitted (and already executed) with the SID they belong to.
+    pub fn step_by_account(&mut self) -> Vec<(String, Vec<Action>)> {
         if let Some(ui) = self.ui {
             ui.poll();
         }
         let now = self.clock.now();
         self.detect_resume(now);
-        if now >= self.next_config_at {
-            self.refresh_config(now);
+        self.sync_accounts(now);
+        let due: Vec<String> = self
+            .states
+            .iter()
+            .filter(|(_, s)| now >= s.next_config_at)
+            .map(|(sid, _)| sid.clone())
+            .collect();
+        for sid in due {
+            self.refresh_config(&sid, now);
         }
-        let mut actions = Vec::new();
+        let mut out: BTreeMap<String, Vec<Action>> = BTreeMap::new();
         if now >= self.next_sample_at {
-            self.next_sample_at = now + self.config.sample_interval_seconds.max(1);
-            actions.extend(self.sample(now));
+            self.next_sample_at = now + self.sample_interval();
+            for (sid, actions) in self.sample_round(now) {
+                out.entry(sid).or_default().extend(actions);
+            }
         }
-        actions.extend(self.enforcer.tick(&Lookup(self.desktop)));
-        self.execute(&actions);
-        actions
+        let desktop = self.desktop;
+        for (sid, st) in &mut self.states {
+            let ticked = st.enforcer.tick(&Lookup(desktop));
+            out.entry(sid.clone()).or_default().extend(ticked);
+        }
+        let out: Vec<_> = out.into_iter().filter(|(_, a)| !a.is_empty()).collect();
+        for (sid, actions) in &out {
+            self.execute(sid, actions);
+        }
+        out
+    }
+
+    /// Seconds between two samples: the shortest interval any account's settings ask for.
+    fn sample_interval(&self) -> i64 {
+        self.states
+            .values()
+            .map(|s| s.config.sample_interval_seconds)
+            .min()
+            .unwrap_or(self.base_config.sample_interval_seconds)
+            .max(1)
+    }
+
+    fn new_state(&self, active: &ActiveAccount, now: i64) -> AccountState<C> {
+        AccountState {
+            account: active.account.clone(),
+            sessions: active.sessions.clone(),
+            connected: active.connected,
+            config: self.base_config.clone(),
+            enforcer: Enforcer::new(self.clock.clone(), &self.base_config),
+            status: None,
+            default_daily: None,
+            next_config_at: now,
+            last_error: String::new(),
+            reported: false,
+        }
+    }
+
+    /// Accounts appear and disappear with logon and logoff (CB-313).
+    fn sync_accounts(&mut self, now: i64) {
+        let active = self.accounts.accounts();
+        let gone: Vec<String> = self
+            .states
+            .keys()
+            .filter(|sid| !active.iter().any(|a| &a.account.sid == *sid))
+            .cloned()
+            .collect();
+        for sid in gone {
+            log::info!("account {sid} is no longer logged on, tracking stopped");
+            self.states.remove(&sid);
+        }
+        for a in active {
+            match self.states.get_mut(&a.account.sid) {
+                Some(st) => {
+                    st.account = a.account;
+                    st.sessions = a.sessions;
+                    st.connected = a.connected;
+                }
+                None => {
+                    log::info!(
+                        "account {} ({}) is now tracked",
+                        a.account.name,
+                        a.account.sid
+                    );
+                    let st = self.new_state(&a, now);
+                    self.states.insert(a.account.sid.clone(), st);
+                }
+            }
+        }
     }
 
     /// Standby/hibernation handling (P3-6.5). Either the power event fired or the wall clock
@@ -340,38 +515,51 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     fn detect_resume(&mut self, now: i64) {
         let gap = now - self.last_step;
         self.last_step = now;
-        let limit = 2 * self.config.sample_interval_seconds.max(1) + RESUME_SLACK_SECONDS;
+        let limit = 2 * self.sample_interval() + RESUME_SLACK_SECONDS;
         let signalled = self.resume.swap(false, Ordering::SeqCst);
         if signalled || gap > limit {
             log::info!("resume from standby detected (signal: {signalled}, gap: {gap}s)");
-            self.enforcer.on_resume();
+            for st in self.states.values_mut() {
+                st.enforcer.on_resume();
+            }
             self.next_sample_at = now;
         }
     }
 
-    fn refresh_config(&mut self, now: i64) {
-        let Some(account) = self.accounts.account() else {
-            self.next_config_at = now + CONFIG_RETRY_SECONDS;
-            return;
-        };
-        match self.api.config(&account.sid) {
+    fn refresh_config(&mut self, sid: &str, now: i64) {
+        match self.api.config(sid) {
             Ok(resp) => {
-                self.next_config_at = now + CONFIG_REFRESH_SECONDS;
-                self.cache
-                    .record_status(now, &account.sid, resp.account.status);
-                self.apply_config(&resp);
+                self.cache.record_status(now, sid, resp.account.status);
+                let Some(st) = self.states.get_mut(sid) else {
+                    return;
+                };
+                st.next_config_at = now + CONFIG_REFRESH_SECONDS;
+                st.status = Some(resp.account.status);
+                st.default_daily = resp
+                    .account
+                    .default_limit
+                    .map(|d| d.daily_seconds)
+                    .filter(|_| resp.account.status == AccountStatus::Unassigned);
+                self.apply_config(sid, &resp);
             }
             Err(e) => {
                 // Keep the previous (or default) configuration; this is not an /rx failure.
-                log::warn!("config fetch failed: {e}");
-                self.next_config_at = now + CONFIG_RETRY_SECONDS;
+                log::warn!("config fetch for {sid} failed: {e}");
+                if let Some(st) = self.states.get_mut(sid) {
+                    st.next_config_at = now + CONFIG_RETRY_SECONDS;
+                }
             }
         }
     }
 
-    fn apply_config(&mut self, resp: &ConfigResponse) {
+    fn apply_config(&mut self, sid: &str, resp: &ConfigResponse) {
+        let disable = self.base_config.disable_enforcement;
+        let clock = self.clock.clone();
+        let Some(st) = self.states.get_mut(sid) else {
+            return;
+        };
         let (mut fresh, errors) = Config::from_server(resp);
-        fresh.disable_enforcement = self.config.disable_enforcement;
+        fresh.disable_enforcement = disable;
         for msg in errors {
             log::warn!("{msg}");
         }
@@ -381,62 +569,132 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             fresh.offline_grace_period_seconds,
             fresh.warn_seconds,
         ) != (
-            self.config.grace_period_seconds,
-            self.config.kill_after_seconds,
-            self.config.offline_grace_period_seconds,
-            self.config.warn_seconds,
+            st.config.grace_period_seconds,
+            st.config.kill_after_seconds,
+            st.config.offline_grace_period_seconds,
+            st.config.warn_seconds,
         );
-        let interval_changed = fresh.sample_interval_seconds != self.config.sample_interval_seconds;
-        self.config = fresh;
+        let interval_changed = fresh.sample_interval_seconds != st.config.sample_interval_seconds;
+        st.config = fresh;
         if timing_changed {
             // The state machine bakes these in; rebuilding it drops pending doom timers, which
             // restart with the next sample. Settings change rarely, so this is acceptable.
-            log::info!("timing settings changed, restarting the enforcement state");
-            self.enforcer = Enforcer::new(self.clock.clone(), &self.config);
+            log::info!("timing settings of {sid} changed, restarting its enforcement state");
+            st.enforcer = Enforcer::new(clock, &st.config);
         }
         if interval_changed {
             log::info!(
-                "sample interval is now {}s",
-                self.config.sample_interval_seconds
+                "sample interval of {sid} is now {}s",
+                st.config.sample_interval_seconds
             );
         }
     }
 
-    fn sample(&mut self, now: i64) -> Vec<Action> {
-        let Some(account) = self.accounts.account() else {
-            log::debug!("no interactive account, skipping sample");
+    /// One `/v1/rx` per tracked account (CB-310). A failure of the server ends the round for the
+    /// accounts that are left: each of them would only wait out the same timeout.
+    fn sample_round(&mut self, now: i64) -> Vec<(String, Vec<Action>)> {
+        let sids: Vec<String> = self.states.keys().cloned().collect();
+        let mut round_error: Option<ApiError> = None;
+        let mut flushed = false;
+        let mut out = Vec::new();
+        for sid in sids {
+            let actions = self.sample_account(&sid, now, &mut flushed, &mut round_error);
+            out.push((sid, actions));
+        }
+        out
+    }
+
+    fn sample_account(
+        &mut self,
+        sid: &str,
+        now: i64,
+        flushed: &mut bool,
+        round_error: &mut Option<ApiError>,
+    ) -> Vec<Action> {
+        let Some(st) = self.states.get(sid) else {
             return Vec::new();
         };
-        self.current_sid = Some(account.sid.clone());
-        let windows = match self.desktop.sample(&self.config.filter) {
+        let status = st.status.or_else(|| self.cache.status(sid, now));
+        // Not tracked: reported once so the server knows the account, never sampled again
+        // (CB-304). A parent's later decision arrives with the next config refresh.
+        if status == Some(AccountStatus::Untracked) && st.reported {
+            return Vec::new();
+        }
+        let windows = match self.desktop.sample(&st.config.filter, &st.sessions) {
             Ok(w) => w,
             Err(e) => {
-                log::warn!("enumerating windows failed: {e}");
+                log::warn!("enumerating windows of {sid} failed: {e}");
                 return Vec::new();
             }
         };
-        let request = self.build_request(account, &windows);
-        // Older samples go first, so the server records them in time order (CB-212).
-        if let Err(e) = self.flush_queue(now) {
-            self.enqueue(&request, now);
-            return self.on_rx_failure(&e, &windows, now);
+        // A disconnected account is followed only while it has windows (CB-312).
+        if !st.connected && st.reported && windows.is_empty() {
+            return Vec::new();
         }
-        let outcome = self
-            .api
-            .rx(&request)
-            .and_then(|resp| check_shape(&request, resp));
-        match outcome {
+        let request = self.build_request(st, &windows);
+        let result = match round_error {
+            Some(e) => Err(e.clone()),
+            None => {
+                let queue = if *flushed {
+                    Ok(())
+                } else {
+                    *flushed = true;
+                    self.flush_queue(now)
+                };
+                queue.and_then(|()| {
+                    self.api
+                        .rx(&request)
+                        .and_then(|resp| check_shape(&request, resp))
+                })
+            }
+        };
+        match result {
             Ok(resp) => {
                 self.last_error.clear();
-                self.remember(now, &request.account.sid, &resp, &windows);
-                let limits = to_limit_statuses(&resp, &windows);
-                self.enforcer.on_sample(&windows, &limits)
+                self.remember(now, sid, &resp, &windows);
+                let Some(st) = self.states.get_mut(sid) else {
+                    return Vec::new();
+                };
+                st.last_error.clear();
+                st.reported = true;
+                if st.status != Some(resp.account.status) {
+                    // Mapped, unmapped or reassigned: the settings and the allowance may differ.
+                    st.status = Some(resp.account.status);
+                    st.next_config_at = now;
+                }
+                let limits = match resp.account.status {
+                    AccountStatus::Mapped => to_limit_statuses(&resp, &windows),
+                    AccountStatus::Unassigned => self
+                        .allowance_limit(sid, now, &windows)
+                        .into_iter()
+                        .collect(),
+                    AccountStatus::Untracked => Vec::new(),
+                };
+                match self.states.get_mut(sid) {
+                    Some(st) => st.enforcer.on_sample(&windows, &limits),
+                    None => Vec::new(),
+                }
             }
             Err(e) => {
+                if matches!(e, ApiError::Network(_)) {
+                    *round_error = Some(e.clone());
+                }
                 self.enqueue(&request, now);
-                self.on_rx_failure(&e, &windows, now)
+                self.on_rx_failure(sid, &e, &windows, now)
             }
         }
+    }
+
+    /// The default allowance of an `unassigned` account as a limit (CB-300), if the server told
+    /// us the amount.
+    fn allowance_limit(&mut self, sid: &str, now: i64, windows: &[Window]) -> Option<LimitStatus> {
+        let daily = self.states.get(sid)?.default_daily?;
+        let offset = (self.local_offset)(now);
+        let limit = self
+            .cache
+            .default_allowance(now, sid, offset, daily, windows);
+        self.persist_cache(now, false);
+        Some(limit)
     }
 
     /// Keep what the answer says for offline enforcement (CB-201).
@@ -535,10 +793,10 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         }
     }
 
-    fn build_request(&self, account: AccountRef, windows: &[Window]) -> RxRequest {
+    fn build_request(&self, st: &AccountState<C>, windows: &[Window]) -> RxRequest {
         RxRequest {
-            account,
-            last_error: self.last_error.clone(),
+            account: st.account.clone(),
+            last_error: st.last_error.clone(),
             windows: windows
                 .iter()
                 .map(|w| RxWindow {
@@ -553,9 +811,19 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         }
     }
 
-    fn on_rx_failure(&mut self, e: &ApiError, windows: &[Window], now: i64) -> Vec<Action> {
-        log::warn!("rx failed: {e}");
-        self.last_error = one_line(&e.to_string());
+    fn on_rx_failure(
+        &mut self,
+        sid: &str,
+        e: &ApiError,
+        windows: &[Window],
+        now: i64,
+    ) -> Vec<Action> {
+        log::warn!("rx for {sid} failed: {e}");
+        let text = one_line(&e.to_string());
+        if let Some(st) = self.states.get_mut(sid) {
+            st.last_error.clone_from(&text);
+        }
+        self.last_error = text;
         if let ApiError::Rejected {
             retry_after_seconds: Some(secs),
             ..
@@ -566,37 +834,51 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 .min(MAX_RETRY_AFTER_SECONDS);
             self.next_sample_at = self.next_sample_at.max(now + secs);
         }
+        let status = self
+            .states
+            .get(sid)
+            .and_then(|s| s.status)
+            .or_else(|| self.cache.status(sid, now));
+        // An unassigned account has its allowance locally, online or not (CB-300).
+        if status == Some(AccountStatus::Unassigned) {
+            if let Some(limit) = self.allowance_limit(sid, now, windows) {
+                return self
+                    .states
+                    .get_mut(sid)
+                    .map_or_else(Vec::new, |st| st.enforcer.on_cached(windows, &[limit], &[]));
+            }
+        }
         // Enforce from the cache while offline (CB-202..CB-206); without a usable entry the
         // plain offline rule applies (CB-102).
-        let sid = self.current_sid.clone().unwrap_or_default();
         let cached = if self.offline_enabled() {
-            self.cache.evaluate(now, &sid, windows)
+            self.cache.evaluate(now, sid, windows)
         } else {
             None
         };
+        if cached.is_some() {
+            self.persist_cache(now, true);
+        }
+        let Some(st) = self.states.get_mut(sid) else {
+            return Vec::new();
+        };
         match cached {
-            Some(ev) => {
-                self.persist_cache(now, true);
-                self.enforcer.on_cached(windows, &ev.limits, &ev.unknown)
-            }
-            None => self.enforcer.on_failure(windows),
+            Some(ev) => st.enforcer.on_cached(windows, &ev.limits, &ev.unknown),
+            None => st.enforcer.on_failure(windows),
         }
     }
 
-    /// True if the helper of the current account took the action.
-    fn to_helper(&self, action: &Action) -> bool {
-        match (self.ui, &self.current_sid) {
-            (Some(ui), Some(sid)) => ui.dispatch(sid, action),
-            _ => false,
-        }
+    /// True if the helper of the account `sid` took the action. Dialogs and window closing go
+    /// to that account's helper only (CB-311).
+    fn to_helper(&self, sid: &str, action: &Action) -> bool {
+        self.ui.is_some_and(|ui| ui.dispatch(sid, action))
     }
 
-    fn execute(&self, actions: &[Action]) {
+    fn execute(&self, sid: &str, actions: &[Action]) {
         for a in actions {
-            let by_helper = self.to_helper(a);
+            let by_helper = self.to_helper(sid, a);
             match a {
                 Action::Close { id, title } if by_helper => {
-                    log::info!("asked the helper to close '{title}' ({id})");
+                    log::info!("asked the helper of {sid} to close '{title}' ({id})");
                 }
                 Action::Close { id, title } => match self.desktop.close_window(*id, title) {
                     Ok(outcome) => log::info!("close '{title}' ({id}): {outcome:?}"),
@@ -612,10 +894,12 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 },
                 // The dialogs are shown by the session helper (P3-8/P3-9); without one they are
                 // only logged.
-                Action::Warn(rows) => log::info!("time low: {} window(s)", rows.len()),
-                Action::AskClose(rows) => log::info!("time up: {} window(s)", rows.len()),
+                Action::Warn(rows) => log::info!("time low for {sid}: {} window(s)", rows.len()),
+                Action::AskClose(rows) => {
+                    log::info!("time up for {sid}: {} window(s)", rows.len());
+                }
                 Action::OfflineNotice => {
-                    log::warn!("server is unreachable, windows will be closed");
+                    log::warn!("server is unreachable, windows of {sid} will be closed");
                 }
                 Action::Skipped(msg) => log::info!("{msg}"),
             }

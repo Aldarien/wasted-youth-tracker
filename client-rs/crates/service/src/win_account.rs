@@ -13,9 +13,10 @@ use windows::Win32::System::RemoteDesktop::{
     WTSUserName, WTS_CURRENT_SERVER_HANDLE,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
 use wyt_core::protocol::AccountRef;
 
-use crate::runner::AccountSource;
+use crate::runner::{AccountSource, ActiveAccount};
 
 /// `WTSGetActiveConsoleSessionId` result when no session is attached to the console.
 const NO_SESSION: u32 = 0xFFFF_FFFF;
@@ -73,6 +74,12 @@ fn sid_string(token: &Token) -> Option<String> {
 pub struct ProcessTokenAccount;
 
 impl AccountSource for ProcessTokenAccount {
+    fn accounts(&self) -> Vec<ActiveAccount> {
+        self.account().map(ActiveAccount::new).into_iter().collect()
+    }
+}
+
+impl ProcessTokenAccount {
     fn account(&self) -> Option<AccountRef> {
         let mut raw = HANDLE::default();
         // SAFETY: the pseudo handle of the current process is always valid; `raw` receives a
@@ -113,6 +120,12 @@ pub(crate) fn session_user_name(session: u32) -> Option<String> {
 }
 
 impl AccountSource for ConsoleSessionAccount {
+    fn accounts(&self) -> Vec<ActiveAccount> {
+        self.account().map(ActiveAccount::new).into_iter().collect()
+    }
+}
+
+impl ConsoleSessionAccount {
     fn account(&self) -> Option<AccountRef> {
         // SAFETY: no arguments, no pointers.
         let session = unsafe { WTSGetActiveConsoleSessionId() };
@@ -128,4 +141,19 @@ impl AccountSource for ConsoleSessionAccount {
             name: session_user_name(session)?,
         })
     }
+}
+
+/// Seconds the local time of this PC is ahead of UTC (negative to the west), daylight saving
+/// included; it decides when the day of an unassigned account's default allowance ends.
+pub fn local_utc_offset(_unix_time: i64) -> i64 {
+    let mut tz = TIME_ZONE_INFORMATION::default();
+    // SAFETY: `tz` is a valid out-pointer for the call.
+    let id = unsafe { GetTimeZoneInformation(&mut tz) };
+    // Windows reports the bias as minutes to add to local time to get UTC.
+    let extra = match id {
+        1 => tz.StandardBias,
+        2 => tz.DaylightBias,
+        _ => 0,
+    };
+    -i64::from(tz.Bias + extra) * 60
 }

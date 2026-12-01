@@ -52,33 +52,58 @@ pub fn pick_active(console: Option<u32>, sessions: &[SessionInfo]) -> Option<u32
 
 /// The active session as published by the thread that runs the [`Spawner`]; read by the hub.
 #[derive(Debug, Clone)]
-pub struct SharedSession(std::sync::Arc<std::sync::atomic::AtomicU32>);
+pub struct SharedSession {
+    active: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    /// Sessions of logged-on users without a display.
+    disconnected: std::sync::Arc<std::sync::Mutex<Vec<u32>>>,
+}
 
 const NO_SESSION: u32 = u32::MAX;
 
 impl Default for SharedSession {
     fn default() -> Self {
-        Self(std::sync::Arc::new(std::sync::atomic::AtomicU32::new(
-            NO_SESSION,
-        )))
+        Self {
+            active: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(NO_SESSION)),
+            disconnected: std::sync::Arc::default(),
+        }
     }
 }
 
 impl SharedSession {
     pub fn set(&self, session: Option<u32>) {
-        self.0.store(
+        self.active.store(
             session.unwrap_or(NO_SESSION),
             std::sync::atomic::Ordering::Relaxed,
         );
+    }
+
+    /// Publish which sessions have a user but no display (CB-312).
+    pub fn set_sessions(&self, sessions: &[SessionInfo]) {
+        let ids = sessions
+            .iter()
+            .filter(|s| s.wants_helper() && s.state == SessionState::Disconnected)
+            .map(|s| s.id)
+            .collect();
+        *self
+            .disconnected
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = ids;
     }
 }
 
 impl crate::hub::SessionSource for SharedSession {
     fn active_session(&self) -> Option<u32> {
-        match self.0.load(std::sync::atomic::Ordering::Relaxed) {
+        match self.active.load(std::sync::atomic::Ordering::Relaxed) {
             NO_SESSION => None,
             s => Some(s),
         }
+    }
+
+    fn is_disconnected(&self, session: u32) -> bool {
+        self.disconnected
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&session)
     }
 }
 
@@ -452,6 +477,20 @@ mod tests {
         assert_eq!(s.clone().active_session(), Some(2));
         s.set(None);
         assert_eq!(s.active_session(), None);
+    }
+
+    #[test]
+    fn shared_session_publishes_disconnected_sessions() {
+        use crate::hub::SessionSource as _;
+        let s = SharedSession::default();
+        s.set_sessions(&[
+            session(1, SessionState::Active, true),
+            session(2, SessionState::Disconnected, true),
+            session(3, SessionState::Disconnected, false),
+        ]);
+        assert!(!s.is_disconnected(1));
+        assert!(s.clone().is_disconnected(2));
+        assert!(!s.is_disconnected(3), "no user: not a tracked session");
     }
 
     #[test]

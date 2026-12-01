@@ -537,7 +537,10 @@ mod tests {
         }
         let b = q.next_batch("", 2000).unwrap();
         let ts: Vec<i64> = b.samples.iter().map(|s| s.ts).collect();
-        assert_eq!((b.account.sid.as_str(), ts), ("S-1", vec![1000, 1002, 1004]));
+        assert_eq!(
+            (b.account.sid.as_str(), ts),
+            ("S-1", vec![1000, 1002, 1004])
+        );
         // The batch keeps its key and content across a restart (CB-213).
         let key = b.idempotency_key.clone();
         drop(q);
@@ -548,7 +551,10 @@ mod tests {
         assert_eq!(q.len(), 3);
         let b = q.next_batch("", 2000).unwrap();
         let ts: Vec<i64> = b.samples.iter().map(|s| s.ts).collect();
-        assert_eq!((b.account.sid.as_str(), ts), ("S-2", vec![1001, 1003, 1005]));
+        assert_eq!(
+            (b.account.sid.as_str(), ts),
+            ("S-2", vec![1001, 1003, 1005])
+        );
         q.ack();
         assert!(q.is_empty());
     }

@@ -39,6 +39,7 @@ features = [
   "Win32_System_Pipes",
   "Win32_Security_Cryptography",
   "Win32_System_RemoteDesktop",
+  "Win32_System_Time",
   "Win32_System_Threading",
 ]
 
