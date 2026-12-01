@@ -71,7 +71,9 @@ final class DeviceAccountsSchemaTest extends IntegrationTestCase
         $this->connection->insert('device_accounts', $this->account($id, 'S-1', ['user_id' => 'kevin', 'mode' => 'tracked']));
 
         $this->connection->delete('users', 'id = %s', 'kevin');
-        $this->assertNull(($this->connection->queryFirstRow('SELECT user_id FROM device_accounts')['user_id'] ?? 'missing'));
+        $row = $this->connection->queryFirstRow('SELECT user_id FROM device_accounts');
+        $this->assertIsArray($row);
+        $this->assertNull($row['user_id']);
 
         $this->connection->delete('devices', 'id = %i', $id);
         $this->assertNull($this->connection->queryFirstRow('SELECT 1 FROM device_accounts'));

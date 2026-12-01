@@ -129,6 +129,10 @@ return [
         create(\Zieren\WYT\Infrastructure\Persistence\PdoDeviceRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
+    \Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoDeviceAccountRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
     \Zieren\WYT\Domain\Repository\EnrollmentTokenRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoEnrollmentTokenRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
