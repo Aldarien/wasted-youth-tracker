@@ -183,30 +183,36 @@ Invoke-Row 'SV-14' {
     "NOTE: stopped in $([int]$secs) s; ACL unchanged after the restart"
 }
 Invoke-Row 'HI-1' {
-    $pipe = '\\.\pipe\wyt-helper-v1'
-    # Reading the DACL opens the pipe like a client; the service serves one client at a time, so
-    # ERROR_PIPE_BUSY (231) is retried for a while instead of failing the row.
-    $acl = $null; $lastErr = ''
-    for ($i = 0; $i -lt 40 -and -not $acl; $i++) {
-        try { $acl = Get-Acl -LiteralPath $pipe -ErrorAction Stop } catch { $lastErr = $_.Exception.Message; Start-Sleep -Milliseconds 500 }
+    # The service logs the DACL the kernel holds for the pipe, read from its own server handle
+    # ("helper pipe DACL: D:(A;;FA;;;SY)(A;;0x12019b;;;IU)"). Opening the pipe as a client to read it
+    # (Get-Acl) takes a pipe instance and answered ERROR_PIPE_BUSY (231) on the runner, so the check
+    # no longer connects at all; HI-23 covers connecting.
+    $logFile = Join-Path $script:DataDir 'wyt-service.log'
+    $lines = @((Read-Text $logFile) -split "`r?`n" | Where-Object { $_ -match 'helper pipe DACL:' })
+    $pipeLog = @((Read-Text $logFile) -split "`r?`n" | Where-Object { $_ -match 'helper pipe' } | Select-Object -Last 6) -join ' | '
+    Assert-That ($lines.Count -ge 1) "the service log has no 'helper pipe DACL:' line (pipe lines: $pipeLog)"
+    $line = $lines[-1]
+    $sddl = ($line -replace '^.*helper pipe DACL:\s*', '').Trim()
+    $aces = @([regex]::Matches($sddl, '\((?<type>[A-Z]+);(?<flags>[A-Z]*);(?<rights>[^;]*);;;(?<who>[^)]+)\)'))
+    Assert-That ($aces.Count -ge 1) "cannot parse the pipe DACL: $sddl"
+    $notAllow = @($aces | Where-Object { $_.Groups['type'].Value -ne 'A' })
+    Assert-That ($notAllow.Count -eq 0) "the pipe DACL has entries other than allow: $sddl"
+    $who = @($aces | ForEach-Object { $_.Groups['who'].Value } | Sort-Object -Unique)
+    $extra = @($who | Where-Object { $_ -notin 'SY', 'IU' })
+    Assert-That ($extra.Count -eq 0) "unexpected pipe DACL trustees ($($extra -join ', ')): $sddl"
+    Assert-That ($who -contains 'SY') "SYSTEM is not in the pipe DACL: $sddl"
+    Assert-That ($who -contains 'IU') "INTERACTIVE is not in the pipe DACL: $sddl"
+    foreach ($a in @($aces | Where-Object { $_.Groups['who'].Value -eq 'IU' })) {
+        $r = $a.Groups['rights'].Value
+        if ($r -match '^0x([0-9a-fA-F]+)$') {
+            Assert-That (([Convert]::ToUInt32($Matches[1], 16) -band 4) -eq 0) "INTERACTIVE may create pipe instances: $sddl"
+        } elseif ($r -match 'GA|FA|GW|GR') {
+            throw "INTERACTIVE has generic or full rights ($r) on the pipe: $sddl"
+        } else {
+            throw "PARTIAL: INTERACTIVE rights are written symbolically ($r), whether FILE_CREATE_PIPE_INSTANCE is excluded must be read by hand: $sddl"
+        }
     }
-    if (-not $acl -and $lastErr -match '(?i)unauthorized|denied|access') {
-        # The pipe only admits SYSTEM and INTERACTIVE users; a runner account that is neither is
-        # refused, which is the DACL working. The SDDL itself is unit tested (pipe.rs).
-        throw "PARTIAL: this runner account is not allowed to open the pipe to read its DACL ($lastErr); the SDDL constant is checked by a unit test, a real helper session must read it (accesschk)"
-    }
-    Assert-That ($null -ne $acl) "could not read the DACL of $pipe in 20 s: $lastErr (pipes now: $((Get-ChildItem '\\.\pipe\' -ErrorAction SilentlyContinue | Where-Object Name -like 'wyt*' | ForEach-Object Name) -join ', '))"
-    $ids = @($acl.Access | ForEach-Object { $_.IdentityReference.Value })
-    foreach ($bad in 'Everyone', 'NT AUTHORITY\NETWORK', 'NT AUTHORITY\ANONYMOUS LOGON') {
-        Assert-That ($ids -notcontains $bad) "the pipe DACL grants access to $bad"
-    }
-    Assert-That ($ids -contains 'NT AUTHORITY\SYSTEM') 'SYSTEM is not in the pipe DACL'
-    $inter = @($acl.Access | Where-Object { $_.IdentityReference.Value -eq 'NT AUTHORITY\INTERACTIVE' })
-    Assert-That ($inter.Count -ge 1) 'INTERACTIVE is not in the pipe DACL'
-    foreach ($r in $inter) { Assert-That (([int]$r.FileSystemRights -band 4) -eq 0) 'INTERACTIVE may create pipe instances' }
-    $extra = @($ids | Where-Object { $_ -notin 'NT AUTHORITY\SYSTEM', 'NT AUTHORITY\INTERACTIVE' })
-    Assert-That ($extra.Count -eq 0) "unexpected pipe DACL entries: $($extra -join ', ')"
-    "NOTE: DACL read with Get-Acl on the running service's pipe"
+    "NOTE: DACL from the service's own handle: $sddl (only SYSTEM and INTERACTIVE; INTERACTIVE cannot create pipe instances)"
 }
 Invoke-Row 'HI-23' {
     # Two clients at once, then connect-and-close five times (the case that used to wedge the

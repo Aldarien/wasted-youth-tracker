@@ -273,6 +273,7 @@ function Assert-NoSecret {
     $hits = @(Find-SecretLines $Secrets $Paths)
     if ($hits.Count -eq 0) { return }
     $out = Join-Path (Split-Path -Parent $script:ResultsFile) 'secret-hits.txt'
+    if ((Test-Path $out) -and ((Get-Content $out -Raw) -like 'none:*')) { Remove-Item $out -Force }
     Add-Content -Path $out -Encoding utf8 -Value (@("== $What") + @($hits | ForEach-Object { "$($_.File):$($_.Line) [$($_.Kind)] $($_.Text)" }))
     throw "$What appears in $(Format-SecretHits $hits)"
 }
@@ -318,6 +319,9 @@ function Read-Text { param([string] $Path) if (Test-Path $Path) { Get-Content -L
 # Job summary table (GitHub renders $GITHUB_STEP_SUMMARY).
 function Write-Summary {
     param([string] $Title)
+    # The artifact always carries secret-hits.txt: the hits, or a line saying there were none.
+    $hitsFile = Join-Path (Split-Path -Parent $script:ResultsFile) 'secret-hits.txt'
+    if (-not (Test-Path $hitsFile)) { Set-Content -Path $hitsFile -Value 'none: no secret was found in any log or data file by this script' }
     $rows = Get-Content $script:ResultsFile | Where-Object { $_ -match '^\S+ (PASS|FAIL|SKIP)' }
     $md = @("### $Title", '', '| Row | Result | Note |', '|---|---|---|')
     foreach ($r in $rows) {

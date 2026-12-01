@@ -73,7 +73,7 @@ runner image of that day; the label in the Result column carries the run id and 
 | SV-10 | `service-checks.ps1` | revoked: 401s, keeps retrying | closing windows after 2 failures and 60 s |
 | SV-12 | `service-checks.ps1` | timeout, loop keeps running (mock `hang`) | nothing closed in the first 60 s |
 | SV-13 | `msi-checks.ps1` | Running as LocalSystem, log created | log rotation (unit tested) |
-| HI-1, HI-3, HI-23 | `msi-checks.ps1` | pipe DACL via `Get-Acl` (partial when the runner account is not allowed to read it), squatting refused, two clients at once and connect-and-close does not wedge the pipe | |
+| HI-1, HI-3, HI-23 | `msi-checks.ps1` | pipe DACL from the line "helper pipe DACL: ..." the service logs from its own pipe handle (no client connect: `Get-Acl` on the pipe answered ERROR_PIPE_BUSY on the runner), squatting refused, two clients at once and connect-and-close does not wedge the pipe | |
 | OF-1 | `service-checks.ps1` | title in the decrypted queue (positive control) and in neither file as stored; SKIP when the runner shows no window to the console run | |
 | OF-2 | `service-checks.ps1` | ACL and standard-user denial | |
 | OF-3 | `service-checks.ps1` | flush after a 40 s outage, "sent N queued sample(s)" | 5-minute outage, dashboard times |
