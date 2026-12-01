@@ -7,8 +7,8 @@ Shared test data for `docs/api/v1.md`. The PHP server replays it in
 | File | Endpoint | Cases |
 |------|----------|-------|
 | `enroll.json` | `POST /v1/enroll` | success, optional fields, unknown/used/expired token, key already enrolled, bad body, missing/forged signature, stale timestamp, replayed nonce |
-| `config.json` | `GET /v1/config` | mapped, unassigned, custom process lists, missing `sid`, every auth error, tampered query, window edge |
-| `rx.json` | `POST /v1/rx` | windows, empty list, UTF-8, unassigned, invalid bodies, tampered body, revoked device, replay |
+| `config.json` | `GET /v1/config` | mapped, unassigned (with `default_limit`), untracked, custom process lists, missing `sid`, every auth error, tampered query, window edge |
+| `rx.json` | `POST /v1/rx` | windows, empty list, UTF-8, unassigned, untracked, explicit mapping, second account on a shared PC, invalid bodies, tampered body, revoked device, replay |
 | `signature-vectors.json` | signing only | canonical strings and signatures (P1-5.7) |
 
 **These are test keys.** The seed in each file is public; never use it outside tests.
@@ -42,7 +42,8 @@ Shared test data for `docs/api/v1.md`. The PHP server replays it in
   everything else exactly; object key order does not matter.
 - `state` keys (server side only, the Rust client can ignore them): `users` (each gets the default total limit,
   ids assigned in order from 1), `global_config`, `user_config`, `limit_config` (by limit id), `devices`
-  (`id`, `name`, `public_key` or null for a pending device, `default_user_id`, `revoked`),
+  (`id`, `name`, `public_key` or null for a pending device, `default_user_id` (the first SID that reports is mapped to it), `revoked`),
+  `accounts` (`device_id`, `sid`, `name`, `user_id` or null, `mode` tracked|untracked|unassigned),
   `enrollment_tokens` (plain `token`, stored hashed), `nonces` (already-seen nonces).
 
 ## Replaying in the Rust client (P3-3.4)

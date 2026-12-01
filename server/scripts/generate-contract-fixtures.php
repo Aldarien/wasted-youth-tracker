@@ -186,11 +186,37 @@ $files['config'] = [
             ]],
         ]),
         $config([
-            'name' => 'config_unassigned_device', 'description' => 'Device without a child gets the global values and status unassigned.',
+            'name' => 'config_unassigned_device', 'description' => 'An account no parent has decided about gets the global values, status unassigned and the default daily allowance (global key unassigned_daily_minutes, default 30 = 1800 s).',
             'nonce' => 2,
             'state' => ['devices' => [['id' => 1, 'name' => 'Kevin PC', 'public_key' => $client['public_key'], 'default_user_id' => null, 'revoked' => false]]],
             'response' => ['status' => 200, 'body' => [
-                'server_time' => NOW, 'account' => ['status' => 'unassigned'],
+                'server_time' => NOW, 'account' => ['status' => 'unassigned', 'default_limit' => ['daily_seconds' => 1800]],
+                'settings' => array_replace($configSettings, ['grace_period_seconds' => 30]),
+                'ignore_processes' => $ignore, 'watch_processes' => [],
+            ]],
+        ]),
+        $config([
+            'name' => 'config_unassigned_custom_allowance', 'description' => 'unassigned_daily_minutes changes the allowance the client enforces.',
+            'nonce' => 20,
+            'state' => [
+                'devices' => [['id' => 1, 'name' => 'Kevin PC', 'public_key' => $client['public_key'], 'default_user_id' => null, 'revoked' => false]],
+                'global_config' => ['warn_seconds' => '120', 'unassigned_daily_minutes' => '45'],
+            ],
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'unassigned', 'default_limit' => ['daily_seconds' => 2700]],
+                'settings' => array_replace($configSettings, ['grace_period_seconds' => 30]),
+                'ignore_processes' => $ignore, 'watch_processes' => [],
+            ]],
+        ]),
+        $config([
+            'name' => 'config_untracked_account', 'description' => 'A parent / untracked account gets the global values, status untracked and no default limit.',
+            'nonce' => 21,
+            'state' => [
+                'devices' => [['id' => 1, 'name' => 'Kevin PC', 'public_key' => $client['public_key'], 'default_user_id' => null, 'revoked' => false]],
+                'accounts' => [['device_id' => 1, 'sid' => $sid, 'name' => 'mum', 'user_id' => null, 'mode' => 'untracked']],
+            ],
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'untracked'],
                 'settings' => array_replace($configSettings, ['grace_period_seconds' => 30]),
                 'ignore_processes' => $ignore, 'watch_processes' => [],
             ]],
@@ -262,6 +288,10 @@ $rxBody = static fn (array $windows, string $name = 'kevin'): string => json_enc
     ['account' => ['sid' => $sid, 'name' => $name], 'last_error' => '', 'windows' => $windows],
     JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
 );
+$rxBodyFor = static fn (string $accountSid, string $name, array $windows): string => json_encode(
+    ["account" => ["sid" => $accountSid, "name" => $name], "last_error" => "", "windows" => $windows],
+    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+);
 $notepad = ['title' => 'Notepad', 'hostname' => null, 'process' => 'notepad.exe'];
 $youtube = ['title' => 'YouTube - Mozilla Firefox', 'hostname' => 'www.youtube.com', 'process' => 'firefox.exe'];
 $rx = static fn (array $c): array => $c + ['method' => 'POST', 'target' => '/v1/rx', 'device' => 1];
@@ -273,7 +303,7 @@ $rxState = [
 $totalLimit = ['id' => 1, 'name' => 'Total', 'locked' => false, 'remaining_seconds' => 3600, 'total_seconds' => 3600, 'current_slot' => null, 'next_slot' => null];
 
 $files['rx'] = [
-    'description' => 'POST /v1/rx (docs/api/v1.md section 4.3). Child is the device\'s default user (interim rule until P1-6).',
+    'description' => 'POST /v1/rx (docs/api/v1.md section 4.3). The child is resolved from (device, account SID) via the parent-edited account mapping.',
     'state' => $rxState,
     'cases' => array_map($build, [
         $rx([
@@ -301,12 +331,47 @@ $files['rx'] = [
             ]],
         ]),
         $rx([
-            'name' => 'rx_unassigned_device', 'description' => 'A device without a child gets no limits and nothing is recorded.',
+            'name' => 'rx_unassigned_device', 'description' => 'An account no parent has decided about (first sight) gets no limits and nothing is recorded.',
             'nonce' => 4, 'body' => $rxBody([$youtube, $notepad]),
             'state' => ['devices' => [['id' => 1, 'name' => 'Kevin PC', 'public_key' => $client['public_key'], 'default_user_id' => null, 'revoked' => false]]],
             'response' => ['status' => 200, 'body' => [
                 'server_time' => NOW, 'account' => ['status' => 'unassigned'], 'limits' => [],
                 'windows' => [['limit_ids' => []], ['limit_ids' => []]],
+            ]],
+        ]),
+        $rx([
+            'name' => 'rx_untracked_account', 'description' => 'A parent / untracked account is accepted: no limits, nothing recorded.',
+            'nonce' => 20, 'body' => $rxBody([$notepad]),
+            'state' => [
+                'devices' => [['id' => 1, 'name' => 'Kevin PC', 'public_key' => $client['public_key'], 'default_user_id' => null, 'revoked' => false]],
+                'accounts' => [['device_id' => 1, 'sid' => $sid, 'name' => 'kevin', 'user_id' => null, 'mode' => 'untracked']],
+            ],
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'untracked'], 'limits' => [],
+                'windows' => [['limit_ids' => []]],
+            ]],
+        ]),
+        $rx([
+            'name' => 'rx_mapped_account', 'description' => 'A SID a parent mapped to a child is recorded for that child, whatever the device default is.',
+            'nonce' => 21, 'body' => $rxBody([$notepad]),
+            'state' => [
+                'devices' => [['id' => 1, 'name' => 'Kevin PC', 'public_key' => $client['public_key'], 'default_user_id' => null, 'revoked' => false]],
+                'accounts' => [['device_id' => 1, 'sid' => $sid, 'name' => 'kevin', 'user_id' => 'kevin', 'mode' => 'tracked']],
+            ],
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'mapped'], 'limits' => [$totalLimit],
+                'windows' => [['limit_ids' => [1]]],
+            ]],
+        ]),
+        $rx([
+            'name' => 'rx_second_account_on_shared_pc', 'description' => 'Another Windows account on a PC that already has a mapped account starts unassigned: one account per child.',
+            'nonce' => 22, 'body' => $rxBodyFor('S-1-5-21-1-2-3-1002', 'guest', [$notepad]),
+            'state' => [
+                'accounts' => [['device_id' => 1, 'sid' => $sid, 'name' => 'kevin', 'user_id' => 'kevin', 'mode' => 'tracked']],
+            ],
+            'response' => ['status' => 200, 'body' => [
+                'server_time' => NOW, 'account' => ['status' => 'unassigned'], 'limits' => [],
+                'windows' => [['limit_ids' => []]],
             ]],
         ]),
         $rx([
