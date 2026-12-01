@@ -1,9 +1,14 @@
 //! The per-session helper (P3-8.2): connects to the service pipe, says who it is, and executes
-//! what the service asks on the child's desktop. The real dialogs are P3-9; this crate has the
+//! what the service asks on the child's desktop. The windows are in [`dialog`] (pure) and `win` (Win32); this crate has the
 //! protocol loop, the [`Ui`] trait and a placeholder implementation that only logs.
 //!
 //! What the helper reports about itself (`Hello`) is a claim. The service identifies the helper
 //! from the pipe client's token and ignores the claim (`wyt-service` `hub`).
+
+pub mod dialog;
+pub mod format;
+#[cfg(windows)]
+pub mod win;
 
 use std::io::{Read, Write};
 

@@ -1339,6 +1339,7 @@ dependencies = [
 name = "wyt-helper"
 version = "0.1.0"
 dependencies = [
+ "windows",
  "wyt-ipc",
  "wyt-platform",
 ]

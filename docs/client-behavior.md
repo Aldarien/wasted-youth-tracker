@@ -563,7 +563,7 @@ Every TODO or known weakness in the AHK source. None is parity: the Rust client 
 | T3 | L118-L119 | Real PID of window vs shared host (UWP/Application Frame Host); send process name to server | Resolve true owner process; deny-list protected processes |
 | T4 | L279 | `300` low-time threshold -> config option | Configurable `time_low_seconds`, default 300 |
 | T5 | L407 | HTTP caching on `MSXML2.XMLHTTP` for config retrieval | Explicit no-cache; no stale config |
-| T6 | L569 | "Should we use (possibly disabled) system sounds instead? Or bundle mp3-s?" | Decide in P3-8 (GUI/sounds) |
+| T6 | L569 | "Should we use (possibly disabled) system sounds instead? Or bundle mp3-s?" | **Resolved (P3-9.4):** plain `Beep` tones at the AHK frequencies (CB-141..143), no system sounds and no bundled audio: parity, no files in the MSI, independent of the child's sound scheme. Played on a worker thread so the pipe loop never blocks |
 | T7 | SD:2-4 (#52) | Send last shutdown time to server; alert if latest activity log is older than a few minutes | Define threshold and wire field in the v1 protocol |
 | T8 | L18-L20,L101 | Offline = dooming everything; no cache (not a TODO but a design gap) | Cached enforcement while offline (P3-10.3) |
 

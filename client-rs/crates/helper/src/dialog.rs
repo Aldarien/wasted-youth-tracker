@@ -1,0 +1,436 @@
+//! What the helper windows say and when (CB-055..CB-057, CB-138..CB-147), as plain data behind
+//! two small traits. The Win32 adapters in `win.rs` only draw a [`DialogSpec`] and beep.
+
+use wyt_ipc::{LimitRow, StatusRow};
+use wyt_platform::{CloseOutcome, WindowCloser};
+
+use crate::format::{order_status_rows, render_table, status_cells, visible_rows, STATUS_HEADERS};
+use crate::Ui;
+
+pub const APP_NAME: &str = "Wasted Youth Tracker";
+
+/// The four windows; showing one replaces the previous instance (section 6 intro).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DialogKind {
+    TimeLow,
+    TimeUp,
+    Status,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    /// Top left at X42 Y42 (CB-138).
+    TopLeft,
+    /// Horizontally centred at Y42 (CB-139).
+    TopCenter,
+    /// Left to the system.
+    Default,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sound {
+    TimeLow,
+    TimeUp,
+    Error,
+}
+
+/// One tone of a [`Sound`] (`SoundBeep freq, ms`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Beep {
+    pub hz: u32,
+    pub ms: u32,
+}
+
+/// The beeps of a sound (CB-141..CB-143). Decision (P3-9.4): plain `Beep` tones at the AHK
+/// frequencies, no bundled audio and no system sound scheme. The tones keep parity with the AHK
+/// client, add no files to the MSI and do not depend on the child's sound scheme.
+pub fn beeps(sound: Sound) -> Vec<Beep> {
+    match sound {
+        Sound::TimeLow => vec![Beep { hz: 523, ms: 500 }],
+        Sound::TimeUp => vec![Beep { hz: 1000, ms: 500 }; 3],
+        Sound::Error => vec![Beep { hz: 2000, ms: 1000 }],
+    }
+}
+
+/// Everything an adapter needs to draw one window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DialogSpec {
+    pub kind: DialogKind,
+    pub title: String,
+    /// Line above the table (`Time is low for:`).
+    pub message: Option<String>,
+    /// Monospace table or text, CRLF separated; empty for a message-only window.
+    pub body: String,
+    /// Lines of `body` the control shows without scrolling (header plus table rows).
+    pub visible_lines: usize,
+    pub always_on_top: bool,
+    pub placement: Placement,
+    /// Take the focus (false: shown without activating, CB-138/139).
+    pub activate: bool,
+    /// Wide control (CB-147: 700 px for the error text; also the status table).
+    pub wide: bool,
+}
+
+fn title(suffix: &str) -> String {
+    format!("{APP_NAME} {} - {suffix}", env!("CARGO_PKG_VERSION"))
+}
+
+fn limit_rows_body(rows: &[LimitRow]) -> (String, usize) {
+    if rows.is_empty() {
+        return (String::new(), 0);
+    }
+    let cells: Vec<Vec<String>> = rows
+        .iter()
+        .map(|r| vec![r.limit_id.to_string(), r.title.clone()])
+        .collect();
+    (
+        render_table(&["Limit", "Title"], &cells),
+        visible_rows(cells.len()) + 1,
+    )
+}
+
+/// CB-138.
+pub fn time_low_spec(rows: &[LimitRow]) -> DialogSpec {
+    let (body, visible_lines) = limit_rows_body(rows);
+    DialogSpec {
+        kind: DialogKind::TimeLow,
+        title: title("Time Low"),
+        message: Some("Time is low for:".into()),
+        body,
+        visible_lines,
+        always_on_top: true,
+        placement: Placement::TopLeft,
+        activate: false,
+        wide: false,
+    }
+}
+
+/// CB-139. `message` replaces the default line (offline notice).
+pub fn time_up_spec(rows: &[LimitRow], message: Option<&str>) -> DialogSpec {
+    let (body, visible_lines) = limit_rows_body(rows);
+    DialogSpec {
+        kind: DialogKind::TimeUp,
+        title: title("Time Up"),
+        message: Some(message.unwrap_or("Time is up for:").to_owned()),
+        body,
+        visible_lines,
+        always_on_top: true,
+        placement: Placement::TopCenter,
+        activate: false,
+        wide: false,
+    }
+}
+
+/// CB-140, CB-144.
+pub fn status_spec(rows: &[StatusRow]) -> DialogSpec {
+    let cells: Vec<Vec<String>> = order_status_rows(rows).iter().map(status_cells).collect();
+    DialogSpec {
+        kind: DialogKind::Status,
+        title: title("Status"),
+        message: None,
+        body: render_table(&STATUS_HEADERS, &cells),
+        visible_lines: visible_rows(cells.len()) + 1,
+        always_on_top: false,
+        placement: Placement::Default,
+        activate: true,
+        wide: true,
+    }
+}
+
+/// CB-147.
+pub fn error_spec(text: &str) -> DialogSpec {
+    DialogSpec {
+        kind: DialogKind::Error,
+        title: title("Error"),
+        message: None,
+        body: text.replace("\r\n", "\n").replace('\n', "\r\n"),
+        visible_lines: 10,
+        always_on_top: true,
+        placement: Placement::Default,
+        activate: true,
+        wide: true,
+    }
+}
+
+/// Draws windows. `show` replaces an open window of the same kind; `OK`/`Escape` on the window
+/// destroys it by itself (CB-146).
+pub trait Surface {
+    fn show(&mut self, spec: &DialogSpec) -> Result<(), String>;
+    fn destroy(&mut self, kind: DialogKind);
+}
+
+/// Plays a sound without blocking the pipe loop.
+pub trait Sounder {
+    fn play(&mut self, sound: Sound);
+}
+
+/// Development stand-in (Linux, or a dry run): writes what it would draw.
+#[derive(Debug)]
+pub struct LogSurface<W: std::io::Write>(pub W);
+
+impl<W: std::io::Write> Surface for LogSurface<W> {
+    fn show(&mut self, s: &DialogSpec) -> Result<(), String> {
+        let msg = s.message.as_deref().unwrap_or("");
+        writeln!(self.0, "[{}] {msg}\n{}", s.title, s.body).map_err(|e| e.to_string())
+    }
+
+    fn destroy(&mut self, kind: DialogKind) {
+        let _ = writeln!(self.0, "[destroy {kind:?}]");
+    }
+}
+
+/// A [`Sounder`] that stays silent.
+#[derive(Debug, Clone, Copy)]
+pub struct Silent;
+
+impl Sounder for Silent {
+    fn play(&mut self, _: Sound) {}
+}
+
+/// [`Ui`] over a [`Surface`], a [`Sounder`] and a [`WindowCloser`].
+pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser> {
+    pub surface: S,
+    pub sounder: P,
+    pub closer: C,
+    /// Show `ShowError` text (P3-9.5): set only when the config has `disable_enforcement`.
+    /// Otherwise errors go to `log` and the child sees nothing.
+    pub show_errors: bool,
+    pub log: Box<dyn FnMut(&str) + Send>,
+}
+
+impl<S: Surface, P: Sounder, C: WindowCloser> std::fmt::Debug for GuiUi<S, P, C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GuiUi")
+            .field("show_errors", &self.show_errors)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<S: Surface, P: Sounder, C: WindowCloser> Ui for GuiUi<S, P, C> {
+    /// The service sends a warning only for newly warned limits (CB-051/052); an empty list
+    /// means no limit is low any more: destroy (CB-055).
+    fn show_warning(&mut self, rows: &[LimitRow]) -> Result<(), String> {
+        if rows.is_empty() {
+            self.surface.destroy(DialogKind::TimeLow);
+            return Ok(());
+        }
+        self.surface.show(&time_low_spec(rows))?;
+        self.sounder.play(Sound::TimeLow);
+        Ok(())
+    }
+
+    /// Empty rows without a message destroy the window (CB-056); with a message (offline
+    /// notice) the window is shown with the three beeps (CB-057, section 6.1).
+    fn show_time_up(&mut self, rows: &[LimitRow], message: Option<&str>) -> Result<(), String> {
+        if rows.is_empty() && message.is_none() {
+            self.surface.destroy(DialogKind::TimeUp);
+            return Ok(());
+        }
+        self.surface.show(&time_up_spec(rows, message))?;
+        self.sounder.play(Sound::TimeUp);
+        Ok(())
+    }
+
+    fn show_status(&mut self, rows: &[StatusRow]) -> Result<(), String> {
+        self.surface.show(&status_spec(rows))
+    }
+
+    fn show_error(&mut self, text: &str) -> Result<(), String> {
+        if !self.show_errors {
+            (self.log)(text);
+            return Ok(());
+        }
+        self.surface.show(&error_spec(text))?;
+        self.sounder.play(Sound::Error);
+        Ok(())
+    }
+
+    fn close_window(&mut self, hwnd: u64, title: &str) -> Result<(), String> {
+        match self.closer.close(hwnd, title) {
+            Ok(CloseOutcome::Posted) => Ok(()),
+            // A guard mismatch or a vanished window is an outcome, not a failure (CB-088/089).
+            Ok(other) => {
+                (self.log)(&format!("close {hwnd} '{title}': {other:?}"));
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use wyt_platform::FakeDesktop;
+
+    type Shared = Arc<Mutex<Vec<String>>>;
+
+    #[derive(Default, Clone)]
+    struct Rec(Shared);
+    impl Rec {
+        fn push(&self, s: String) {
+            self.0.lock().unwrap().push(s);
+        }
+        fn all(&self) -> Vec<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+    impl Surface for Rec {
+        fn show(&mut self, s: &DialogSpec) -> Result<(), String> {
+            self.push(format!("show {:?}", s.kind));
+            Ok(())
+        }
+        fn destroy(&mut self, k: DialogKind) {
+            self.push(format!("destroy {k:?}"));
+        }
+    }
+    impl Sounder for Rec {
+        fn play(&mut self, s: Sound) {
+            self.push(format!("sound {s:?}"));
+        }
+    }
+
+    fn ui(show_errors: bool, closer: FakeDesktop) -> (GuiUi<Rec, Rec, FakeDesktop>, Rec, Shared) {
+        let rec = Rec::default();
+        let logs = Shared::default();
+        let l = logs.clone();
+        let ui = GuiUi {
+            surface: rec.clone(),
+            sounder: rec.clone(),
+            closer,
+            show_errors,
+            log: Box::new(move |s| l.lock().unwrap().push(s.to_owned())),
+        };
+        (ui, rec, logs)
+    }
+
+    fn lr(id: u32, t: &str) -> LimitRow {
+        LimitRow {
+            limit_id: id,
+            title: t.into(),
+        }
+    }
+
+    #[test]
+    fn sounds_match_ahk() {
+        // CB-141..CB-143
+        assert_eq!(beeps(Sound::TimeLow), [Beep { hz: 523, ms: 500 }]);
+        assert_eq!(beeps(Sound::TimeUp), [Beep { hz: 1000, ms: 500 }; 3]);
+        assert_eq!(beeps(Sound::Error), [Beep { hz: 2000, ms: 1000 }]);
+    }
+
+    #[test]
+    fn time_low_dialog_shape() {
+        // CB-138
+        let s = time_low_spec(&[lr(3, "Game")]);
+        assert_eq!(
+            s.title,
+            format!(
+                "Wasted Youth Tracker {} - Time Low",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        assert_eq!(s.message.as_deref(), Some("Time is low for:"));
+        assert!(s.always_on_top && !s.activate);
+        assert_eq!(s.placement, Placement::TopLeft);
+        assert!(s.body.contains("3      Game"), "{}", s.body);
+    }
+
+    #[test]
+    fn time_up_dialog_lists_every_doomed_window() {
+        // CB-139, CB-047
+        let s = time_up_spec(&[lr(1, "T"), lr(2, "T")], None);
+        assert_eq!(s.message.as_deref(), Some("Time is up for:"));
+        assert_eq!(s.placement, Placement::TopCenter);
+        assert!(s.always_on_top && !s.activate);
+        assert_eq!(s.body.lines().count(), 3);
+        assert_eq!(
+            time_up_spec(&[], Some("offline")).message.as_deref(),
+            Some("offline")
+        );
+    }
+
+    #[test]
+    fn status_dialog_shape() {
+        // CB-140
+        let s = status_spec(&[]);
+        assert!(s.title.ends_with(" - Status"));
+        assert!(s.message.is_none() && !s.always_on_top && s.activate);
+        assert!(s.body.starts_with("Lock"), "{}", s.body);
+    }
+
+    #[test]
+    fn error_dialog_shape() {
+        // CB-147
+        let s = error_spec("a\nb");
+        assert!(s.always_on_top && s.wide && s.activate);
+        assert_eq!(s.body, "a\r\nb");
+    }
+
+    #[test]
+    fn warning_shows_with_one_beep_and_empty_destroys() {
+        // CB-051, CB-055
+        let (mut u, rec, _) = ui(false, FakeDesktop::new());
+        u.show_warning(&[lr(1, "G")]).unwrap();
+        u.show_warning(&[]).unwrap();
+        assert_eq!(
+            rec.all(),
+            ["show TimeLow", "sound TimeLow", "destroy TimeLow"]
+        );
+    }
+
+    #[test]
+    fn time_up_shows_with_beeps_and_empty_destroys() {
+        // CB-057, CB-056
+        let (mut u, rec, _) = ui(false, FakeDesktop::new());
+        u.show_time_up(&[lr(1, "G")], None).unwrap();
+        u.show_time_up(&[], None).unwrap();
+        u.show_time_up(&[], Some("offline")).unwrap();
+        assert_eq!(
+            rec.all(),
+            [
+                "show TimeUp",
+                "sound TimeUp",
+                "destroy TimeUp",
+                "show TimeUp",
+                "sound TimeUp"
+            ]
+        );
+    }
+
+    #[test]
+    fn status_is_silent() {
+        // CB-058
+        let (mut u, rec, _) = ui(false, FakeDesktop::new());
+        u.show_status(&[]).unwrap();
+        assert_eq!(rec.all(), ["show Status"]);
+    }
+
+    #[test]
+    fn errors_are_shown_only_when_enforcement_is_disabled() {
+        // CB-014, CB-143, CB-147
+        let (mut off, rec, logs) = ui(false, FakeDesktop::new());
+        off.show_error("boom").unwrap();
+        assert!(rec.all().is_empty());
+        assert_eq!(*logs.lock().unwrap(), ["boom"]);
+        let (mut on, rec, _) = ui(true, FakeDesktop::new());
+        on.show_error("boom").unwrap();
+        assert_eq!(rec.all(), ["show Error", "sound Error"]);
+    }
+
+    #[test]
+    fn close_window_uses_the_guard() {
+        // CB-086, CB-088
+        let d = FakeDesktop::new();
+        d.add_process(10, "notepad.exe");
+        d.add_window(1, "Notepad", 10);
+        let (mut u, _, logs) = ui(false, d);
+        u.close_window(1, "Other").unwrap();
+        assert!(u.closer.closed().is_empty());
+        assert_eq!(logs.lock().unwrap().len(), 1);
+        u.close_window(1, "Notepad").unwrap();
+        assert_eq!(u.closer.closed(), vec![1]);
+    }
+}

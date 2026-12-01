@@ -55,3 +55,26 @@ helper next to it (or `helper_path` in `service.toml`), and a dev server with tw
 | HI-13 | Service restart | `sc stop` / `sc start` with the child logged on | The old helper sees the pipe close and exits; the new service starts one fresh helper (`Get-Process wyt-helper` count is 1 afterwards, never 2). If the service is down when a helper starts, it retries every 2 s. |
 | HI-14 | Helper path | Set `helper_path` to a non-absolute path / a missing file | `LaunchFailed` logged with a backoff; service keeps running. Make sure `helper_path` points into a folder the child cannot write to (`icacls`). |
 | HI-15 | `win_token` | Run the helper as the child and as an admin | `Hello` log line shows the right pid, session id and SID of that user. |
+
+## Helper windows and sounds (P3-9), real Windows PC
+
+None of this was run: `crates/helper/src/win.rs` was only type-checked and linted for
+`x86_64-pc-windows-gnu`. The text, ordering and show/destroy rules are unit-tested in
+`crates/helper/src/{format,dialog}.rs`. Drive the helper by hand with a fake service (or through
+the real service as in HI-9). `--show-errors` is what the service must pass when the config has
+`disable_enforcement` (CB-014); wiring that flag into the helper launch is still open.
+
+| # | What | CB ids | Steps | Expected |
+|---|---|---|---|---|
+| UI-1 | Time-low window | CB-138, CB-051 | Send `ShowWarning` with one row | Window `Wasted Youth Tracker <ver> - Time Low` at about X42 Y42, caption `Time is low for:`, `Limit`/`Title` table, always on top, does **not** steal the focus from the app being typed into; one 523 Hz beep of 0.5 s |
+| UI-2 | Time-low destroy | CB-055 | Then send `ShowWarning` with no rows | Window disappears; no sound |
+| UI-3 | Time-up window | CB-139, CB-047, CB-057 | Send `ShowTimeUp` with two rows | Window `... - Time Up`, `Time is up for:`, both rows listed, horizontally centred near the top, always on top, no focus steal; three 1000 Hz beeps |
+| UI-4 | Time-up replace and destroy | CB-056, CB-057 | Send `ShowTimeUp` again with a different row, then with no rows and no message | The window is replaced (one window only), beeps again; the empty message closes it |
+| UI-5 | Offline notice | CB-109 | `ShowTimeUp` with no rows and a message | Window with the message and no table; three beeps |
+| UI-6 | Status window | CB-140, CB-144, CB-135..137 | `ShowStatus` with 3 limits (one locked, one without a title, two sharing a name) and then with 25 rows | Columns Lock/Limit/Title/Now Left/Current Slot/Next Slot/Total Left, `L` on the locked row, `H:MM:SS` times, titled rows first by name, untitled last; shared names both present; 20 rows visible, scrollbar for the rest; normal window (not on top), takes focus, silent |
+| UI-7 | OK / Enter / Escape | CB-146 | For each window: click OK, press Enter, press Esc, click the title-bar X | The window closes each time; the helper keeps running and the next `Show*` works |
+| UI-8 | Error window gate | CB-014, CB-147, CB-143 | Start the helper without `--show-errors`, send `ShowError` | Nothing on screen, text on stderr. Restart with `--show-errors`: always-on-top `... - Error` window with the text and a 2000 Hz beep of 1 s |
+| UI-9 | Long/odd text | CB-037 | Title with 200 characters, with `&`, with non-Latin letters (e.g. `Ж`, `日本`) | Table readable (window width capped, text scrolls); `&` shown literally in the table; Unicode intact in the edit control. Note the fixed-font cell size estimate (8x16) against the real font at 125 %/150 % DPI: text must not be clipped |
+| UI-10 | Sounds muted | CB-141..143 | Mute the system sound scheme / set volume to 0, then unmute | Beep tones follow the speaker volume, not the Windows sound scheme; if a machine has no beep device nothing crashes (the helper just stays silent) |
+| UI-11 | Sound blocks UI? | CB-142 | Send `ShowTimeUp` then `ShowStatus` immediately | Status appears at once, while the beeps are still playing (they run on their own thread) |
+| UI-12 | Child cannot kill the UI by closing | CB-146 | Close every window, then send another `ShowWarning` | New window appears (the helper recreates it) |
