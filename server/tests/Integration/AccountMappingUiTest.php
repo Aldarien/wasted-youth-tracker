@@ -59,6 +59,37 @@ final class AccountMappingUiTest extends WebTestCase
         $this->assertStringNotContainsString('name="unassignAccount"', $page);
     }
 
+    public function testDashboardCardListsAccountsWaitingForADecisionWithOneClickAssign(): void
+    {
+        $page = (string) $this->request($this->app, 'GET', '/')->getBody();
+
+        $this->assertStringContainsString('id="unassigned-accounts"', $page);
+        $this->assertStringContainsString('Unassigned accounts', $page);
+        $this->assertStringContainsString('<strong>kevin</strong> on Family PC', $page);
+        $this->assertStringContainsString('name="userId" value="lena">This is lena', $page);
+    }
+
+    public function testCardDisappearsOnceEveryAccountIsDecided(): void
+    {
+        $this->request($this->app, 'POST', '/', $this->form('untrackAccount'));
+
+        $page = (string) $this->request($this->app, 'GET', '/')->getBody();
+
+        $this->assertStringNotContainsString('id="unassigned-accounts"', $page);
+    }
+
+    public function testCardButtonPostMapsTheAccountInOneStep(): void
+    {
+        // What the "This is kevin" button submits: the child comes from the button's own value.
+        $this->request($this->app, 'POST', '/', ['accountId' => (string) $this->account->id, 'assignAccount' => '1', 'userId' => 'kevin']);
+
+        $this->assertSame('kevin', $this->reload()->userId);
+        $this->assertStringNotContainsString(
+            'id="unassigned-accounts"',
+            (string) $this->request($this->app, 'GET', '/')->getBody()
+        );
+    }
+
     public function testAssignMapsTheAccountToTheChild(): void
     {
         $response = $this->request($this->app, 'POST', '/', $this->form('assignAccount', 'lena'));
