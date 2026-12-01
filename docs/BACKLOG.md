@@ -275,7 +275,7 @@ database run only against a disposable test DB (never the dev DB).
 Prerequisites: P6-1 to P6-3 and P6-5 to P6-7 are independent of the client work; P6-4 needs P1-1
 (sessions); P6-8 needs P6-1 and P6-2.
 
-### P6-1 Production image (`feature/prod-image`)
+### P6-1 Production image (`feature/prod-image`) (done; verified in Docker, see docs/operations.md)
 - P6-1.1 Multi-stage `server/Dockerfile`: build stage runs `composer install --no-dev --optimize-autoloader` and `npm ci && npm run build:assets`.
 - P6-1.2 Runtime stage: copy only `src/`, `bootstrap/`, `bin/`, `public/`, `resources/views`, `vendor/`; create an unprivileged user (fixed UID) and `USER` it.
 - P6-1.3 Keep the development flow working: compose override or a `dev` target that still mounts `.:/app`.

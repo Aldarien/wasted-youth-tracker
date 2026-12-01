@@ -68,3 +68,13 @@ basic-auth annotations) until the parent login (P1-1) is available and enabled.
   `deploy/nginx/default.conf.template` and `deploy/quadlet/backup.sh` (kustomize cannot read
   outside its directory). Keep them in sync.
 - Prune has no CLI entry yet (P6-6.2), so there is no prune CronJob; use the admin UI for now.
+
+## Verification status
+
+The application image these manifests expect was verified in Docker (not Kubernetes) on
+2026-12-01 with `server/scripts/verify-prod-image.sh`: non-root UID 10001, read-only root
+filesystem, `/tmp` tmpfs, all capabilities dropped, `no-new-privileges`; migration, `/health`,
+`/ready`, `/` and static assets worked and logs went to stderr (see `docs/operations.md`,
+"Production image"). Still to be checked in a real cluster: the manifests themselves (applying,
+probes, init copy of the assets into the `public` emptyDir, `runAsNonRoot`/`fsGroup` behaviour,
+the migration Job ordering, Ingress and TLS, CronJobs).

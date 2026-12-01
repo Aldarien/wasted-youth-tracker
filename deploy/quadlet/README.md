@@ -80,3 +80,14 @@ the previous tag and restart the same units. Take a backup first
   or nginx complains about a read-only path, fix the path rather than dropping `ReadOnly`.
 - Prune is currently run from the admin UI; a timer for it needs the CLI entry from P6-6.2.
 - Restore: see `docs/operations.md` (restore drill).
+
+## Verification status
+
+Verified in Docker (not Podman) on 2026-12-01 with `server/scripts/verify-prod-image.sh`: the
+production image, migration, asset copy and nginx-unprivileged with the same env file, read-only
+root, `/tmp` tmpfs, dropped capabilities and `no-new-privileges`; `/health`, `/ready`, `/` and
+static assets answered and logs went to stderr (see `docs/operations.md`, "Production image").
+That run found that `/etc/nginx/conf.d` needs `uid=101,gid=101` on its tmpfs (fixed above).
+Still to be checked on a real rootless Podman host: Quadlet generation and unit ordering, Podman
+secrets (`wyt-db-password`), `%E` paths, volume copy-up ownership of `wyt-public`, SELinux
+labels, the backup and timer units, and `loginctl enable-linger` behaviour.
