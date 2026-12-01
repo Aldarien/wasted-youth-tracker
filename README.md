@@ -34,6 +34,10 @@ availability for deployment readiness checks.
 
 For HTTPS on a home network (Raspberry Pi / LAN) see `docs/tls-lan.md`.
 
+## Windows client checks
+
+The Rust Windows client is signed off against a manual checklist, [docs/client-parity.md](docs/client-parity.md). Everything a hosted Windows runner can show (MSI install, repair, upgrade, uninstall, service settings, ACLs, enrollment, signed requests, offline-file protection) is run by the `Windows checks` workflow (`.github/workflows/windows-checks.yml`, scripts in `client-rs/ci/`, against the test-only mock `client-rs/crates/mockserver`); the rest is done by hand on a Hyper-V VM or a Windows Sandbox: [docs/windows-test-vm.md](docs/windows-test-vm.md).
+
 Run the checks through the test gate, which starts a disposable MySQL container,
 runs `vendor/bin/phpstan analyse` and `vendor/bin/phpunit`, and removes everything
 afterwards (needs Docker):
