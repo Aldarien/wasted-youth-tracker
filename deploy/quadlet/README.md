@@ -1,0 +1,82 @@
+# Podman Quadlets
+
+Rootless systemd units for the server: MySQL, a one-shot migration, php-fpm, nginx, and a daily
+backup timer. Requires Podman 5.x (Quadlet `Notify=healthy`, `Secret=`) and systemd.
+
+> **Status: not yet run.** These files were written but not started on a Podman host. They also
+> expect the production image from backlog task P6-1 (code, `vendor/` and `public/` baked in,
+> non-root); until that image is published `ghcr.io/aldarien/wasted-youth-tracker` will not work.
+> Check the first start with `journalctl --user -u wyt-php -u wyt-web` and adjust.
+
+```
+host reverse proxy (TLS, basic auth) -> 127.0.0.1:8081 wyt-web (nginx) -> wyt-php:9000 (php-fpm) -> wyt-db (MySQL)
+                                                  \-> volume wyt-public (static assets, copied from the image)
+```
+
+| File | Role |
+|------|------|
+| `wyt.network` | private network `wyt` (containers reach each other by name) |
+| `wyt-db.volume`, `wyt-public.volume`, `wyt-backup.volume` | MySQL data, static assets, backups |
+| `wyt-db.container` | MySQL 8 (optional: use an external DB instead and drop this unit) |
+| `wyt-migrate.container` | one-shot `php bin/migrate.php`, runs before the app |
+| `wyt-assets.container` | one-shot copy of `public/` from the image into `wyt-public` |
+| `wyt-php.container`, `wyt-web.container` | the application |
+| `wyt-backup.container`, `wyt-backup.timer`, `backup.sh` | daily `mysqldump` (03:30), 14 days kept |
+| `wyt.env.example` | non-secret settings |
+| `../nginx/default.conf.template` | nginx config template (copied next to the units on install) |
+
+## Install (rootless)
+
+```sh
+# 1. Secrets (never put the passwords in files or the environment file)
+printf '%s' 'change-me-app' | podman secret create wyt-db-password -
+printf '%s' 'change-me-root' | podman secret create wyt-db-root-password -
+
+# 2. Settings and templates
+mkdir -p ~/.config/wyt ~/.config/containers/systemd
+cp deploy/quadlet/wyt.env.example ~/.config/wyt/wyt.env
+cp deploy/nginx/default.conf.template ~/.config/wyt/default.conf.template
+cp deploy/quadlet/backup.sh ~/.config/wyt/backup.sh
+
+# 3. Units
+cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container \
+   deploy/quadlet/*.timer ~/.config/containers/systemd/
+
+# 4. Start (keep running after logout)
+loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user start wyt-web.service wyt-backup.timer
+```
+
+`wyt-web` pulls in `wyt-php`, `wyt-assets` and `wyt-migrate`; `wyt-migrate` pulls in `wyt-db`.
+Start order is therefore db (healthy) -> migrate -> php + assets -> web.
+
+Check:
+
+```sh
+curl -i http://127.0.0.1:8081/health        # 200 {"status":"ok"}
+curl -i http://127.0.0.1:8081/ready         # 200 once the database answers
+systemctl --user status wyt-web wyt-php wyt-db
+```
+
+Put the TLS reverse proxy in front as described in `docs/tls-lan.md` and keep `FORCE_HTTPS=true`.
+
+## Upgrade and rollback
+
+```sh
+podman pull ghcr.io/aldarien/wasted-youth-tracker:<tag>   # or edit Image= in the units
+systemctl --user restart wyt-migrate wyt-assets wyt-php wyt-web
+```
+
+Pin a version tag in the three `Image=` lines instead of `latest` for predictable rollbacks: set
+the previous tag and restart the same units. Take a backup first
+(`systemctl --user start wyt-backup.service`).
+
+## Notes
+
+- No per-replica state: a single instance is expected. Parent sessions use PHP file sessions
+  inside the `wyt-php` container, so a restart logs parents out until P6-4 (database sessions).
+- The containers use `ReadOnly=true` with tmpfs for `/tmp` (and `/etc/nginx/conf.d`). If the app
+  or nginx complains about a read-only path, fix the path rather than dropping `ReadOnly`.
+- Prune is currently run from the admin UI; a timer for it needs the CLI entry from P6-6.2.
+- Restore: see `docs/operations.md` (restore drill).
