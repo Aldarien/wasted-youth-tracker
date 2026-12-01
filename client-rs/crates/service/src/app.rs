@@ -16,6 +16,9 @@ use crate::enroll::{enroll, EnrollParams, EnrollToken};
 use crate::http::UreqTransport;
 use crate::keys::{KeyStore, OsSeed};
 use crate::paths::CONFIG_FILE;
+use crate::queue::{
+    BlobStore, FileBlobStore, OfflineQueue, OsKeyGen, QueueLimits, CACHE_FILE, QUEUE_FILE,
+};
 use crate::runner::{ChannelSleeper, Runner};
 use crate::skew::SkewClock;
 use crate::store::FileKeyStore;
@@ -45,6 +48,34 @@ pub fn open_key_store(dir: &Path) -> Result<Box<dyn KeyStore>, String> {
             crate::store::PlainProtector,
         )))
     }
+}
+
+/// A protected file in the data directory: DPAPI (machine scope) in the admin-only directory on
+/// Windows, unprotected elsewhere (development only; the key store warns about it already).
+fn blob_store(dir: &Path, file: &str) -> Box<dyn BlobStore> {
+    #[cfg(windows)]
+    {
+        Box::new(FileBlobStore::new(
+            dir,
+            file,
+            crate::win_store::DpapiProtector,
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        Box::new(FileBlobStore::new(dir, file, crate::store::PlainProtector))
+    }
+}
+
+/// The offline queue of unsent samples and the store of the limit cache (P3-10). Call after
+/// [`open_key_store`], which creates and locks down the directory.
+pub fn open_offline(dir: &Path) -> (OfflineQueue, Box<dyn BlobStore>) {
+    let queue = OfflineQueue::open(
+        blob_store(dir, QUEUE_FILE),
+        Box::new(OsKeyGen),
+        QueueLimits::default(),
+    );
+    (queue, blob_store(dir, CACHE_FILE))
 }
 
 fn machine_name() -> Option<String> {
@@ -143,11 +174,13 @@ pub fn run_loop(
     let desktop = platform::desktop();
     #[cfg(windows)]
     if std::env::var_os("WYT_CONSOLE").is_none() {
-        return run_with_helpers(api, &desktop, &config, stop, resume);
+        return run_with_helpers(api, &desktop, &config, data_dir, stop, resume);
     }
     let accounts = platform::accounts();
     let mut runner =
         Runner::new(api, SystemClock, &desktop, &NoAddressBar, &accounts).with_resume_flag(resume);
+    let (queue, cache) = open_offline(data_dir);
+    runner = runner.with_offline(queue, cache);
     runner.run(&ChannelSleeper(stop));
     log::info!("wyt-service stopped");
     Ok(())
@@ -205,6 +238,7 @@ fn run_with_helpers(
     api: ApiClient<UreqTransport, SkewClock<SystemClock>, OsNonce>,
     desktop: &dyn crate::runner::Desktop,
     config: &ServiceConfig,
+    data_dir: &Path,
     stop: Receiver<()>,
     resume: Arc<AtomicBool>,
 ) -> Result<(), String> {
@@ -223,6 +257,8 @@ fn run_with_helpers(
     let mut runner = Runner::new(api, SystemClock, desktop, &NoAddressBar, &hub)
         .with_ui(&hub)
         .with_resume_flag(resume);
+    let (queue, cache) = open_offline(data_dir);
+    runner = runner.with_offline(queue, cache);
     runner.run(&ChannelSleeper(stop));
     log::info!("wyt-service stopped");
     Ok(())

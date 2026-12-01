@@ -172,6 +172,37 @@ check "dashboard lists the device" has "$DASH" 'E2E-PC'
 CFG="$(dc_rc probe config)"; echo "$CFG"
 check "/v1/config answers 200 with settings" has "$CFG" '"sample_interval_seconds"'
 
+step "offline: stop the server, run 2 ticks, restart; the queued activity arrives once, in order"
+# One recorded sample = one new `seq` for the child (rows of consecutive samples are merged into one interval).
+NOTE_SQL="SELECT COALESCE(MAX(seq),0) FROM activity WHERE user='e2e'"
+BATCH_SQL="SELECT COUNT(*) FROM rx_batches"
+ROWS_BEFORE="$(sql "$NOTE_SQL")"; BATCHES_BEFORE="$(sql "$BATCH_SQL")"
+docker stop "$WEB" >/dev/null
+OFF="$(dc_rc run --ticks 2)"; echo "$OFF"
+check "server down: /v1/rx gets no HTTP answer" has "$OFF" '"path":"/v1/rx","status":null'
+check "the 2 samples are queued locally" has "$OFF" '"queued_samples":2'
+check "enforced from the cache while offline: nothing closed (time is left)" test "$(printf '%s' "$OFF" | grep -c '"kind":"close"')" = 0
+check "nothing recorded on the server while it was down (sequence unchanged)" test "$(sql "$NOTE_SQL")" = "$ROWS_BEFORE"
+docker run --rm -v "$VOL_DATA:/data" "$RUST_IMAGE" cp /data/main/queue.bin /data/main/queue.lost-response
+docker start "$WEB" >/dev/null
+PORT="$(docker port "$WEB" 8080/tcp | head -1 | sed 's/.*://')"; BASE="http://127.0.0.1:$PORT"
+ready=0
+for _ in $(seq 1 30); do
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/ready" || true)" = 200 ]; then ready=1; break; fi
+  sleep 2
+done
+[ "$ready" = 1 ] || { echo "server did not come back"; exit 1; }
+BACK="$(dc_rc run --ticks 1)"; echo "$BACK"
+check "queued samples were sent as batches (idempotency keys, 200)" test "$(printf '%s' "$BACK" | grep -o '"idempotency_key":"[0-9a-f]\{32\}"' | sort -u | wc -l)" -ge 2
+check "no batch was a duplicate on the first flush" test "$(printf '%s' "$BACK" | grep -c '"duplicate":true')" = 0
+check "queue is empty after the flush" has "$BACK" '"queued_samples":0'
+check "activity arrived exactly once: 2 queued samples + 1 live sample recorded" test "$(sql "$NOTE_SQL")" = "$((ROWS_BEFORE + 3))"
+check "the server recorded one row per batch key" test "$(sql "$BATCH_SQL")" = "$((BATCHES_BEFORE + 2))"
+# Simulate a lost response: restore the queue file as it was before the flush, so the first batch is sent again with its saved key.
+docker run --rm -v "$VOL_DATA:/data" "$RUST_IMAGE" cp /data/main/queue.lost-response /data/main/queue.bin
+AGAIN="$(dc_rc run --ticks 1)"; echo "$AGAIN"
+check "a replayed batch key is answered as duplicate and records nothing" has "$AGAIN" '"accepted":0,"duplicate":true'
+
 step "negative: tampered, replayed, stale and unsigned requests"
 OUT="$(dc_rc probe tampered)"; echo "$OUT"
 check "tampered body -> 401 bad_signature" has "$OUT" '"code":"bad_signature"'

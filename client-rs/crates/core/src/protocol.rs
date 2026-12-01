@@ -71,14 +71,14 @@ pub struct ConfigResponse {
 }
 
 /// Account identity sent with every `/v1/rx`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountRef {
     pub sid: String,
     pub name: String,
 }
 
 /// One open window in a `/v1/rx` request. `hostname` is always serialized (`null` if unknown).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RxWindow {
     pub title: String,
     pub hostname: Option<String>,
@@ -92,6 +92,26 @@ pub struct RxRequest {
     pub last_error: String,
     pub windows: Vec<RxWindow>,
 }
+
+/// One sample of an offline batch: the windows seen at `ts` (Unix seconds, client clock).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RxSample {
+    pub ts: i64,
+    pub windows: Vec<RxWindow>,
+}
+
+/// `POST /v1/rx` offline batch (`docs/api/v1.md` "Offline batches"): `samples` replaces
+/// `windows`. The key is generated once per batch and reused unchanged on every retry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RxBatchRequest {
+    pub account: AccountRef,
+    pub last_error: String,
+    pub idempotency_key: String,
+    pub samples: Vec<RxSample>,
+}
+
+/// Most samples the server takes in one batch.
+pub const MAX_BATCH_SAMPLES: usize = 500;
 
 /// `"HH:MM"` range of a limit slot.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -294,6 +314,30 @@ mod tests {
             ],
         };
         assert_eq!(serde_json::to_value(&req).unwrap(), spec);
+    }
+
+    #[test]
+    fn batch_request_serializes_in_documented_order() {
+        let req = RxBatchRequest {
+            account: AccountRef {
+                sid: "S-1".into(),
+                name: "kevin".into(),
+            },
+            last_error: String::new(),
+            idempotency_key: "9f1c2d7e-4b0a-4c3e-8a55-0123456789ab".into(),
+            samples: vec![RxSample {
+                ts: 1_767_225_540,
+                windows: vec![RxWindow {
+                    title: "Notepad".into(),
+                    hostname: None,
+                    process: "notepad.exe".into(),
+                }],
+            }],
+        };
+        assert_eq!(
+            serde_json::to_string(&req).unwrap(),
+            r#"{"account":{"sid":"S-1","name":"kevin"},"last_error":"","idempotency_key":"9f1c2d7e-4b0a-4c3e-8a55-0123456789ab","samples":[{"ts":1767225540,"windows":[{"title":"Notepad","hostname":null,"process":"notepad.exe"}]}]}"#
+        );
     }
 
     #[test]

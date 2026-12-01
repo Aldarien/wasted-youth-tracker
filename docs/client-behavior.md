@@ -250,7 +250,7 @@ Called on any failed `/rx` request (L218).
 7. When the server comes back, `DoTheThing` proceeds normally. Already armed offline timers still fire (title
    `""`), so windows doomed offline are closed even if the server then says there is time left -- resolve, don't
    copy: cancel offline dooms when connectivity returns.
-8. Not enforced offline: limits are not cached (resolve with P3-10.3: enforce from cache while offline).
+8. Not enforced offline: limits are not cached. **Resolved in the Rust client (P3-10)**: the last answers are cached and enforced while offline, and unsent samples are queued and flushed after reconnect; see section 8.8 (CB-200..CB-216).
 
 ### 5.2 `LogError(message, showGui)` (L540-L551)
 
@@ -552,6 +552,31 @@ explicit, and the Rust tests assert the *resolved* behavior given in the Expecte
 | CB-164 | Server comparison of last shutdown vs last activity (#52) | not implemented in AHK; behavior to be defined (not a parity test) | SD:2-4 |
 | CB-165 | Sub-second FILETIME | integer division truncates toward zero | SD:11 |
 
+### 8.8 Offline queue and cached enforcement (P3-10, Rust only; refines section 5)
+
+The AHK client had no cache: after the offline grace period it doomed everything (CB-102) and never reported
+what happened meanwhile. The Rust client keeps the activity and the last answers. A client without the offline
+feature configured behaves exactly as section 8.5. The last column names the AHK line the case changes (T8 is the
+"design gap" note in section 9).
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-200 | `/v1/config` answers with the mapping state of the account | remembered per SID (`mapped`/`unassigned`/`untracked`); a state that is not `mapped` stays fresh while the server repeats it | T8 |
+| CB-201 | `/v1/rx` answers | limits (with remaining and total seconds) and, per sampled title, the limit ids are cached; titles accumulate across answers (bounded: 500 titles, 16 accounts) | T8 |
+| CB-202 | Offline, a window of a cached limit stays open | the limit's remaining time is the cached value minus the seconds in which a counting window was sampled (each step at most 120 s); at 0 the window is doomed **with its title** (kill-time title check applies, unlike CB-102) and the time-up dialog is announced | L426-L433 |
+| CB-203 | Offline, account cached as `unassigned`/`untracked` | nothing to enforce, nothing queued (the server would record nothing) | T8 |
+| CB-204 | Offline, a sampled title the cache has never seen | cannot be classified: follows CB-100..CB-107 (doomed with title `""` only after 2 failures and more than `offline_grace_period_seconds`) | L426-L433 |
+| CB-205 | Offline for any length (up to CB-206), cached limit has time left | nothing is doomed or closed (CB-102 does not fire for classified windows) | L426 |
+| CB-206 | No cached answer for the SID, or the entry is older than 4 hours | plain CB-102 rule for all windows | L426 |
+| CB-207 | A request succeeds again | offline usage resets to the server's numbers; offline dooms are cancelled (CB-109) | L443-L446 |
+| CB-210 | A sample cannot be sent (any failed `/v1/rx`) | appended to the local queue with its client timestamp; bounded by 5760 samples and about 4 MiB, the oldest dropped first; always keeps the newest | T8 |
+| CB-211 | Queued sample older than `RX_BATCH_MAX_AGE_SECONDS` minus 1 hour (about 71 h) | dropped before sending (the server would refuse the whole batch) | T8 |
+| CB-212 | Next sample while the queue is not empty | the queue is flushed first, oldest first, in batches of at most 500 samples of one account, each with one idempotency key; the key and the sample range are reused unchanged until the server answers 200 (new nonce and signature each time); only after the queue is empty is the live sample sent | T8 |
+| CB-213 | Service restarts between sending a batch and its acknowledgement | queue and key are on disk (the key is saved before the request), so the retry carries the same key and the server answers `duplicate` instead of recording twice | T8 |
+| CB-214 | Queue holds samples of two accounts, or more than 500 | one batch per run of one account, at most 500 samples | T8 |
+| CB-215 | Queue file unreadable/corrupt, or the disk is full | logged; an empty queue is used, or the queue stays in memory; enforcement never stops | T8 |
+| CB-216 | A batch answered `400`/`413` (`clock_skew`, `sample_too_old`, `invalid_request`) | dropped with a log line, `last_error` reports it, the queue goes on (the batch can never succeed); any other failure (network, 5xx, 401, 429) keeps the batch for the next attempt | T8 |
+
 ## 9. AHK TODOs: resolve, don't copy
 
 Every TODO or known weakness in the AHK source. None is parity: the Rust client resolves each one deliberately.
@@ -565,7 +590,7 @@ Every TODO or known weakness in the AHK source. None is parity: the Rust client 
 | T5 | L407 | HTTP caching on `MSXML2.XMLHTTP` for config retrieval | Explicit no-cache; no stale config |
 | T6 | L569 | "Should we use (possibly disabled) system sounds instead? Or bundle mp3-s?" | **Resolved (P3-9.4):** plain `Beep` tones at the AHK frequencies (CB-141..143), no system sounds and no bundled audio: parity, no files in the MSI, independent of the child's sound scheme. Played on a worker thread so the pipe loop never blocks |
 | T7 | SD:2-4 (#52) | Send last shutdown time to server; alert if latest activity log is older than a few minutes | Define threshold and wire field in the v1 protocol |
-| T8 | L18-L20,L101 | Offline = dooming everything; no cache (not a TODO but a design gap) | Cached enforcement while offline (P3-10.3) |
+| T8 | L18-L20,L101 | Offline = dooming everything; no cache (not a TODO but a design gap) | Cached enforcement while offline (P3-10.3, CB-200..CB-207) |
 
 Additional undocumented weaknesses listed above (not TODOs in source but covered by `[quirk]` cases): duplicate
 root ids (CB-026), newline in titles (CB-037), parse of blank title lines (CB-064), shared-PID kill (CB-096),
@@ -578,4 +603,4 @@ missing INI keys (section 1).
 Every `CB-nnn` row above carries at least one AHK line reference (L-number in the AHK file or `SD:` for the
 snippet) in its last column. CB-nnn ids are stable: later tasks (P3-4.x core tests, P3-14 parity sign-off) cite
 them. New ids are only appended; do not renumber. The ids start with `CB-001` and some numbers are skipped
-between groups on purpose (CB-020, CB-040, CB-080, CB-100, CB-130, CB-160) so groups can grow.
+between groups on purpose (CB-020, CB-040, CB-080, CB-100, CB-130, CB-160, CB-200) so groups can grow.

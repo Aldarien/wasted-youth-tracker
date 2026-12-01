@@ -186,10 +186,10 @@ database run only against a disposable test DB (never the dev DB).
 - P3-9.4 Sounds (decide system sounds vs bundled audio, per the AHK TODO).
 - P3-9.5 Error/debug window (shown only when `disable_enforcement` is set).
 
-### P3-10 Offline and caching
-- P3-10.1 Encrypted local queue for unsent activity (file store, bounded size).
-- P3-10.2 Flush the queue in order after reconnect; idempotent keys so the server can dedupe.
-- P3-10.3 Cache limits and the account-to-child mapping; enforce from cache while offline.
+### P3-10 Offline and caching (`feature/client-offline`, done; Windows parts unverified)
+- [x] P3-10.1 Encrypted local queue for unsent activity (file store, bounded size). (`crates/service/src/queue.rs`: `BlobStore` trait + in-memory fake, file store through the DPAPI `Protector`, 5760 samples / 4 MiB, oldest dropped first; CB-210..CB-216; DPAPI unverified, see `crates/platform/MANUAL-CHECKS.md` OF-*)
+- [x] P3-10.2 Flush the queue in order after reconnect; idempotent keys so the server can dedupe. (batches of the P3-11 format, key saved before sending and reused on retry; e2e: `e2e/run.sh` offline step)
+- [x] P3-10.3 Cache limits and the account-to-child mapping; enforce from cache while offline. (`wyt_core::LimitCache`, `Enforcer::on_cached`; CB-200..CB-207; unclassified titles still follow CB-102)
 
 ### P3-11 Server: offline batch support (after: P2-2) (`feature/server-batch`, done)
 - P3-11.1 Accept batches (`idempotency_key` + `samples[{ts, windows}]`) on `/v1/rx`; reject clock skew over `RX_BATCH_MAX_SKEW_SECONDS` and samples older than `RX_BATCH_MAX_AGE_SECONDS` (`clock_skew`, `sample_too_old`).

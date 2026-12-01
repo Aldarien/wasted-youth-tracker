@@ -17,7 +17,9 @@
 //!
 //! The simulated clock starts at the real time and advances `--tick-seconds` per tick, so a
 //! grace period of 30 s is crossed in a few ticks without waiting (keep `ticks * tick-seconds`
-//! below the server's 300 s timestamp window). The key is stored unprotected: never point this
+//! below the server's 300 s timestamp window). The offline queue and the limit cache are kept
+//! in the data directory between runs (P3-10), so stopping the server, running some ticks and
+//! running again after it is back exercises the flush. The key is stored unprotected: never point this
 //! at a real child's machine.
 
 use std::cell::RefCell;
@@ -37,6 +39,9 @@ use wyt_service::enroll::{enroll, EnrollError, EnrollParams, EnrollToken};
 use wyt_service::http::UreqTransport;
 use wyt_service::keys::{KeyStore, OsSeed};
 use wyt_service::paths::CONFIG_FILE;
+use wyt_service::queue::{
+    FileBlobStore, OfflineQueue, OsKeyGen, QueueLimits, CACHE_FILE, QUEUE_FILE,
+};
 use wyt_service::runner::{Desktop, FixedAccount, Runner};
 use wyt_service::skew::SkewClock;
 use wyt_service::store::{FileKeyStore, PlainProtector};
@@ -340,7 +345,15 @@ fn exchange_json(e: &Exchange) -> Value {
     if let Some(code) = &e.code {
         v["code"] = json!(code);
     }
-    if e.path.contains("/v1/rx") {
+    if e.path.contains("/v1/rx") && e.request.get("samples").is_some() {
+        v["batch"] = json!({
+            "idempotency_key": e.request["idempotency_key"],
+            "samples": e.request["samples"].as_array().map_or(0, Vec::len),
+            "first_ts": e.request["samples"][0]["ts"],
+            "duplicate": e.response["batch"]["duplicate"],
+            "accepted": e.response["batch"]["accepted"],
+        });
+    } else if e.path.contains("/v1/rx") {
         v["windows_sent"] = e.request["windows"].clone();
         v["limits"] = e.response["limits"].clone();
         v["window_limit_ids"] = e.response["windows"].clone();
@@ -389,7 +402,18 @@ fn cmd_run(args: &Args) -> Outcome {
 
     let desktop = ScriptedDesktop::default();
     let accounts = FixedAccount(Some(AccountRef { sid, name }));
-    let mut runner = Runner::new(api, clock.clone(), &desktop, &NoAddressBar, &accounts);
+    // The queue and the limit cache live in the data directory, so they outlive the process:
+    // an offline run followed by a later run is the e2e test of the flush.
+    let queue = OfflineQueue::open(
+        Box::new(FileBlobStore::new(&dir, QUEUE_FILE, PlainProtector)),
+        Box::new(OsKeyGen),
+        QueueLimits::default(),
+    );
+    let mut runner = Runner::new(api, clock.clone(), &desktop, &NoAddressBar, &accounts)
+        .with_offline(
+            queue,
+            Box::new(FileBlobStore::new(&dir, CACHE_FILE, PlainProtector)),
+        );
 
     let mut report = Vec::new();
     for n in 0..ticks {
@@ -407,9 +431,11 @@ fn cmd_run(args: &Args) -> Outcome {
             "tick": n,
             "simulated_seconds": n as i64 * tick_seconds,
             "requests": exchanges,
+            "queued_samples": runner.queued_samples(),
             "actions": actions.iter().map(action_json).collect::<Vec<_>>(),
         }));
     }
+    runner.flush_state();
     let c: &Config = runner.config();
     Ok((
         json!({
