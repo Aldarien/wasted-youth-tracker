@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='windows-1252'?>
 <!--
-  Wasted Youth Tracker client installer (WiX 3, built by cargo-wix on windows-latest).
+  Wasted Youth Tracker client installer (WiX 3, built by scripts/build-msi.ps1 with candle and light on windows-latest).
 
   NOT BUILT OR RUN ON A WINDOWS PC YET: see crates/installer/MANUAL-CHECKS.md.
 
   Variables (candle -d...):
-    Version   MSI version, set by cargo-wix from Cargo.toml (x.y.z)
+    Version   MSI version, from Cargo.toml (x.y.z) or -InstallVersion (candle -dVersion=)
     Bin       directory with wyt-service.exe, wyt-helper.exe and wyt_installer.dll (release build)
 
   Public properties (msiexec ... NAME=value):
@@ -15,7 +15,8 @@
   The wizard (UI element WytUI below) asks for the same values; the properties make them
   optional there and are the only way in a silent install (/qn).
 
-  Build needs the WiX extensions WixUtilExtension and WixUIExtension (scripts/build-msi.ps1).
+  Build needs the WiX extensions WixUtilExtension and WixUIExtension (scripts/build-msi.ps1 passes
+  both DLLs to candle and light once each).
 
   Upgrade: a newer MSI with the same UpgradeCode replaces the old one (MajorUpgrade). Nothing in
   %ProgramData%\WYT (device.key, service.toml, log) is owned by a component, so an upgrade
@@ -160,6 +161,23 @@
 
     <UI Id='WytUI'>
       <UIRef Id='WixUI_Common'/>
+      <!-- What every stock set (WixUI_Minimal, WixUI_InstallDir) declares itself, because
+           WixUI_Common holds only bitmaps and UI texts: fonts (the dialogs use
+           {\WixUI_Font_Title}), the default font and the dialogs Windows Installer needs for
+           errors, a fatal error, a cancelled install, files in use and progress. -->
+      <TextStyle Id='WixUI_Font_Normal' FaceName='Tahoma' Size='8'/>
+      <TextStyle Id='WixUI_Font_Bigger' FaceName='Tahoma' Size='12'/>
+      <TextStyle Id='WixUI_Font_Title' FaceName='Tahoma' Size='9' Bold='yes'/>
+      <Property Id='DefaultUIFont' Value='WixUI_Font_Normal'/>
+      <Property Id='WixUI_Mode' Value='Wyt'/>
+      <DialogRef Id='ErrorDlg'/>
+      <DialogRef Id='FatalError'/>
+      <DialogRef Id='FilesInUse'/>
+      <DialogRef Id='MsiRMFilesInUse'/>
+      <DialogRef Id='PrepareDlg'/>
+      <DialogRef Id='ProgressDlg'/>
+      <DialogRef Id='ResumeDlg'/>
+      <DialogRef Id='UserExit'/>
       <!-- Stock dialogs of WixUIExtension that are used as they are. -->
       <DialogRef Id='WelcomeDlg'/>
       <DialogRef Id='VerifyReadyDlg'/>
@@ -261,6 +279,7 @@
 
       <Publish Dialog='ExitDialog' Control='Finish' Event='DoAction' Value='WytSetDashboardTarget' Order='1'><![CDATA[WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed]]></Publish>
       <Publish Dialog='ExitDialog' Control='Finish' Event='DoAction' Value='WytLaunchDashboard' Order='2'><![CDATA[WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed]]></Publish>
+      <Publish Dialog='ExitDialog' Control='Finish' Event='EndDialog' Value='Return' Order='999'>1</Publish>
 
       <!-- Which first page. The removal page is also shown when Windows starts a removal itself
            (Apps and features, msiexec /x without UNINSTALL_CODE); the maintenance page is
