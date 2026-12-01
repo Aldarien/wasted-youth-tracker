@@ -43,7 +43,7 @@ msiexec /i wasted-youth-tracker.msi /qn SERVER=https://wyt.example.org ENROLL_TO
 * Failure (bad/used/expired token, server unreachable, missing `SERVER`) fails the install and rolls
   it back, with the reason in the installer message and exit code 1603.
 * **The token is never logged.** It reaches the DLL only through the deferred `CustomActionData`
-  (never a command line). `MsiHiddenProperties` lists `ENROLL_TOKEN`, `UNINSTALL_CODE` and the
+  (never a command line). the `Hidden='yes'` property attribute (WiX 3 rejects a literal `MsiHiddenProperties` property) covers `ENROLL_TOKEN`, `UNINSTALL_CODE` and the
   names of both actions, so Windows Installer masks them in `msiexec /l*v` logs, including the
   action data. The DLL never writes the token to any log or message, errors never echo the input
   (tests: `errors_never_echo_the_input`, `enroll::tests`), and `EnrollToken` is redacted in `Debug`.
@@ -179,7 +179,7 @@ ready-made `msiexec ... /qn` line (`device-added.twig`, test in `DeviceUiTest`).
 **Static check.** WiX cannot run on Linux, so `scripts/check-wix.py` (run with
 `docker run --rm -v "$(pwd -W):/w" -w /w/client-rs python:3-slim python3 crates/installer/scripts/check-wix.py`)
 proves that the XML is well formed and that every dialog, control, custom action and DLL export
-referenced in `main.wxs` exists, that secrets are listed in `MsiHiddenProperties` and never
+referenced in `main.wxs` exists, that secrets are declared with `Hidden='yes'` and never
 displayed, and that the build script loads both extensions. It cannot prove that candle/light accept
 the file, that the stock `WixUI_Common` dialog ids are as assumed, or how the pages look: rows MI-25
 to MI-40 of `docs/client-parity.md` cover that.

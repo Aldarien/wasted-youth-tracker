@@ -52,11 +52,13 @@
 
     <!-- Public properties. Secure: kept when the install is elevated by the installer service. -->
     <Property Id='SERVER' Secure='yes'/>
-    <Property Id='ENROLL_TOKEN' Secure='yes'/>
-    <Property Id='UNINSTALL_CODE' Secure='yes'/>
-    <!-- Masks the values in the Windows Installer log (msiexec /l*v) and in the data of the
-         deferred actions (a hidden property named like the action hides its CustomActionData). -->
-    <Property Id='MsiHiddenProperties'>ENROLL_TOKEN;UNINSTALL_CODE;WytEnroll;WytAuthorizeUninstall</Property>
+    <Property Id='ENROLL_TOKEN' Secure='yes' Hidden='yes'/>
+    <Property Id='UNINSTALL_CODE' Secure='yes' Hidden='yes'/>
+    <!-- Hidden='yes' masks the values in the Windows Installer log (msiexec /l*v) and in the data of
+         the deferred actions (a hidden property named like the action hides its CustomActionData).
+         WiX 3 rejects a literal MsiHiddenProperties property (CNDL0070): the attribute is the way. -->
+    <Property Id='WytEnroll' Hidden='yes'/>
+    <Property Id='WytAuthorizeUninstall' Hidden='yes'/>
 
     <!-- Set when this PC already has an enrollment: upgrade or reinstall without a token still
          starts the service. -->
