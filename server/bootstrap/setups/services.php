@@ -389,7 +389,10 @@ return [
             \Zieren\WYT\Application\Service\Contract\PruningServiceInterface $pruningService,
             \Zieren\WYT\Application\Service\Contract\RetentionServiceInterface $retentionService,
             \Zieren\WYT\Application\Command\LoginHandler $loginHandler,
-            \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler
+            \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
+            \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
+            \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
+            LoggerInterface $logger
         ): \Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
@@ -501,8 +504,24 @@ return [
                 $createFirstParentHandler(...)
             );
 
-            return $bus;
+            // Every successful command is recorded in the parent activity log, in this one place.
+            return new \Zieren\WYT\Application\Audit\AuditingCommandBus(
+                $bus,
+                $auditLogger,
+                new \Zieren\WYT\Application\Audit\CommandAuditFormatter(),
+                $parentSession,
+                $clock,
+                $logger
+            );
         }),
+
+    \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+    \Zieren\WYT\Domain\Audit\AuditLogger::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class),
+    \Zieren\WYT\Domain\Audit\AuditLogQuery::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class),
 
     \Zieren\WYT\Domain\Repository\ParentRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoParentRepository::class)
