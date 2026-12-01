@@ -47,6 +47,23 @@ a **signed** file with the publisher shown is expected; an unknown publisher is 
 Repeat the steps on each PC with a **new token each time**. Which Windows account belongs to
 which child is set in the web interface, not on the PC.
 
+**Every Windows account on a PC is watched at the same time**, also when two children are logged
+on together (fast user switching, remote desktop). Each account has its own limits: time one child
+uses never counts for the other, and a message about a child's time only appears on that child's
+screen. An account whose user switched away stays watched while programs keep running in it.
+
+**A new account asks you first.** The first time someone logs on with a Windows account the PC has
+not seen, it appears on the web interface's home page under **Unassigned accounts**. Choose
+*This is <child>* to count its time for that child, or *Parent / untracked* for your own account
+(it is never recorded or closed). Until you decide, the account may use a short daily allowance
+(30 minutes by default, set with `unassigned_daily_minutes` in the settings, 0 means no time at
+all) and nothing is recorded; when it is used up, its windows are closed like any other limit. Your
+decision applies within about five minutes. (If you added the PC with a child selected, the first account
+that reports is assigned to that child automatically; later accounts ask.)
+
+If two children share one Windows account, they cannot be told apart: give each child their own
+account. To count two accounts for the same child, assign both to that child.
+
 ## Update
 
 Install the newer `.msi` the same way, **without** `SERVER` and `ENROLL_TOKEN`:

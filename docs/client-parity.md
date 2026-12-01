@@ -105,8 +105,8 @@ Windows build: ____________
 
 None of this was run: the Windows code was only type-checked and linted for
 `x86_64-pc-windows-gnu`. Use a VM with the service installed as in `crates/service/README.md`, the
-helper next to it (or `helper_path` in `service.toml`), and a dev server with two mapped accounts
-(a child and a parent/admin). `wyt-service` runs as LocalSystem, no `--console`.
+helper next to it (or `helper_path` in `service.toml`), and a dev server with two children and a parent
+account (rows HI-16 to HI-22 need two child accounts on one PC). `wyt-service` runs as LocalSystem, no `--console`. Every logged-on account is tracked at once (CB-300..CB-315).
 
 | # | What | Steps | Expected | Result (pass/fail, Windows version, notes) |
 |---|---|---|---|---|
@@ -119,12 +119,19 @@ helper next to it (or `helper_path` in `service.toml`), and a dev server with tw
 | HI-7 | Spoof attempt | As the child, run a copy of `wyt-helper` patched (or a script using `NamedPipeClientStream`) that sends `Hello` with the parent's SID/name and session id 0 or the parent's session | Service logs `claimed session ... but the OS says ...: using the OS values`; `/v1/rx` still carries the child's SID; nothing is shown in the parent's session. A script that skips `Hello` and sends other data is dropped after the log line `before Hello`. |  |
 | HI-8 | Helper killed by the child | `Stop-Process wyt-helper` as the child (Task Manager), repeat 6 times quickly | Respawned each time (first at once, then after 2, 4, 8 ... s, capped at 60 s); after 30 s of stability the delay resets. The service never crashes. While no helper is connected nothing is sampled (log: `no interactive account`). |  |
 | HI-9 | Dialogs reach the child's session | Give the child a limit with 0 s left and an open Notepad | The helper writes `TIME UP: ...` (placeholder: look in the helper's stderr/attached debugger; real dialogs are P3-9); after the grace period Notepad gets `WM_CLOSE` from the helper (`CloseWindow`), not from the service. |  |
-| HI-10 | Fast user switching | Child logged on, switch user to the parent (Win+L, "Switch user"), log on as parent | Child session shows `Disconnected`: its helper stays alive (no respawn storm). Parent session gets its own helper; tracked account follows the console session (parent) and returns to the child after switching back. Child's dialog never appears on the parent's desktop. |  |
-| HI-11 | RDP | RDP in as the child while another user is on the console, then close the RDP window without logging off | Helper starts in the RDP session; after disconnect it keeps running (state Disconnected). The tracked account is the console user while one is logged on, otherwise the lone active RDP user. Known limit: one tracked account at a time. |  |
-| HI-12 | Logoff | Child logs off | `SessionGone` / the helper exits; no new helper is started for the session while it has no user; the id reused by the next logon gets one at once. |  |
+| HI-10 | Fast user switching | Child logged on with a game open, switch user to the parent (Win+L, "Switch user"), log on as parent | Child session shows `Disconnected`: its helper stays alive (no respawn storm). Parent session gets its own helper. **Both accounts are tracked** (`account ... is now tracked` for each; one `/v1/rx` per account per interval, each with its own SID). The child keeps being tracked while the game runs; the child's dialog never appears on the parent's desktop. After switching back both are still tracked. |  |
+| HI-11 | RDP | RDP in as the child while another user is on the console, then close the RDP window without logging off | Helper starts in the RDP session and the child is tracked **together with** the console user (two accounts, two rx per interval). After the disconnect the helper keeps running (state Disconnected); the child is still tracked while a program of the RDP session runs and no longer sends `/v1/rx` once the session has no windows (CB-312). |  |
+| HI-12 | Logoff | Child logs off | `SessionGone` / the helper exits; log shows `account <SID> is no longer logged on, tracking stopped`; no more `/v1/rx` for that SID, other logged-on accounts are unaffected; no new helper is started for the session while it has no user; the id reused by the next logon gets one at once. |  |
 | HI-13 | Service restart | `sc stop` / `sc start` with the child logged on | The old helper sees the pipe close and exits; the new service starts one fresh helper (`Get-Process wyt-helper` count is 1 afterwards, never 2). If the service is down when a helper starts, it retries every 2 s. |  |
 | HI-14 | Helper path | Set `helper_path` to a non-absolute path / a missing file | `LaunchFailed` logged with a backoff; service keeps running. Make sure `helper_path` points into a folder the child cannot write to (`icacls`). |  |
 | HI-15 | `win_token` | Run the helper as the child and as an admin | `Hello` log line shows the right pid, session id and SID of that user. |  |
+| HI-16 | Two simultaneous sessions, own windows | Two children (A, B) mapped to two children in the web interface; A on the console and B over RDP, both logged on and both with a browser open on a different site | Log shows both accounts tracked; the dashboard records A's site for A's child and B's site for B's child and neither site for the other (each `/v1/rx` body lists only the windows of its own session). Check with `wyt-service.log` (debug) or the server's activity list. |  |
+| HI-17 | Limits and dialogs never cross | Same setup as HI-16; give child A a limit with 0 s left for the game both have open, leave B's limit with time | After the grace period A's game is closed by A's helper and A's desktop shows "Time is up"; B's game stays open and B's desktop shows nothing. Repeat with the roles swapped. |  |
+| HI-18 | Switch user, nobody at the display | A logged on and playing, switch to B (A becomes `Disconnected`); let A's limit run out | A is still tracked (the game runs in the disconnected session): the time-up and the close happen in A's session although B is at the screen; B sees no dialog of A. After closing every program in A's session, `/v1/rx` for A stops (CB-312); a new window in A's session (switch back) resumes it. |  |
+| HI-19 | RDP and console, same user | Log on as A on the console, then RDP in as A (Windows may disconnect the console session; with the "limit sessions" policy off both stay) | One account A, tracked once, with the windows of both sessions; no second rx stream for the same SID; a dialog is shown in the session whose helper receives it (the active one wins a tie, see the note in `hub.rs`). |  |
+| HI-20 | Unassigned account | Add a new local Windows user, log on once (the first time the PC reports it) | Within one interval the dashboard card "Unassigned accounts" lists the new account with its name; nothing is recorded for it; the account may use the default allowance (`unassigned_daily_minutes`, default 30 min per local day) and is closed when it is used up (set the global value to 1 for the test); the time-up dialog is shown in that account's session only. Log off and on again the same day: the used time is still counted (CB-300). |  |
+| HI-21 | Parent decides | With the account of HI-20 logged on, click "This is <child>" on the card | Within five minutes at most (config refresh, or at once when the next `/v1/rx` answer shows the new status) the account is judged by the child's limits and its activity is recorded for the child; the card entry is gone. "Parent / untracked" instead: the account is never closed; its activity is not recorded; the log shows exactly one `/v1/rx` for it after the service started. |  |
+| HI-22 | Windows of every session are seen | With A and B logged on (HI-16), look at the service log with debug logging, or at the first rx body of each | Each account's rx body lists real windows of that account's session. If the SYSTEM service in session 0 reports **no** windows for sessions 1+ (`EnumWindows` only sees the desktop of the calling window station), this row fails and window enumeration has to move into the session helper (new work, not covered by P3-15). |  |
 
 ## 5. Helper windows and sounds (P3-9)
 
@@ -225,6 +232,7 @@ a GUI prompt for the uninstall code is wanted for parents (today: command line o
 
 | CB id | AHK did | Rust client does | Why accepted |
 |---|---|---|---|
+| CB-300..315 | One user only (the account the script runs as) | Every logged-on Windows account is tracked at once, each with its own state and `/v1/rx`; unassigned accounts under the server default allowance; untracked ones reported once | Decided by the parent: track all accounts, and ask the parent to assign each new account or leave it untracked (`docs/client-behavior.md` 8.9) |
 | CB-160..165 | `ShutdownTime` snippet (not wired into the AHK client, only a TODO for #52) | Nothing: dropped. **Decided by the parent (dropped)** | The value is written only on a *clean* shutdown, so it cannot reveal a crash; the stated goal (alert when the client stopped reporting) is already served by the server's per-device last-seen time. If it is wanted later: a "last clean shutdown" field in `/v1/rx` plus a registry adapter (`HKLM\SYSTEM\CurrentControlSet\Control\Windows\ShutdownTime`, FILETIME to epoch, `None` when missing: CB-160..163, CB-165) |
 
 ## 9. Where each CB case is covered
@@ -240,6 +248,7 @@ above. Cases the pure core defers belong to other crates:
 | CB-011..013, 015..017, 110..123 (config fetch, loop, logging) | service tests, sections 2-3 |
 | CB-035, 036, 038, 041, 059..064, 067, 068 (protocol, errors) | protocol tests, `e2e/run.sh`, section 2 |
 | CB-055..058, 070, 130..152 (dialogs, sounds, status table) | helper unit tests, section 5 |
+| CB-300..315 (several accounts at once, default allowance) | core and service unit tests (`multi_account.rs`, `cb3NN_...`), `e2e/run.sh` multi-account step, rows HI-10..HI-22 |
 | CB-160..165 (`ShutdownTime`) | needs registry access; dropped, see the deviation in section 8 (decided by the parent); no manual row |
 | CB-210..216 (offline queue and cache) | service tests, `e2e/run.sh` offline step, section 6 |
 
@@ -250,7 +259,7 @@ above. Cases the pure core defers belong to other crates:
 | 1 Adapters | | | | | |
 | 2 Enrollment | | | | | |
 | 3 Service | | | | | |
-| 4 Helper and IPC | | | | | |
+| 4 Helper and IPC (HI-1..HI-22) | | | | | |
 | 5 Helper UI | | | | | |
 | 6 Offline | | | | | |
 | 7 Installer | | | | | |

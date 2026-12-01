@@ -25,3 +25,12 @@ wyt-devclient probe  config|tampered|replay|stale|unsigned [--data-dir DIR]
   another body), `replay` (same request twice), `stale` (timestamp 1000 s in the past),
   `unsigned`, and a plain signed `config`.
 * The device key is stored **unprotected** in the data directory (`WYT_DATA_DIR` or `--data-dir`).
+
+## Several accounts (P3-15)
+
+`--script` also takes `{"accounts":[{"sid","name","ticks":[{"windows":[..]}],"logon_tick":0,
+"logoff_tick":null,"disconnected":[from,to]}]}`: every account is logged on in its own fake session
+(account *n* = session *n*+1), sees only its own windows, and is tracked together with the others.
+`logon_tick` / `logoff_tick` (0-based) make accounts appear and disappear, `disconnected` marks
+ticks in which its session has no display. The report adds `tracked` (the SIDs tracked in the
+tick), `actions_by_account` and, per `/v1/rx` request, `account_sid`. `e2e/run.sh` uses it.

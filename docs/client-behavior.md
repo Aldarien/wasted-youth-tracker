@@ -573,9 +573,50 @@ feature configured behaves exactly as section 8.5. The last column names the AHK
 | CB-211 | Queued sample older than `RX_BATCH_MAX_AGE_SECONDS` minus 1 hour (about 71 h) | dropped before sending (the server would refuse the whole batch) | T8 |
 | CB-212 | Next sample while the queue is not empty | the queue is flushed first, oldest first, in batches of at most 500 samples of one account, each with one idempotency key; the key and the sample range are reused unchanged until the server answers 200 (new nonce and signature each time); only after the queue is empty is the live sample sent | T8 |
 | CB-213 | Service restarts between sending a batch and its acknowledgement | queue and key are on disk (the key is saved before the request), so the retry carries the same key and the server answers `duplicate` instead of recording twice | T8 |
-| CB-214 | Queue holds samples of two accounts, or more than 500 | one batch per run of one account, at most 500 samples | T8 |
+| CB-214 | Queue holds samples of two accounts, or more than 500 | a batch never mixes accounts and holds at most 500 samples; with several accounts see CB-314 | T8 |
 | CB-215 | Queue file unreadable/corrupt, or the disk is full | logged; an empty queue is used, or the queue stays in memory; enforcement never stops | T8 |
 | CB-216 | A batch answered `400`/`413` (`clock_skew`, `sample_too_old`, `invalid_request`) | dropped with a log line, `last_error` reports it, the queue goes on (the batch can never succeed); any other failure (network, 5xx, 401, 429) keeps the batch for the next attempt | T8 |
+
+### 8.9 Several Windows accounts at once (P3-15, Rust only; deliberate deviation from AHK)
+
+The AHK client knew exactly one user (the one running the script, `A_UserName`). The Rust client runs as a
+service and tracks **every interactive Windows account that is logged on**: the console user, users parked by fast
+user switching, and RDP users. Nothing below exists in the AHK client, so the last column says `T9` (the
+"design gap" note in section 9); everything else in sections 8.1-8.8 holds **per account**.
+
+The design in one paragraph: an account is tracked from its logon until its logoff. Each tracked account has its
+own settings, its own enforcement state (doom timers, warnings, offline measurement) and its own cached limits, and
+sends its own signed `/v1/rx` every sample interval. The SID is the one Windows reports for the pipe client of the
+account's helper (P3-8), never anything a helper says. The windows an account is judged on are the windows that run
+in its own Terminal-services sessions, so two children on one PC can never consume or hold each other's limits.
+
+| ID | Input | Expected | AHK |
+|---|---|---|---|
+| CB-300 | Account is `unassigned` and `/v1/config` carries `account.default_limit` | The client enforces that daily allowance itself (the server records nothing for the account): a synthetic limit "Default allowance" (id 0, never a server id) with `daily_seconds` per **local day**, used up by every sample interval in which the account has at least one window (at most 120 s per step, so a standby does not drain it). All of the account's windows count against it. Time-up, warning, grace and kill follow CB-040..097 like any limit. The usage is kept per SID in the limit cache, so restarting the service does not hand out a fresh allowance | T9 |
+| CB-301 | Local midnight passes | The allowance of that account starts over. The day boundary uses the local time zone of the PC (daylight saving included); two accounts never share an allowance | T9 |
+| CB-302 | `default_limit.daily_seconds` is 0 | No time at all: the account's windows are doomed with the first sample | T9 |
+| CB-303 | Offline, account `unassigned` | The allowance keeps being enforced locally with the last amount the server sent (it needs no server). Samples are not queued (CB-203). After a restart while offline the amount is unknown until the first successful `/v1/config`: nothing is enforced for that account then | T9 |
+| CB-304 | Account is `untracked` | Reported once after the service starts (the first `/v1/rx` creates or refreshes the account row and its display name), then not sampled and not sent again; never doomed, warned or closed. The mapping state is re-read with the config refresh | T9 |
+| CB-305 | The parent assigns, untracks or unassigns an account in the web interface | Takes effect within `CONFIG_REFRESH_SECONDS` (300 s), or at once when a `/v1/rx` answer already carries the new status: the settings (a child may have overrides) and the allowance are fetched again and the next sample is judged by the new state | T9 |
+| CB-310 | Two or more accounts are logged on | One state per SID: separate settings (`/v1/config?sid=` per account), enforcer, doom timers, warning state, `last_error` and cache entry. A limit of one account never affects the other, even for the same application. The next sample is due after the shortest `sample_interval_seconds` of the tracked accounts | T9 |
+| CB-311 | A dialog, a window to close or a watched process | The windows and watched processes of an account are those of its own sessions only. Time-low, time-up, offline notice, status and `CloseWindow` go to the helper of that account's SID and to no other helper. When the account has no helper the close falls back to the service (CB-087) | T9 |
+| CB-312 | An account's session is `Disconnected` (fast user switching, closed RDP window) | Its programs keep running, so it keeps being tracked while it has windows. Once a disconnected account has been reported at least once and has no windows, no `/v1/rx` is sent for it until a window appears or the session reconnects | T9 |
+| CB-313 | Logon, logoff | A new account is picked up within a second of its helper connecting: its config is fetched at once and its first `/v1/rx` follows with the next sample round (at most one interval later). At logoff the account's state is dropped at once (no more requests, its doom timers die with its windows); its cached limits stay for the next logon. The same SID in two sessions (console and RDP) is **one** account with both sessions' windows | T9 |
+| CB-314 | Offline queue holds samples of several accounts | Samples are queued per account (CB-203 applies per account) and sent as one batch per account (a batch names one account, `docs/api/v1.md` 4.3), the account of the oldest queued sample first; its samples need not be adjacent in the queue. A batch in flight keeps its key and sample set (CB-213) | T9 |
+| CB-315 | One account's `/v1/rx` fails with a network error | The remaining accounts of this round are not tried (each would only wait out the same timeout): they are treated as failed and enqueued like the first (CB-210), and every account is then enforced from its own cache (CB-202..206) or falls back to CB-102 | T9 |
+
+Decisions made here, in case they are questioned later:
+
+* **Unassigned means a short leash, not no tracking.** The parent prompt on the dashboard ("Unassigned accounts")
+  is how the account gets a child; until then the server's `unassigned_daily_minutes` (30 by default) applies,
+  enforced by the client because the server records nothing.
+* **Untracked is reported once**, not never: the server needs one `/v1/rx` to learn the account's display name.
+  After that every sample would only add traffic.
+* **Disconnected sessions are followed only while they have windows**, because a user who is not at a display
+  cannot be spending time, but a game or video left running can.
+* **No limit is shared between accounts** even if a human uses two accounts: the parent maps both accounts to the
+  same child in the web interface when that is wanted, and the server then counts both (one child, one limit).
+* The single-account `--console` mode and the Linux development stand-ins are the same code with one account.
 
 ## 9. AHK TODOs: resolve, don't copy
 
@@ -591,6 +632,7 @@ Every TODO or known weakness in the AHK source. None is parity: the Rust client 
 | T6 | L569 | "Should we use (possibly disabled) system sounds instead? Or bundle mp3-s?" | **Resolved (P3-9.4):** plain `Beep` tones at the AHK frequencies (CB-141..143), no system sounds and no bundled audio: parity, no files in the MSI, independent of the child's sound scheme. Played on a worker thread so the pipe loop never blocks |
 | T7 | SD:2-4 (#52) | Send last shutdown time to server; alert if latest activity log is older than a few minutes | Define threshold and wire field in the v1 protocol |
 | T8 | L18-L20,L101 | Offline = dooming everything; no cache (not a TODO but a design gap) | Cached enforcement while offline (P3-10.3, CB-200..CB-207) |
+| T9 | L1-L20 | One user only: the script tracks the account it runs as; a second logged-on account is not seen (not a TODO but a design gap) | Every logged-on account tracked at once, one state each, unassigned accounts under the server default allowance (P3-15, CB-300..CB-315) |
 
 Additional undocumented weaknesses listed above (not TODOs in source but covered by `[quirk]` cases): duplicate
 root ids (CB-026), newline in titles (CB-037), parse of blank title lines (CB-064), shared-PID kill (CB-096),
@@ -603,4 +645,4 @@ missing INI keys (section 1).
 Every `CB-nnn` row above carries at least one AHK line reference (L-number in the AHK file or `SD:` for the
 snippet) in its last column. CB-nnn ids are stable: later tasks (P3-4.x core tests, P3-14 parity sign-off) cite
 them. New ids are only appended; do not renumber. The ids start with `CB-001` and some numbers are skipped
-between groups on purpose (CB-020, CB-040, CB-080, CB-100, CB-130, CB-160, CB-200) so groups can grow.
+between groups on purpose (CB-020, CB-040, CB-080, CB-100, CB-130, CB-160, CB-200, CB-300) so groups can grow.

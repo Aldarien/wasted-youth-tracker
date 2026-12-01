@@ -24,6 +24,7 @@
 //! at a real child's machine.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -43,7 +44,7 @@ use wyt_service::paths::CONFIG_FILE;
 use wyt_service::queue::{
     FileBlobStore, OfflineQueue, OsKeyGen, QueueLimits, CACHE_FILE, QUEUE_FILE,
 };
-use wyt_service::runner::{Desktop, FixedAccount, Runner};
+use wyt_service::runner::{ActiveAccount, Desktop, Runner, SharedAccounts};
 use wyt_service::skew::SkewClock;
 use wyt_service::store::{FileKeyStore, PlainProtector};
 use wyt_service::transport::{HttpRequest, HttpResponse, Transport, TransportError};
@@ -180,20 +181,21 @@ impl<T: Transport> Transport for Recording<T> {
 
 // ---------------------------------------------------------------- scripted desktop
 
-/// A desktop whose windows are replaced before every tick. Window ids are stable per
-/// (title, process) so doom timers can find their window again; a window the enforcement closed
-/// stays gone.
+/// A desktop whose windows are replaced before every tick, one fake desktop per Windows session
+/// (account `n` of the script runs in session `n + 1`). Window ids are stable per
+/// (session, title, process) so doom timers can find their window again; a window the
+/// enforcement closed stays gone.
 #[derive(Default)]
 struct ScriptedDesktop {
-    inner: RefCell<FakeDesktop>,
-    ids: RefCell<Vec<(String, String)>>,
+    inner: RefCell<BTreeMap<u32, FakeDesktop>>,
+    ids: RefCell<Vec<(u32, String, String)>>,
     closed: RefCell<Vec<u64>>,
 }
 
 impl ScriptedDesktop {
-    fn id_for(&self, title: &str, process: &str) -> u64 {
+    fn id_for(&self, session: u32, title: &str, process: &str) -> u64 {
         let mut ids = self.ids.borrow_mut();
-        let key = (title.to_owned(), process.to_owned());
+        let key = (session, title.to_owned(), process.to_owned());
         let pos = ids.iter().position(|k| *k == key).unwrap_or_else(|| {
             ids.push(key);
             ids.len() - 1
@@ -201,10 +203,10 @@ impl ScriptedDesktop {
         pos as u64 + 1
     }
 
-    fn set_windows(&self, windows: &[(String, String)]) {
+    fn set_windows(&self, session: u32, windows: &[(String, String)]) {
         let fake = FakeDesktop::new();
         for (title, process) in windows {
-            let id = self.id_for(title, process);
+            let id = self.id_for(session, title, process);
             if self.closed.borrow().contains(&id) {
                 continue;
             }
@@ -212,36 +214,95 @@ impl ScriptedDesktop {
             fake.add_process(pid, process);
             fake.add_window(id, title, pid);
         }
-        *self.inner.borrow_mut() = fake;
+        self.inner.borrow_mut().insert(session, fake);
+    }
+
+    /// The account logged off: its session and windows are gone.
+    fn clear(&self, session: u32) {
+        self.inner.borrow_mut().remove(&session);
     }
 }
 
 impl Desktop for ScriptedDesktop {
-    fn sample(&self, filter: &ProcessFilter) -> Result<Vec<Window>, String> {
-        self.inner.borrow().sample(filter)
+    fn sample(&self, filter: &ProcessFilter, sessions: &[u32]) -> Result<Vec<Window>, String> {
+        let inner = self.inner.borrow();
+        let mut out = Vec::new();
+        for s in sessions {
+            if let Some(d) = inner.get(s) {
+                out.extend(d.sample(filter, &[])?);
+            }
+        }
+        Ok(out)
     }
 
     fn window_title(&self, id: u64) -> Option<String> {
-        self.inner.borrow().window_title(id)
+        self.inner
+            .borrow()
+            .values()
+            .find_map(|d| d.window_title(id))
     }
 
     fn close_window(&self, id: u64, expected_title: &str) -> Result<CloseOutcome, String> {
-        let out = self.inner.borrow().close_window(id, expected_title)?;
+        let inner = self.inner.borrow();
+        let desktop = inner
+            .values()
+            .find(|d| d.window_title(id).is_some())
+            .ok_or("no such window")?;
+        let out = desktop.close_window(id, expected_title)?;
         self.closed.borrow_mut().push(id);
         Ok(out)
     }
 
     fn kill_window_owner(&self, id: u64) -> Result<(), String> {
-        self.inner.borrow().kill_window_owner(id)
+        let inner = self.inner.borrow();
+        let desktop = inner
+            .values()
+            .find(|d| d.window_title(id).is_some())
+            .ok_or("no such window")?;
+        desktop.kill_window_owner(id)
     }
 
     fn kill_pid(&self, pid: u32) -> Result<(), String> {
-        self.inner.borrow().kill_pid(pid)
+        for d in self.inner.borrow().values() {
+            d.kill_pid(pid)?;
+        }
+        Ok(())
     }
 }
 
-fn parse_script(text: &str) -> Result<Vec<Vec<(String, String)>>, String> {
-    let v: Value = serde_json::from_str(text).map_err(|e| format!("script is not JSON: {e}"))?;
+/// One Windows account of the script and what it does tick by tick.
+struct ScriptAccount {
+    sid: String,
+    name: String,
+    /// Windows per tick; the last entry repeats.
+    ticks: Vec<Vec<(String, String)>>,
+    /// First tick (0-based) the account is logged on, and the first tick it is gone again.
+    logon: usize,
+    logoff: Option<usize>,
+    /// Ticks (from..to, 0-based) the session has no display (fast user switching).
+    disconnected: Option<(usize, usize)>,
+}
+
+impl ScriptAccount {
+    fn logged_on(&self, tick: usize) -> bool {
+        tick >= self.logon && self.logoff.map_or(true, |off| tick < off)
+    }
+
+    fn connected(&self, tick: usize) -> bool {
+        !self
+            .disconnected
+            .is_some_and(|(from, to)| tick >= from && tick < to)
+    }
+
+    fn windows(&self, tick: usize) -> &[(String, String)] {
+        let n = tick.saturating_sub(self.logon);
+        self.ticks
+            .get(n.min(self.ticks.len().saturating_sub(1)))
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+fn parse_ticks(v: &Value) -> Result<Vec<Vec<(String, String)>>, String> {
     let ticks = v["ticks"]
         .as_array()
         .ok_or("script needs a `ticks` array")?;
@@ -260,6 +321,42 @@ fn parse_script(text: &str) -> Result<Vec<Vec<(String, String)>>, String> {
                 })
                 .collect::<Result<Vec<_>, &str>>()
                 .map_err(str::to_owned)
+        })
+        .collect()
+}
+
+/// Either `{"ticks":[...]}` (one account, `--sid`) or
+/// `{"accounts":[{"sid","name","ticks":[...],"logon_tick","logoff_tick","disconnected":[from,to]}]}`.
+fn parse_script(
+    text: &str,
+    default_sid: &str,
+    default_name: &str,
+) -> Result<Vec<ScriptAccount>, String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("script is not JSON: {e}"))?;
+    let Some(accounts) = v["accounts"].as_array() else {
+        return Ok(vec![ScriptAccount {
+            sid: default_sid.to_owned(),
+            name: default_name.to_owned(),
+            ticks: parse_ticks(&v)?,
+            logon: 0,
+            logoff: None,
+            disconnected: None,
+        }]);
+    };
+    let index = |a: &Value, key: &str| a[key].as_u64().map(|n| n as usize);
+    accounts
+        .iter()
+        .map(|a| {
+            Ok(ScriptAccount {
+                sid: a["sid"].as_str().ok_or("account.sid")?.to_owned(),
+                name: a["name"].as_str().unwrap_or("devclient").to_owned(),
+                ticks: parse_ticks(a)?,
+                logon: index(a, "logon_tick").unwrap_or(0),
+                logoff: index(a, "logoff_tick"),
+                disconnected: a["disconnected"].as_array().and_then(|d| {
+                    Some((d.first()?.as_u64()? as usize, d.get(1)?.as_u64()? as usize))
+                }),
+            })
         })
         .collect()
 }
@@ -373,6 +470,10 @@ fn action_json(a: &Action) -> Value {
 
 fn exchange_json(e: &Exchange) -> Value {
     let mut v = json!({"method": e.method, "path": e.path, "status": e.status});
+    if e.path.contains("/v1/config") {
+        v["account_status"] = e.response["account"]["status"].clone();
+        v["default_limit"] = e.response["account"]["default_limit"].clone();
+    }
     if let Some(code) = &e.code {
         v["code"] = json!(code);
     }
@@ -385,6 +486,7 @@ fn exchange_json(e: &Exchange) -> Value {
             "accepted": e.response["batch"]["accepted"],
         });
     } else if e.path.contains("/v1/rx") {
+        v["account_sid"] = e.request["account"]["sid"].clone();
         v["windows_sent"] = e.request["windows"].clone();
         v["limits"] = e.response["limits"].clone();
         v["window_limit_ids"] = e.response["windows"].clone();
@@ -405,17 +507,21 @@ fn cmd_run(args: &Args) -> Outcome {
     if i64::try_from(ticks).unwrap_or(i64::MAX) * tick_seconds > 240 {
         return Err("ticks * tick-seconds must stay below 240 (server timestamp window)".into());
     }
-    let script = match args.value("--script") {
-        Some(f) => parse_script(&std::fs::read_to_string(&f).map_err(|e| format!("{f}: {e}"))?)?,
-        None => parse_script(DEFAULT_SCRIPT)?,
-    };
-    if script.is_empty() {
-        return Err("script has no ticks".into());
-    }
     let sid = args.value("--sid").unwrap_or_else(|| DEFAULT_SID.into());
     let name = args
         .value("--account-name")
         .unwrap_or_else(|| "devclient".into());
+    let script = match args.value("--script") {
+        Some(f) => parse_script(
+            &std::fs::read_to_string(&f).map_err(|e| format!("{f}: {e}"))?,
+            &sid,
+            &name,
+        )?,
+        None => parse_script(DEFAULT_SCRIPT, &sid, &name)?,
+    };
+    if script.is_empty() || script.iter().any(|a| a.ticks.is_empty()) {
+        return Err("script has no ticks".into());
+    }
 
     let dir = args.data_dir();
     let (cfg, device_id, key) = load_identity(&dir)?;
@@ -432,7 +538,7 @@ fn cmd_run(args: &Args) -> Outcome {
     let api = ApiClient::new(transport, signer, &prefix, Some(device_id)).with_skew(skew);
 
     let desktop = ScriptedDesktop::default();
-    let accounts = FixedAccount(Some(AccountRef { sid, name }));
+    let accounts = SharedAccounts::default();
     // The queue and the limit cache live in the data directory, so they outlive the process:
     // an offline run followed by a later run is the e2e test of the flush.
     let queue = OfflineQueue::open(
@@ -451,9 +557,28 @@ fn cmd_run(args: &Args) -> Outcome {
         if n > 0 {
             clock.offset.fetch_add(tick_seconds, Ordering::SeqCst);
         }
-        desktop.set_windows(&script[n.min(script.len() - 1)]);
+        // Logons, logoffs and the windows of every account of this tick.
+        let mut logged_on = Vec::new();
+        for (i, a) in script.iter().enumerate() {
+            let session = u32::try_from(i).unwrap_or(0) + 1;
+            if a.logged_on(n) {
+                desktop.set_windows(session, a.windows(n));
+                logged_on.push(ActiveAccount {
+                    account: AccountRef {
+                        sid: a.sid.clone(),
+                        name: a.name.clone(),
+                    },
+                    sessions: vec![session],
+                    connected: a.connected(n),
+                });
+            } else {
+                desktop.clear(session);
+            }
+        }
+        accounts.set(logged_on);
         let before = log.lock().expect("log lock").len();
-        let actions = runner.step();
+        let by_account = runner.step_by_account();
+        let actions: Vec<&Action> = by_account.iter().flat_map(|(_, a)| a).collect();
         let exchanges: Vec<Value> = log.lock().expect("log lock")[before..]
             .iter()
             .map(exchange_json)
@@ -463,7 +588,9 @@ fn cmd_run(args: &Args) -> Outcome {
             "simulated_seconds": n as i64 * tick_seconds,
             "requests": exchanges,
             "queued_samples": runner.queued_samples(),
-            "actions": actions.iter().map(action_json).collect::<Vec<_>>(),
+            "actions": actions.iter().map(|a| action_json(a)).collect::<Vec<_>>(),
+            "actions_by_account": by_account.iter().map(|(sid, a)| (sid.clone(), a.iter().map(action_json).collect::<Vec<_>>())).collect::<BTreeMap<_, _>>(),
+            "tracked": runner.tracked_sids(),
         }));
     }
     runner.flush_state();
