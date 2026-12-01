@@ -26,7 +26,7 @@ else
   DOCS="$(cd ../docs && pwd)"
 fi
 
-docker build -q -t "$IMG" . >/dev/null
+docker build -q --target dev -t "$IMG" . >/dev/null
 docker network create "$NET" >/dev/null
 docker run -d --name "$DB" --network "$NET" \
   -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=wasted_test \
