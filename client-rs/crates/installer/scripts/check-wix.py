@@ -130,9 +130,38 @@ for e in all_el:
 if any(tag(e) == "Property" and e.get("Id") == "MsiHiddenProperties" for e in all_el):
     err("a literal MsiHiddenProperties property is rejected by WiX 3 (CNDL0070): use Hidden='yes'")
 hidden = {e.get("Id") for e in all_el if tag(e) == "Property" and e.get("Hidden") == "yes"}
-for p in ("ENROLL_TOKEN", "UNINSTALL_CODE", "WytEnroll", "WytAuthorizeUninstall"):
+for p in ("ENROLL_TOKEN", "UNINSTALL_CODE"):
     if p not in hidden:
         err(f"{p} must be declared as a Property with Hidden='yes'")
+
+# 6b. No secret in the data of a deferred action. Windows Installer logs CustomActionData in clear
+# text even when the source property is hidden (real run, MI-6), so the secrets may only be read
+# by IMMEDIATE actions with MsiGetProperty. Nothing in the file may copy them into another
+# property or value: a CustomAction Value, a Property value, a registry or file value.
+SECRET_REF = re.compile(r"\[(?:ENROLL_TOKEN|UNINSTALL_CODE)\]")
+for e in all_el:
+    for k, v in e.attrib.items():
+        if SECRET_REF.search(v or ""):
+            err(f"{tag(e)} {e.get('Id') or ''}: attribute {k} contains {SECRET_REF.search(v).group(0)} (a secret must not be copied into another property or into deferred action data)")
+    if e.text and SECRET_REF.search(e.text):
+        err(f"{tag(e)} {e.get('Id') or ''}: text contains {SECRET_REF.search(e.text).group(0)}")
+SECRET_CONSUMERS = {"WytEnroll", "WytAuthorizeUninstall"}
+for e in all_el:
+    if tag(e) != "CustomAction":
+        continue
+    if e.get("Id") in SECRET_CONSUMERS and e.get("Execute", "immediate") != "immediate":
+        err(f"CustomAction {e.get('Id')} reads a secret and must be immediate (a deferred action gets CustomActionData, which is logged in clear text)")
+    # A Property-type action named like a deferred action sets that action's CustomActionData.
+    target = next((c for c in all_el if tag(c) == "CustomAction" and c.get("Id") == e.get("Property")), None)
+    if target is not None and target.get("Execute", "immediate") != "immediate":
+        if re.search(r"ENROLL_TOKEN|UNINSTALL_CODE", e.get("Value") or ""):
+            err(f"CustomAction {e.get('Id')} fills the data of a deferred action with a secret")
+for e in all_el:
+    if tag(e) == "Property" and e.get("Id") in ("WytEnroll", "WytAuthorizeUninstall"):
+        err(f"Property {e.get('Id')}: the secret actions are immediate and take no CustomActionData")
+for e in all_el:  # the deferred / rollback actions must not read secrets either
+    if tag(e) == "CustomAction" and e.get("Execute") in ("deferred", "rollback", "commit") and e.get("Id") in SECRET_CONSUMERS:
+        err(f"{e.get('Id')} must not be deferred")
 
 # 7. Edit controls bound to secrets must not be echoed as text anywhere
 for e in all_el:
@@ -248,16 +277,25 @@ for e in all_el:
         anchor = e.get("Before") or e.get("After")
         if anchor and anchor not in (STD_ACTIONS | actions | known_dialogs):
             err(f"{tag(e)} anchored on unknown action {anchor}")
+# Deferred, rollback and commit actions must sit between InstallInitialize and InstallFinalize:
+# the chain of actions anchored (After) on InstallInitialize or InstallFiles, directly or through
+# each other (WytUndoEnroll is After WytEnroll, which is After InstallInitialize).
+chain = {"InstallInitialize", "InstallFiles"}
+grew = True
+while grew:
+    grew = False
+    for c in all_el:
+        if tag(c) == "Custom" and c.get("After") in chain and c.get("Action") not in chain:
+            chain.add(c.get("Action"))
+            grew = True
 for e in all_el:
-    if tag(e) == "CustomAction" and e.get("Execute") == "deferred":
+    if tag(e) == "CustomAction" and e.get("Execute") in ("deferred", "rollback", "commit"):
         users = [c for c in all_el if tag(c) == "Custom" and c.get("Action") == e.get("Id")]
-        # After InstallInitialize/InstallFiles, or chained directly after another deferred action
-        # (WytEnroll runs After WytSecureDataDir, which itself is After InstallFiles).
-        ok_after = {"InstallInitialize", "InstallFiles"} | {
-            d.get("Id") for d in all_el if tag(d) == "CustomAction" and d.get("Execute") == "deferred"
-        }
-        if not users or any(c.get("After") not in ok_after for c in users):
-            err(f"deferred action {e.get('Id')} must be scheduled after InstallInitialize/InstallFiles")
+        if not users or any(c.get("After") not in chain for c in users):
+            err(f"{e.get('Execute')} action {e.get('Id')} must be scheduled after InstallInitialize/InstallFiles")
+# The rollback of the enrollment must exist and be scheduled right after the immediate WytEnroll.
+if not any(tag(c) == "Custom" and c.get("Action") == "WytUndoEnroll" and c.get("After") == "WytEnroll" for c in all_el):
+    err("WytUndoEnroll must be scheduled After WytEnroll")
 
 if errors:
     print("\n".join("FAIL: " + m for m in errors))

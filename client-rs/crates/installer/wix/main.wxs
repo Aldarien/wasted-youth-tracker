@@ -54,11 +54,16 @@
     <Property Id='SERVER' Secure='yes'/>
     <Property Id='ENROLL_TOKEN' Secure='yes' Hidden='yes'/>
     <Property Id='UNINSTALL_CODE' Secure='yes' Hidden='yes'/>
-    <!-- Hidden='yes' masks the values in the Windows Installer log (msiexec /l*v) and in the data of
-         the deferred actions (a hidden property named like the action hides its CustomActionData).
-         WiX 3 rejects a literal MsiHiddenProperties property (CNDL0070): the attribute is the way. -->
-    <Property Id='WytEnroll' Hidden='yes'/>
-    <Property Id='WytAuthorizeUninstall' Hidden='yes'/>
+    <!-- Hidden='yes' masks the values in the Windows Installer log (msiexec /l*v); the immediate
+         actions WytEnroll and WytAuthorizeUninstall still read them with MsiGetProperty.
+         WiX 3 rejects a literal MsiHiddenProperties property (CNDL0070): the attribute is the way.
+         The secrets must never be copied into another property or into the data of a deferred
+         action: Windows Installer logs CustomActionData in clear text even when the source
+         property is hidden (seen in a real run), so no <CustomAction Value=...> may contain
+         [ENROLL_TOKEN] or [UNINSTALL_CODE] (scripts/check-wix.py enforces it). -->
+    <!-- WYT_ENROLLED_NOW is not declared: WytEnroll sets it (to 1) when it enrolled this PC in
+         this run, which schedules the rollback action WytUndoEnroll. -->
+
 
     <!-- Set when this PC already has an enrollment: upgrade or reinstall without a token still
          starts the service. -->
@@ -132,20 +137,23 @@
       <ComponentRef Id='DataDir'/>
     </Feature>
 
-    <!-- Custom actions: the Rust DLL (crates/installer). Deferred, as LocalSystem. Their input
-         is passed as CustomActionData, never on a command line. -->
+    <!-- Custom actions: the Rust DLL (crates/installer).
+         WytEnroll and WytAuthorizeUninstall are IMMEDIATE: they read the hidden properties
+         ENROLL_TOKEN / UNINSTALL_CODE with MsiGetProperty and talk to the server themselves, so
+         no secret is ever put into the CustomActionData of a deferred action (Windows Installer
+         logs that in clear text). They run in the user's context and check for an elevated token
+         themselves. A refusal stops the install/removal before anything is changed.
+         WytUndoEnroll is a data-less deferred ROLLBACK action (LocalSystem). -->
     <Binary Id='WytCA' SourceFile='$(var.Bin)\wyt_installer.dll'/>
 
     <CustomAction Id='WytSecureDataDir' BinaryKey='WytCA' DllEntry='WytSecureDataDir'
                   Execute='deferred' Impersonate='no' Return='check'/>
 
-    <CustomAction Id='WytEnroll.SetData' Property='WytEnroll' Value='[SERVER]|[ENROLL_TOKEN]'/>
-    <CustomAction Id='WytEnroll' BinaryKey='WytCA' DllEntry='WytEnroll'
-                  Execute='deferred' Impersonate='no' Return='check'/>
+    <CustomAction Id='WytEnroll' BinaryKey='WytCA' DllEntry='WytEnroll' Return='check'/>
+    <CustomAction Id='WytUndoEnroll' BinaryKey='WytCA' DllEntry='WytUndoEnroll'
+                  Execute='rollback' Impersonate='no' Return='ignore'/>
 
-    <CustomAction Id='WytAuthorizeUninstall.SetData' Property='WytAuthorizeUninstall' Value='[UNINSTALL_CODE]'/>
-    <CustomAction Id='WytAuthorizeUninstall' BinaryKey='WytCA' DllEntry='WytAuthorizeUninstall'
-                  Execute='deferred' Impersonate='no' Return='check'/>
+    <CustomAction Id='WytAuthorizeUninstall' BinaryKey='WytCA' DllEntry='WytAuthorizeUninstall' Return='check'/>
 
     <!-- ===================== Wizard (full UI only; msiexec /qn skips all of it) ===========
          Install:   Welcome -> WytServerDlg (server + token, checked) -> Ready -> progress -> Exit
@@ -301,13 +309,16 @@
            before anything is written into it. -->
       <Custom Action='WytSecureDataDir' After='InstallFiles'><![CDATA[NOT REMOVE]]></Custom>
 
-      <!-- Enroll after the files are in place and before the service is registered/started. -->
-      <Custom Action='WytEnroll.SetData' Before='WytEnroll'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
-      <Custom Action='WytEnroll' After='WytSecureDataDir'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
+      <!-- Enroll (immediate, so it runs while the script is generated, before any file is copied
+           and before the service is registered/started). The rollback action is the first
+           operation of the script and only exists when WytEnroll enrolled this PC just now
+           (WYT_ENROLLED_NOW): if anything later fails, the key and service.toml are removed. -->
+      <Custom Action='WytEnroll' After='InstallInitialize'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
+      <Custom Action='WytUndoEnroll' After='WytEnroll'><![CDATA[WYT_ENROLLED_NOW = "1" AND NOT REMOVE]]></Custom>
 
       <!-- Real uninstall only (not the removal of the old version during an upgrade): the server
-           must accept the code first, otherwise the whole removal rolls back. -->
-      <Custom Action='WytAuthorizeUninstall.SetData' Before='WytAuthorizeUninstall'><![CDATA[REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE]]></Custom>
+           must accept the code first. It is immediate and runs before anything is stopped or
+           deleted, so a refusal (wrong, expired, used, offline) changes nothing. -->
       <Custom Action='WytAuthorizeUninstall' After='InstallInitialize'><![CDATA[REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE]]></Custom>
     </InstallExecuteSequence>
 

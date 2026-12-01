@@ -53,13 +53,14 @@ Press **Next**. The installer now checks, **before installing anything**, that:
 
 The pop-up has an **OK** button and you stay on the page to fix the value. The installer cannot
 tell you now whether the token is still valid: it works only once, so checking it would use it up.
-That is decided at the end (step 6).
+That is decided right after you press Install (steps 5 and 6).
 
 **5. Ready to install.** Press **Install**.
 
-**6. Installing and connecting.** Progress bar. At the very end the installer uses the token to
-connect the PC to your server. If that is refused, a message tells you why in plain words and
-**nothing stays installed**:
+**6. Installing and connecting.** First the installer uses the token to connect the PC to your
+server (a few seconds, before the progress bar moves), then it copies the files. If the server
+refuses the token, a message tells you why in plain words and **nothing stays installed**; if a
+later step fails, the connection is undone again too:
 
 | Message | Meaning | What to do |
 |---|---|---|

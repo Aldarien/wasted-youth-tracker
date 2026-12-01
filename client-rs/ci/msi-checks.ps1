@@ -139,7 +139,7 @@ Invoke-Row 'MI-6' {
     # Proof of what candle/light really produced: the Property table row behind Hidden='yes'.
     $hiddenList = Get-MsiProperty $Msi 'MsiHiddenProperties'
     $listed = @(($hiddenList -split ';') | Where-Object { $_ })
-    $absent = @('ENROLL_TOKEN', 'UNINSTALL_CODE', 'WytEnroll', 'WytAuthorizeUninstall' | Where-Object { $_ -notin $listed })
+    $absent = @('ENROLL_TOKEN', 'UNINSTALL_CODE' | Where-Object { $_ -notin $listed })
     Assert-That ($absent.Count -eq 0) "the MSI's MsiHiddenProperties is [$hiddenList]; missing: $($absent -join ', ')"
     # On failure the message names file, line number, kind of line (Property(S), PROPERTY CHANGE,
     # CustomActionData, ...) and the line with the token replaced by <SECRET>; all hits go to
