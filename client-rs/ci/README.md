@@ -26,3 +26,9 @@ $env:WYT_MOCK_EXE = "$PWD\target\release\wyt-mockserver.exe"
 Results go to `ci-results\results.txt` (`$env:WYT_RESULTS` overrides). Rules for a row: it throws to
 fail, `throw "SKIP: reason"` to skip, `throw "PARTIAL: what is left"` when only part of the row could be
 automated (reported as `SKIP partial: ...`, never as a sign-off), and may output `NOTE: text`.
+
+A FAIL line carries its own evidence: ACL rows print the whole DACL, install rows a digest of the
+msiexec log, and the secret rows (MI-6, MI-11, MI-15, MI-16) name file, line number and kind of line
+(`PROPERTY CHANGE`, `CustomActionData`, `Property(S)`, ...) with the secret replaced by `<SECRET>`.
+Every such hit is also written to `ci-results\secret-hits.txt`; the raw msiexec logs are in
+`ci-results\msi-logs\` (they hold only throw-away test tokens of the mock server).

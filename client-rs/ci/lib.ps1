@@ -148,10 +148,22 @@ function Get-MsiProperty {
     $wi = New-Object -ComObject WindowsInstaller.Installer
     $db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @((Resolve-Path $Msi).Path, 0))
     $v = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT Value FROM Property WHERE Property='$Name'"))
-    $v.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $v, $null)
+    # InvokeMember returns $null for Execute, and PowerShell would emit that $null as an extra
+    # element of the function's output (the value became an array: "Cannot process argument
+    # transformation on parameter 'Condition'", and a version that never compared equal).
+    $null = $v.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $v, $null)
     $r = $v.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $v, $null)
-    if ($r) { $r.GetType().InvokeMember('StringData', 'GetProperty', $null, $r, 1) }
+    if ($r) { [string] $r.GetType().InvokeMember('StringData', 'GetProperty', $null, $r, 1) }
 }
+
+# "0.1.1" out of whatever a version string came in ("0.1.1", " 0.1.1\0"); $null when there is none.
+function ConvertTo-VersionText {
+    param($Value)
+    $m = [regex]::Match((@($Value) -join ' '), '\d+(\.\d+)+')
+    if ($m.Success) { $m.Value }
+}
+
+function Test-SameVersion { param($A, $B) $x = ConvertTo-VersionText $A; $y = ConvertTo-VersionText $B; ($null -ne $x) -and ($x -eq $y) }
 
 # DACL facts of a path: who has any access, and whether inheritance is blocked.
 function Get-AclFacts {
@@ -163,6 +175,8 @@ function Get-AclFacts {
                 ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
         Full      = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band 0x1F01FF) -eq 0x1F01FF } |
                 ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
+        Entries   = @($acl.Access | ForEach-Object {
+                [pscustomobject]@{ Identity = $_.IdentityReference.Value; Rights = "$($_.AccessControlType):$($_.FileSystemRights)"; Inherited = $_.IsInherited } })
     }
 }
 
@@ -171,12 +185,15 @@ function Assert-AdminsAndSystemOnly {
     $f = Get-AclFacts $Path
     $ok = @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')
     $extra = @($f.Who | Where-Object { $_ -notin $ok })
-    Assert-That ($extra.Count -eq 0) "$Path is accessible to: $($extra -join ', ')"
+    # Every FAIL carries the whole DACL, so the next run needs no second guess.
+    $dump = "DACL of ${Path}: " + (($f.Entries | ForEach-Object { "$($_.Identity) $($_.Rights)$(if ($_.Inherited) { ' (inherited)' })" }) -join '; ') + "; inheritance blocked: $($f.Protected)"
+    Assert-That ($extra.Count -eq 0) "$Path is accessible to: $($extra -join ', '). $dump"
     Assert-That ($f.Who.Count -ge 1) "$Path has no ACL entries"
     if ((Get-Item -LiteralPath $Path).PSIsContainer) {
-        Assert-That $f.Protected "$Path still inherits permissions from its parent"
+        Assert-That $f.Protected "$Path still inherits permissions from its parent. $dump"
     }
-    Assert-That (($ok | Where-Object { $_ -notin $f.Full }).Count -eq 0) "${Path}: SYSTEM and Administrators must both have full control (have: $($f.Full -join ', '))"
+    $missing = @($ok | Where-Object { $_ -notin $f.Full })
+    Assert-That ($missing.Count -eq 0) "${Path}: SYSTEM and Administrators must both have full control (have: $($f.Full -join ', ')). $dump"
 }
 
 # A throwaway local standard user, for the "standard user is denied" rows.
@@ -205,19 +222,74 @@ function Test-UserCanRead {
     $r
 }
 
-# Search files for a secret (case-insensitive, raw bytes as Latin-1 so binary files work too).
-function Find-Secret {
-    param([string] $Secret, [string[]] $Paths)
+# What kind of msiexec log line this is, so a leak can be placed without opening the log.
+function Get-LineKind {
+    param([string] $Line)
+    foreach ($k in 'CommandLine', 'Command Line', 'PROPERTY CHANGE', 'Property\(S\)', 'Property\(C\)', 'CustomActionData', 'CustomActionSchedule', 'Executing op', 'Doing action', 'Action start', 'Note:') {
+        if ($Line -match $k) { return ($k -replace '\\', '') }
+    }
+    'other'
+}
+
+# Every line of every file that holds one of the secrets. The result carries the file, the line
+# number, the kind of line and the line itself with the secret replaced by <SECRET>, never the
+# secret. Files are read as raw bytes, as ANSI and as UTF-16 (msiexec writes UTF-16 logs).
+function Find-SecretLines {
+    param([string[]] $Secrets, [string[]] $Paths)
     foreach ($p in $Paths) {
         foreach ($f in @(Get-ChildItem -Path $p -File -Recurse -ErrorAction SilentlyContinue | Where-Object Length -lt 20MB)) {
-            try {
-                $b = [IO.File]::ReadAllBytes($f.FullName)
-                if ([Text.Encoding]::Latin1.GetString($b).IndexOf($Secret, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $f.FullName }
-                # UTF-16 logs (msiexec writes some of them that way)
-                elseif ([Text.Encoding]::Unicode.GetString($b).IndexOf($Secret, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $f.FullName }
-            } catch { }
+            try { $b = [IO.File]::ReadAllBytes($f.FullName) } catch { continue }
+            $texts = @([Text.Encoding]::Latin1.GetString($b), [Text.Encoding]::Unicode.GetString($b))
+            if ($b.Length -ge 2 -and $b[0] -eq 0xFF -and $b[1] -eq 0xFE) { $texts = @($texts[1]) }
+            foreach ($text in $texts) {
+                $n = 0
+                foreach ($line in ($text -split "`r?`n")) {
+                    $n++
+                    foreach ($s in $Secrets) {
+                        if ($s -and $line.IndexOf($s, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                            $red = [regex]::Replace($line.Trim().TrimStart([char]0xFEFF), [regex]::Escape($s), '<SECRET>', 'IgnoreCase')
+                            $i = $red.IndexOf('<SECRET>')
+                            $from = [Math]::Max(0, $i - 70)
+                            [pscustomobject]@{ File = $f.FullName; Line = $n; Kind = (Get-LineKind $line); Text = $red.Substring($from, [Math]::Min(170, $red.Length - $from)) }
+                            break
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+function Format-SecretHits {
+    param($Hits, [int] $Max = 4)
+    $h = @($Hits)
+    $shown = @($h | Select-Object -First $Max | ForEach-Object { "$(Split-Path -Leaf $_.File):$($_.Line) [$($_.Kind)] $($_.Text)" })
+    "$($h.Count) line(s): " + ($shown -join ' || ') + $(if ($h.Count -gt $Max) { " || ... (all in secret-hits.txt)" })
+}
+
+# Fail when a secret is in any of the files; the message says where, with the line redacted.
+function Assert-NoSecret {
+    param([string] $What, [string[]] $Secrets, [string[]] $Paths)
+    $hits = @(Find-SecretLines $Secrets $Paths)
+    if ($hits.Count -eq 0) { return }
+    $out = Join-Path (Split-Path -Parent $script:ResultsFile) 'secret-hits.txt'
+    Add-Content -Path $out -Encoding utf8 -Value (@("== $What") + @($hits | ForEach-Object { "$($_.File):$($_.Line) [$($_.Kind)] $($_.Text)" }))
+    throw "$What appears in $(Format-SecretHits $hits)"
+}
+
+# Files that hold a secret (names only; kept for the callers that only need a yes/no).
+function Find-Secret {
+    param([string] $Secret, [string[]] $Paths)
+    @(Find-SecretLines @($Secret) $Paths | ForEach-Object { $_.File } | Sort-Object -Unique)
+}
+
+# The few lines of an msiexec log that explain a failure, secrets redacted.
+function Get-MsiLogDigest {
+    param([string] $Log, [string[]] $Secrets = @(), [int] $Max = 6)
+    if (-not (Test-Path $Log)) { return "(no log at $Log)" }
+    $lines = @((Read-Text $Log) -split "`r?`n" | Where-Object { $_ -match 'Return value 3|Installation (success or error status|failed)|Error \d{4}|wrong or was already used|cannot reach|Could not|address is missing|Only a parent|already installed' } | Select-Object -First $Max)
+    $s = ($lines | ForEach-Object { $x = $_.Trim(); foreach ($sec in $Secrets) { if ($sec) { $x = [regex]::Replace($x, [regex]::Escape($sec), '<SECRET>', 'IgnoreCase') } }; if ($x.Length -gt 200) { $x.Substring(0, 200) } else { $x } }) -join ' || '
+    if ($s) { "log: $s" } else { 'log: (no matching lines)' }
 }
 
 # DPAPI machine-scope unprotect (the service's Protector); $null when it is not a DPAPI blob.

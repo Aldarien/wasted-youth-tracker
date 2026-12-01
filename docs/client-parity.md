@@ -311,8 +311,8 @@ Build first: `cd client-rs; ./crates/installer/scripts/build-msi.ps1` (or take t
 | MI-39 | Code errors | Empty, `AB`, wrong code, expired code, used code, 5 wrong then the right one | Shape errors pop up before removal; wrong/used/burned/expired show their messages after the attempt; nothing removed and the service keeps running every time; the code never appears in the log |  |
 | MI-40 | Uninstall offline, and not admin | Valid code, network off; then a standard user's `msiexec /x /qn` | Offline: "cannot reach the server ... hotspot" and still installed; standard user: the administrator message (or Windows' credential prompt), not only error 1925 |  |
 
-Open points to decide after the first run: whether `util:PermissionEx` really removes inherited
-rights on the folder (MI-5), whether the `WYT_ENROLLED` `DirectorySearch` with `[%ProgramData]`
+Open points to decide after the first run: whether the `WytSecureDataDir` action leaves exactly
+SYSTEM and Administrators on the folder (MI-5, MI-24; `util:PermissionEx` did not, first CI run), whether the `WYT_ENROLLED` `DirectorySearch` with `[%ProgramData]`
 works at AppSearch time (MI-9; fallback: registry marker written by the enroll action), and whether
 the uninstall-code page opened from Apps and features really appears (MI-37; the UI sequence `Show` for `WytUninstallDlg` depends on how Windows starts the removal, fallback: only the maintenance page and the command line), and how long the `/health` check blocks the wizard (MI-29).
 

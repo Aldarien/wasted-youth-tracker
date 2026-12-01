@@ -112,15 +112,14 @@
       </Component>
     </DirectoryRef>
 
-    <!-- %ProgramData%\WYT: only SYSTEM and Administrators (no inherited Users rights). The
-         service re-applies the same DACL whenever it opens its key store. The folder is not
+    <!-- %ProgramData%\WYT: only SYSTEM and Administrators, inheritance from %ProgramData% blocked.
+         util:PermissionEx cannot do that (it only adds entries and leaves the inherited Users and
+         CREATOR OWNER ones), so the folder is locked down by the WytSecureDataDir action below.
+         The service re-applies the same DACL whenever it opens its key store. The folder is not
          removed on uninstall (log), and its files are never owned by the MSI. -->
     <DirectoryRef Id='WytDataDir'>
       <Component Id='DataDir' Guid='*' Win64='yes'>
-        <CreateFolder>
-          <util:PermissionEx User='SYSTEM' GenericAll='yes'/>
-          <util:PermissionEx User='Administrators' GenericAll='yes'/>
-        </CreateFolder>
+        <CreateFolder/>
         <RegistryValue Root='HKLM' Key='SOFTWARE\Wasted Youth Tracker' Name='DataDir'
                        Type='string' Value='[WytDataDir]' KeyPath='yes'/>
       </Component>
@@ -136,6 +135,9 @@
     <!-- Custom actions: the Rust DLL (crates/installer). Deferred, as LocalSystem. Their input
          is passed as CustomActionData, never on a command line. -->
     <Binary Id='WytCA' SourceFile='$(var.Bin)\wyt_installer.dll'/>
+
+    <CustomAction Id='WytSecureDataDir' BinaryKey='WytCA' DllEntry='WytSecureDataDir'
+                  Execute='deferred' Impersonate='no' Return='check'/>
 
     <CustomAction Id='WytEnroll.SetData' Property='WytEnroll' Value='[SERVER]|[ENROLL_TOKEN]'/>
     <CustomAction Id='WytEnroll' BinaryKey='WytCA' DllEntry='WytEnroll'
@@ -295,9 +297,13 @@
     </UI>
 
     <InstallExecuteSequence>
+      <!-- Lock the data folder down on every install, repair and upgrade (never on removal),
+           before anything is written into it. -->
+      <Custom Action='WytSecureDataDir' After='InstallFiles'><![CDATA[NOT REMOVE]]></Custom>
+
       <!-- Enroll after the files are in place and before the service is registered/started. -->
       <Custom Action='WytEnroll.SetData' Before='WytEnroll'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
-      <Custom Action='WytEnroll' After='InstallFiles'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
+      <Custom Action='WytEnroll' After='WytSecureDataDir'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
 
       <!-- Real uninstall only (not the removal of the old version during an upgrade): the server
            must accept the code first, otherwise the whole removal rolls back. -->

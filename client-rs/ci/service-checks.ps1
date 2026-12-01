@@ -133,13 +133,14 @@ Invoke-Row 'SV-12' {
 }
 
 # ---- offline queue and limit cache (own enrollment in a temp data dir) --------------------------
-$of = Join-Path $work 'of'
-New-Item -ItemType Directory -Force $of | Out-Null
-$ofTok = New-MockToken
-$eo = Invoke-Enroll $ofTok -DataDir $of -TokenFile $tokFile
+# The real, locked-down %ProgramData%\WYT: a folder under WYT_DATA_DIR is the developer's own
+# and is deliberately not locked down, so OF-2 (ACL of the queue file) needs the real one.
+$of = $script:DataDir
 $queue = Join-Path $of 'queue.bin'
 $limits = Join-Path $of 'limits.bin'
-$ofReady = $eo.Code -eq 0
+Remove-Item $queue, $limits -Force -ErrorAction SilentlyContinue
+$ofReady = (Test-Path $keyFile) -and ($null -ne (Get-DeviceId))
+$eo = [pscustomobject]@{ Output = 'the enrollment of SV-1 is missing' }
 # A window with a known title, to be sampled by the console run (needs a desktop; see OF-1's SKIP).
 $title = 'SecretTitle123'
 $formScript = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.Text = '$title'; `$f.Width = 300; `$f.Height = 120; `$f.Show(); [Windows.Forms.Application]::Run(`$f)"
@@ -200,7 +201,22 @@ Invoke-Row 'OF-7' {
         $r = Invoke-Console $Service $of 25
     } finally { $null = Invoke-Mock -Path '/_mock/net' -Body @{ mode = 'ok' } }
     $log = Read-Text $r.Log
-    Assert-That $r.Alive 'the service stopped on corrupt files'
+    Assert-That $r.Alive 'the service stopped on files that are not DPAPI blobs'
+    # Random bytes are not a DPAPI blob at all, so the file is "unreadable"; "corrupt" is the
+    # wording for a valid DPAPI blob whose content is not a queue (second half).
+    Assert-That ($log -match 'offline queue unreadable, starting empty') "the log does not say the queue is unreadable (log tail: $((($log -split "`n") | Select-Object -Last 5) -join ' | '))"
+    Assert-That ($log -match 'limit cache unreadable, ignoring it') 'the log does not say the limit cache is unreadable'
+    $null = Invoke-Mock -Path '/_mock/net' -Body @{ mode = 'drop' }
+    try {
+        Add-Type -AssemblyName System.Security
+        foreach ($f in $queue, $limits) {
+            $junk = [Text.Encoding]::UTF8.GetBytes('this is not json')
+            [IO.File]::WriteAllBytes($f, [Security.Cryptography.ProtectedData]::Protect($junk, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine))
+        }
+        $r = Invoke-Console $Service $of 25
+    } finally { $null = Invoke-Mock -Path '/_mock/net' -Body @{ mode = 'ok' } }
+    $log = Read-Text $r.Log
+    Assert-That $r.Alive 'the service stopped on a DPAPI blob that is not a queue'
     Assert-That ($log -match 'offline queue is corrupt, starting empty') 'the log does not say the queue is corrupt'
     Assert-That ($log -match 'limit cache is corrupt, ignoring it') 'the log does not say the limit cache is corrupt'
 }
