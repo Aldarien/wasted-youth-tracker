@@ -12,6 +12,8 @@
 //! them in its own log; this code never writes the token or the code to any log or message.
 //! The logic below is platform independent and unit tested; `ca` is the thin Windows glue.
 
+pub mod friendly;
+
 use std::fmt;
 use std::path::Path;
 
@@ -72,7 +74,7 @@ pub fn enroll_action(
     data_dir: &Path,
     enroll: impl FnOnce(&Path, &str, EnrollToken) -> Result<u64, String>,
 ) -> Result<Enrolled, String> {
-    let parsed = parse_enroll_data(data)?;
+    let parsed = parse_enroll_data(data).map_err(|e| friendly::explain_enroll_error(&e))?;
     // Idempotent: an interrupted or repeated install must not fail because the single-use
     // token was already consumed, and must never replace the key.
     if let Some(id) = ServiceConfig::load(&data_dir.join(CONFIG_FILE))
@@ -81,7 +83,9 @@ pub fn enroll_action(
     {
         return Ok(Enrolled::Already(id));
     }
-    enroll(data_dir, &parsed.server, parsed.token).map(Enrolled::New)
+    enroll(data_dir, &parsed.server, parsed.token)
+        .map(Enrolled::New)
+        .map_err(|e| friendly::explain_enroll_error(&e))
 }
 
 /// The uninstall action: the code is the whole `CustomActionData`. `authorize` is
@@ -91,15 +95,8 @@ pub fn uninstall_action(
     data_dir: &Path,
     authorize: impl FnOnce(&Path, &str) -> Result<Outcome, String>,
 ) -> Result<Outcome, String> {
-    authorize(data_dir, code.trim()).map_err(|e| {
-        if code.trim().is_empty() {
-            "Only a parent can remove Wasted Youth Tracker. Run: msiexec /x <this msi> \
-             UNINSTALL_CODE=<code from the web interface>"
-                .to_owned()
-        } else {
-            e
-        }
-    })
+    let code = code.trim();
+    authorize(data_dir, code).map_err(|e| friendly::explain_uninstall_error(&e, code.is_empty()))
 }
 
 #[cfg(windows)]
@@ -164,14 +161,40 @@ mod tests {
         let r = enroll_action(&format!("https://h|{TOKEN}"), dir.path(), |_, _, _| {
             Err("server answered 403 token_invalid".into())
         });
-        assert_eq!(r, Err("server answered 403 token_invalid".to_owned()));
+        let e = r.unwrap_err();
+        assert!(e.contains("wrong or was already used"), "{e}");
+        assert!(e.contains("403 token_invalid"), "{e}");
     }
 
     #[test]
     fn uninstall_without_code_explains_how() {
         let dir = tempfile::tempdir().unwrap();
         let r = uninstall_action("  ", dir.path(), |_, _| Err("no code".into()));
-        assert!(r.unwrap_err().contains("UNINSTALL_CODE"));
+        let e = r.unwrap_err();
+        assert!(
+            e.contains("UNINSTALL_CODE") && e.contains("Uninstall code"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn uninstall_refusals_are_explained_in_plain_language() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = uninstall_action("AB-12", dir.path(), |_, _| {
+            Err("server answered 403 uninstall_code_expired: late".into())
+        });
+        assert!(r.unwrap_err().contains("has expired"));
+    }
+
+    #[test]
+    fn bad_enroll_data_is_explained_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = enroll_action(&format!("|{TOKEN}"), dir.path(), |_, _, _| panic!("no"));
+        let e = r.unwrap_err();
+        assert!(
+            e.contains("server address is missing") && !e.contains("SECRET"),
+            "{e}"
+        );
     }
 
     #[test]

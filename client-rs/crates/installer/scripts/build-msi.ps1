@@ -13,8 +13,8 @@ $parts = 'wyt-service.exe', 'wyt-helper.exe', 'wyt_installer.dll' | ForEach-Obje
 New-Item -ItemType Directory -Force 'target\wix' | Out-Null
 cargo wix --package wyt-installer --no-build --nocapture `
     --output 'target\wix\wasted-youth-tracker.msi' `
-    -C '-ext' -C 'WixUtilExtension' -C "-dBin=$bin" `
-    -L '-ext' -L 'WixUtilExtension'
+    -C '-ext' -C 'WixUtilExtension' -C '-ext' -C 'WixUIExtension' -C "-dBin=$bin" `
+    -L '-ext' -L 'WixUtilExtension' -L '-ext' -L 'WixUIExtension'
 if ($LASTEXITCODE -ne 0) { throw 'cargo wix failed' }
 
 & "$PSScriptRoot\sign.ps1" (Resolve-Path 'target\wix\wasted-youth-tracker.msi').Path
