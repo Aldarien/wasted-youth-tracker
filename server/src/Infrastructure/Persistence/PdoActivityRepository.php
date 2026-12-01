@@ -12,6 +12,7 @@ use Zieren\WYT\Domain\Repository\ActivityRecordRepositoryInterface;
 class PdoActivityRepository implements
     ActivityRecordRepositoryInterface,
     ActivityQueryRepositoryInterface,
+    \Zieren\WYT\Domain\Repository\ActivityHistoryRepositoryInterface,
     ActivityPruningRepositoryInterface,
     ActivityReclassificationRepositoryInterface
 {
@@ -245,7 +246,7 @@ class PdoActivityRepository implements
             )
             GROUP BY title, name
             $orderBy
-            LIMIT %i",
+            LIMIT %i3",
             $userId,
             $fromTs,
             $toTs,
@@ -260,6 +261,51 @@ class PdoActivityRepository implements
             ];
         }
         return $result;
+    }
+
+    public function queryIntervals(string $userId, int $fromTs, int $toTs): array
+    {
+        $rows = $this->connection->query(
+            "SELECT from_ts, to_ts FROM activity
+            WHERE user = %s AND title != '' AND to_ts > %i AND from_ts < %i
+            ORDER BY from_ts, title",
+            $userId,
+            $fromTs,
+            $toTs
+        );
+        return array_map(static fn (array $r): array => [(int) $r['from_ts'], (int) $r['to_ts']], $rows);
+    }
+
+    public function queryHistoryPage(
+        string $userId,
+        int $fromTs,
+        int $toTs,
+        int $afterFromTs,
+        string $afterTitle,
+        int $limit
+    ): array {
+        $rows = $this->connection->query(
+            "SELECT from_ts, to_ts, name, title, hostname
+            FROM activity
+            JOIN classes ON class_id = id
+            WHERE user = %s0 AND title != '' AND to_ts > %i1 AND from_ts < %i2
+            AND (from_ts > %i3 OR (from_ts = %i3 AND title > %s4))
+            ORDER BY from_ts, title
+            LIMIT %i5",
+            $userId,
+            $fromTs,
+            $toTs,
+            $afterFromTs,
+            $afterTitle,
+            $limit
+        );
+        return array_map(static fn (array $r): array => [
+            'from' => (int) $r['from_ts'],
+            'to' => (int) $r['to_ts'],
+            'class' => (string) $r['name'],
+            'title' => (string) $r['title'],
+            'hostname' => $r['hostname'] === null ? null : (string) $r['hostname'],
+        ], $rows);
     }
 
     public function prune(DateTimeImmutable $before): void

@@ -984,3 +984,14 @@ input[type="number"] {
     flex: 0 1 auto;
   }
 }
+
+/* P4-3 charts and P4-5 suggestions (server-rendered SVG, no script). */
+.header-links a { margin-right: 12px; }
+.chart-ranges { display: flex; gap: 12px; margin-bottom: 12px; }
+.trend-chart { width: 100%; height: auto; max-width: 720px; }
+.chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-label { fill: var(--muted); font-size: 11px; }
+.chart-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 16px; padding: 0; }
+.compare-bar { width: 140px; height: 12px; vertical-align: middle; margin-right: 8px; }
+.chart-panel { display: block; }
+.suggestion .inline-form input[type="text"] { min-width: 12em; }

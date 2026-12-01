@@ -158,6 +158,14 @@ final class FormCommandFactory
                 $this->optionalInt($body, 'limitId')
             );
         }
+        if (isset($body['addRuleFromSuggestion'])) {
+            return new CreateRuleFromSuggestionCommand(
+                new ClassName($this->requiredString($body, 'className')),
+                $this->requiredInt($body, 'priority'),
+                new WindowTitlePattern($this->requiredString($body, 'pattern')),
+                $this->optionalInt($body, 'limitId')
+            );
+        }
         if (isset($body['blockTitle'])) {
             return new BlockTitleCommand(
                 $this->requiredString($body, 'userId'),

@@ -248,6 +248,9 @@ return [
     \Zieren\WYT\Domain\Repository\ActivityQueryRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 
+    \Zieren\WYT\Domain\Repository\ActivityHistoryRepositoryInterface::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
+
     \Zieren\WYT\Domain\Repository\ActivityPruningRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 
@@ -626,6 +629,9 @@ return [
 
             $bus->register(\Zieren\WYT\Application\Command\CreateRuleFromTitleCommand::class, static function (\Zieren\WYT\Application\Command\CreateRuleFromTitleCommand $command) use ($ruleFromActivityService): void {
                 $ruleFromActivityService->createRuleFromTitle($command->className, $command->priority, $command->title, $command->limitId);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\CreateRuleFromSuggestionCommand::class, static function (\Zieren\WYT\Application\Command\CreateRuleFromSuggestionCommand $command) use ($ruleFromActivityService): void {
+                $ruleFromActivityService->createRuleFromPattern($command->className->value, $command->priority, $command->pattern->value, $command->limitId);
             });
             $bus->register(\Zieren\WYT\Application\Command\BlockTitleCommand::class, static function (\Zieren\WYT\Application\Command\BlockTitleCommand $command) use ($ruleFromActivityService): void {
                 $ruleFromActivityService->blockTitle($command->userId, $command->title);

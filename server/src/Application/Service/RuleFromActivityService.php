@@ -28,12 +28,13 @@ class RuleFromActivityService implements RuleFromActivityServiceInterface
      */
     public function createRuleFromTitle(string $className, int $priority, string $title, ?int $limitId = null): int
     {
+        return $this->createRuleFromPattern($className, $priority, preg_quote($title, '/'), $limitId);
+    }
+
+    public function createRuleFromPattern(string $className, int $priority, string $regex, ?int $limitId = null): int
+    {
         $classId = $this->classManagementService->addClass($className);
-        $this->classificationManagementService->addClassification(
-            $classId,
-            $priority,
-            preg_quote($title, '/')
-        );
+        $this->classificationManagementService->addClassification($classId, $priority, $regex);
         if ($limitId !== null) {
             $this->mappingManagementService->addMapping($classId, $limitId);
         }

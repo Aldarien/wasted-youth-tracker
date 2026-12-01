@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Wasted Youth Tracker - Rule suggestions</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css">
+    </head>
+    <body>
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                <h1>Rule suggestions</h1>
+                <p class="subtitle"><a href="/">&larr; Back to the admin console</a></p>
+            </div>
+        </header>
+        <main id="main-content">
+        <section class="welcome-panel">
+            <div>
+                <p>These are the most common window titles from the last {{ windowDays }} days that no app group covers yet,
+                    grouped by the app they seem to belong to. Pick a name and create a rule in one click; you can edit the pattern first.</p>
+            </div>
+            {% for s in suggestions %}
+            <div class="activity-feed-item suggestion">
+                <p class="activity-summary">
+                    <strong>{{ s.name }}</strong>
+                    &mdash; {{ s.seconds // 3600 }}h {{ (s.seconds % 3600) // 60 }}m across {{ s.titleCount }} title{{ s.titleCount == 1 ? '' : 's' }}.
+                    <br><small>e.g. {% for e in s.examples %}<code>{{ e }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</small>
+                </p>
+                <form method="post" action="/" class="inline-form">{{ csrf_field() }}
+                    <input type="text" name="className" value="{{ s.name }}" aria-label="Group name" required>
+                    <input type="text" name="pattern" value="{{ s.pattern }}" aria-label="Title pattern" required>
+                    <input type="hidden" name="priority" value="10">
+                    <input type="submit" name="addRuleFromSuggestion" value="Create rule">
+                </form>
+            </div>
+            {% else %}
+                <p class="empty-state">Nothing to suggest right now: no unclassified activity in the last {{ windowDays }} days.</p>
+            {% endfor %}
+        </section>
+        </main>
+    </body>
+</html>
