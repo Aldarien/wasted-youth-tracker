@@ -25,12 +25,10 @@ abstract class WebTestCase extends IntegrationTestCase
         parent::tearDown();
     }
 
-    protected function buildApp(?string $authMode = null): App
+    protected function buildApp(string $authMode = 'session'): App
     {
-        if ($authMode !== null) {
-            $_ENV['AUTH_MODE'] = $authMode;
-            putenv('AUTH_MODE=' . $authMode);
-        }
+        $_ENV['AUTH_MODE'] = $authMode;
+        putenv('AUTH_MODE=' . $authMode);
         $bootstrap = dirname(__DIR__, 2) . '/bootstrap';
         $app = WytApp::create($bootstrap);
         (require $bootstrap . '/routes.php')($app);

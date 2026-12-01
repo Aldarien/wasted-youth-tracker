@@ -23,10 +23,16 @@ return [
                 get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)
             ),
 
-    Twig::class => static function (): Twig {
-        return Twig::create(__DIR__ . '/../../resources/views', [
+    Twig::class => static function (\Zieren\WYT\Infrastructure\Config\AuthMode $authMode): Twig {
+        $twig = Twig::create(__DIR__ . '/../../resources/views', [
             'cache' => false,
         ]);
+        $twig->getEnvironment()->addGlobal('authMode', $authMode->value);
+        return $twig;
+    },
+
+    \Zieren\WYT\Infrastructure\Config\AuthMode::class => static function (EnvironmentConfig $config) {
+        return \Zieren\WYT\Infrastructure\Config\AuthMode::fromConfig($config);
     },
 
     'log.directory' => static function (EnvironmentConfig $config): string {
