@@ -78,3 +78,23 @@ the real service as in HI-9). `--show-errors` is what the service must pass when
 | UI-10 | Sounds muted | CB-141..143 | Mute the system sound scheme / set volume to 0, then unmute | Beep tones follow the speaker volume, not the Windows sound scheme; if a machine has no beep device nothing crashes (the helper just stays silent) |
 | UI-11 | Sound blocks UI? | CB-142 | Send `ShowTimeUp` then `ShowStatus` immediately | Status appears at once, while the beeps are still playing (they run on their own thread) |
 | UI-12 | Child cannot kill the UI by closing | CB-146 | Close every window, then send another `ShowWarning` | New window appears (the helper recreates it) |
+
+## Offline queue and cached enforcement (P3-10), real Windows PC
+
+The queue and cache logic is unit tested on Linux against in-memory stores
+(`crates/service/src/queue.rs`, `crates/service/tests/offline.rs`, `crates/core/src/limit_cache.rs`) and the flush
+runs end to end against the production server image (`e2e/run.sh`, "offline" step). What no Linux run can show is
+below. Use the installed service against a dev server; stop and start the server's web container to simulate
+an outage. `queue.bin` and `limits.bin` live in `C:\ProgramData\WYT`.
+
+| # | What | CB ids | Steps | Expected |
+|---|---|---|---|---|
+| OF-1 | DPAPI protection of the files | CB-210 | With the server stopped, let the child open a window titled `SecretTitle123` for a few samples. Look at `queue.bin` and `limits.bin` as Administrator (`Format-Hex`, or `Select-String SecretTitle123`) | No readable title in either file (DPAPI blob); sizes grow with samples |
+| OF-2 | ACL | CB-210 | `icacls C:\ProgramData\WYT\queue.bin`; try to open it as a standard user | Only SYSTEM and Administrators; the standard user is denied |
+| OF-3 | Flush after a real outage | CB-212 | Stop the server for 5 minutes with the child active, start it again | Within about one sample interval the dashboard shows the activity of the outage (right times, once); `queue.bin` drops to an empty state; the log shows "sent N queued sample(s)" |
+| OF-4 | Reboot while offline | CB-213, CB-202 | With the server down, reboot the PC, log on, open a game that was near its limit | The service starts, loads both files (DPAPI machine scope survives the reboot), keeps enforcing from the cache without waiting for the server, and the queue keeps growing |
+| OF-5 | Enforcement from the cache | CB-202, CB-205 | Child has 2 minutes left on a limit; stop the server; keep the game open | The time-low and time-up dialogs appear on the child's desktop from the cached numbers; the window is closed when the cached time runs out, **not** at the offline grace period; a window with time left stays open for longer than `offline_grace_period_seconds` |
+| OF-6 | Unknown window offline | CB-204 | Server stopped; open a program never used before | It is left alone for `offline_grace_period_seconds`, then the "server is unreachable" notice and close |
+| OF-7 | Corrupt files | CB-215 | Stop the service, overwrite `queue.bin` and `limits.bin` with random bytes, start it | The log says the queue/cache are corrupt and empty ones are used; the service keeps running and enforcing |
+| OF-8 | Upgrade keeps the backlog | CB-213 | Queue some samples (server down), upgrade the MSI in place, start the server | The queued samples still arrive after the upgrade (the files are not owned by an MSI component) |
+| OF-9 | Standby | CB-202 | Child's game open, server down, put the PC to sleep for 30 minutes, wake it | Cached remaining time shrinks by at most 120 s for the whole gap (not by 30 minutes) |

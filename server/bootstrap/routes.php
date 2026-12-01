@@ -42,6 +42,9 @@ return static function (App $app) {
     $adminRoute($app->get('/charts', \Zieren\WYT\Application\Action\GetChartsAction::class));
     $adminRoute($app->get('/export/activity.csv', \Zieren\WYT\Application\Action\GetActivityExportAction::class));
     $adminRoute($csrf($app->get('/suggestions', \Zieren\WYT\Application\Action\GetSuggestionsAction::class)));
+    $adminRoute($app->get('/report', \Zieren\WYT\Application\Action\GetReportAction::class));
+    $adminRoute($csrf($app->get('/alerts', \Zieren\WYT\Application\Action\GetAlertsAction::class)));
+    $adminRoute($csrf($app->post('/alerts', \Zieren\WYT\Application\Action\PostAlertsAction::class)));
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
     if ($sessionAuth) {

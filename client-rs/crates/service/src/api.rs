@@ -5,7 +5,8 @@ use std::fmt;
 
 use serde::de::DeserializeOwned;
 use wyt_core::protocol::{
-    ConfigResponse, EnrollRequest, EnrollResponse, ErrorResponse, RxRequest, RxResponse,
+    ConfigResponse, EnrollRequest, EnrollResponse, ErrorResponse, RxBatchRequest, RxRequest,
+    RxResponse,
 };
 use wyt_core::signing::{NonceSource, RequestSigner};
 use wyt_core::Clock;
@@ -247,6 +248,15 @@ impl<T: Transport, C: Clock, N: NonceSource> ApiClient<T, C, N> {
 
     /// `POST /v1/rx`.
     pub fn rx(&mut self, req: &RxRequest) -> Result<RxResponse, ApiError> {
+        let body = serde_json::to_vec(req).map_err(|e| ApiError::Malformed(e.to_string()))?;
+        let resp = self.call("POST", "/v1/rx", self.device, body)?;
+        Self::parse(&resp)
+    }
+
+    /// `POST /v1/rx` with an offline batch (`samples` + `idempotency_key`). A 200 means the
+    /// server has the batch (recorded now, or earlier when `batch.duplicate`); the answer's
+    /// `windows` is empty.
+    pub fn rx_batch(&mut self, req: &RxBatchRequest) -> Result<RxResponse, ApiError> {
         let body = serde_json::to_vec(req).map_err(|e| ApiError::Malformed(e.to_string()))?;
         let resp = self.call("POST", "/v1/rx", self.device, body)?;
         Self::parse(&resp)

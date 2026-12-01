@@ -6,7 +6,7 @@ Ed25519 request signature, applies the answer to the enforcement state machine i
 and executes the resulting close/kill actions through the adapters in `wyt-platform`.
 
 Status: **walking skeleton (M2) plus the session helper link (P3-8)**. The helper windows (P3-9) are in `wyt-helper`,
-there is no offline queue (P3-10) and no installer (P3-12). Without a helper time-low and time-up are only
+there is no installer (P3-12). The offline queue and the limit cache (P3-10) are described below. Without a helper time-low and time-up are only
 written to the log.
 
 ## Layout
@@ -15,6 +15,7 @@ written to the log.
 |---|---|
 | `keys`, `store` | Ed25519 key generation (OS RNG), `KeyStore` trait, file store with a `Protector` |
 | `win_store` (Windows) | DPAPI `CRYPTPROTECT_LOCAL_MACHINE` protector, admin-only ACL on the data dir |
+| `queue` | P3-10: `BlobStore` (file through the `Protector`, in-memory fake), `OfflineQueue` (bounded, ordered, batch + idempotency key persisted before sending); the runner flushes it before each live sample and enforces from `wyt_core::LimitCache` while the server is down (CB-200..CB-216) |
 | `enroll` | `/v1/enroll`: token + public key, persists the device id, token never stored or logged |
 | `config` | `service.toml` (server URL + device id only) |
 | `transport`, `http` | `Transport` trait, `ScriptedTransport` fake, `UreqTransport` (ureq + rustls, OS root store, 10 s connect / 20 s total timeout, no redirects) |
@@ -79,6 +80,7 @@ protected DACL; inheritance from `%ProgramData%` is blocked).
 | File | Content |
 |---|---|
 | `service.toml` | `server_url` and `device_id`. Nothing secret; unknown keys are rejected. |
+| `queue.bin`, `limits.bin` | Unsent samples (titles of what the child had open) and the cache of the last limits, protected like the key. Delete them to forget the backlog; the service recreates them. |
 | `device.key` | The 32-byte Ed25519 seed, protected with DPAPI machine scope (Windows). **Development builds on Linux store it unprotected.** |
 | `wyt-service.log` (+ `.1` to `.3`) | Log, rotated at 1 MiB |
 

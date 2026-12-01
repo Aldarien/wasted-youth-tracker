@@ -10,15 +10,21 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::Duration;
 
-use wyt_core::protocol::{AccountRef, ConfigResponse, RxRequest, RxResponse, RxWindow, Slot};
+use wyt_core::protocol::{
+    AccountRef, AccountStatus, ConfigResponse, RxRequest, RxResponse, RxWindow, Slot,
+};
 use wyt_core::signing::NonceSource;
-use wyt_core::{Action, Clock, Config, Enforcer, LimitStatus, ProcessFilter, Window, WindowLookup};
+use wyt_core::{
+    Action, CachedLimit, Clock, Config, Enforcer, LimitCache, LimitStatus, ProcessFilter, Window,
+    WindowLookup,
+};
 use wyt_platform::{
     hostname_for, sample_with_watch, AddressBarSource, CloseOutcome, ProcessKiller, ProcessLister,
     WindowCloser, WindowEnumerator,
 };
 
 use crate::api::{ApiClient, ApiError};
+use crate::queue::{BlobStore, OfflineQueue, QueuedSample};
 use crate::skew::SkewClock;
 use crate::transport::Transport;
 
@@ -34,6 +40,10 @@ const MAX_LAST_ERROR: usize = 300;
 /// wall-clock time means the machine slept (an iteration normally takes about a second, and a
 /// request at most its timeout).
 pub const RESUME_SLACK_SECONDS: i64 = 60;
+/// While online the limit cache is written at most this often (offline: on every sample).
+const CACHE_SAVE_INTERVAL_SECONDS: i64 = 60;
+/// Most batches sent in one iteration while catching up.
+const MAX_BATCHES_PER_STEP: usize = 16;
 
 /// Everything the loop needs from the operating system's desktop, as one object-safe trait.
 /// Blanket-implemented for anything that provides the platform traits (`Win32*`, `FakeDesktop`).
@@ -148,6 +158,12 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     last_step: i64,
     /// Set by the service control handler on a power-resume event.
     resume: Arc<AtomicBool>,
+    /// Samples that could not be sent, flushed in order after the next success (P3-10.1/2).
+    queue: Option<OfflineQueue>,
+    /// What the server last said about limits and titles, for enforcing offline (P3-10.3).
+    cache: LimitCache,
+    cache_store: Option<Box<dyn BlobStore>>,
+    cache_saved_at: i64,
 }
 
 impl<T: Transport, C: Clock + Clone, N: NonceSource> std::fmt::Debug for Runner<'_, T, C, N> {
@@ -184,6 +200,10 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             last_error: String::new(),
             last_step: now,
             resume: Arc::new(AtomicBool::new(false)),
+            queue: None,
+            cache: LimitCache::default(),
+            cache_store: None,
+            cache_saved_at: 0,
         }
     }
 
@@ -192,6 +212,57 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     pub fn with_resume_flag(mut self, flag: Arc<AtomicBool>) -> Self {
         self.resume = flag;
         self
+    }
+
+    /// Queue unsent samples and keep enforcing from the cache while the server is unreachable
+    /// (P3-10). The cache is loaded from `cache_store`; an unreadable one is logged and ignored.
+    #[must_use]
+    pub fn with_offline(mut self, queue: OfflineQueue, cache_store: Box<dyn BlobStore>) -> Self {
+        match cache_store.load() {
+            Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
+                Ok(c) => self.cache = c,
+                Err(e) => log::warn!("limit cache is corrupt, ignoring it: {e}"),
+            },
+            Ok(None) => {}
+            Err(e) => log::warn!("limit cache unreadable, ignoring it: {e}"),
+        }
+        self.queue = Some(queue);
+        self.cache_store = Some(cache_store);
+        self
+    }
+
+    /// The offline feature (queue and cache) is configured; without it the plain offline rule
+    /// of CB-102 applies.
+    fn offline_enabled(&self) -> bool {
+        self.cache_store.is_some()
+    }
+
+    /// Samples waiting for the server.
+    pub fn queued_samples(&self) -> usize {
+        self.queue.as_ref().map_or(0, OfflineQueue::len)
+    }
+
+    /// Write the cache now (the loop writes it at most once a minute while online).
+    pub fn flush_state(&mut self) {
+        self.persist_cache(self.clock.now(), true);
+    }
+
+    fn persist_cache(&mut self, now: i64, force: bool) {
+        let Some(store) = &self.cache_store else {
+            return;
+        };
+        if !force && now - self.cache_saved_at < CACHE_SAVE_INTERVAL_SECONDS {
+            return;
+        }
+        self.cache_saved_at = now;
+        match serde_json::to_vec(&self.cache) {
+            Ok(bytes) => {
+                if let Err(e) = store.save(&bytes) {
+                    log::warn!("cannot save the limit cache: {e}");
+                }
+            }
+            Err(e) => log::warn!("cannot serialize the limit cache: {e}"),
+        }
     }
 
     /// Show dialogs (and close windows) through the session helpers.
@@ -223,6 +294,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 break;
             }
         }
+        self.flush_state();
     }
 
     /// One iteration: refresh the configuration and sample when due, then advance the doom
@@ -270,6 +342,8 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         match self.api.config(&account.sid) {
             Ok(resp) => {
                 self.next_config_at = now + CONFIG_REFRESH_SECONDS;
+                self.cache
+                    .record_status(now, &account.sid, resp.account.status);
                 self.apply_config(&resp);
             }
             Err(e) => {
@@ -327,6 +401,11 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             }
         };
         let request = self.build_request(account, &windows);
+        // Older samples go first, so the server records them in time order (CB-212).
+        if let Err(e) = self.flush_queue(now) {
+            self.enqueue(&request, now);
+            return self.on_rx_failure(&e, &windows, now);
+        }
         let outcome = self
             .api
             .rx(&request)
@@ -334,10 +413,110 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         match outcome {
             Ok(resp) => {
                 self.last_error.clear();
+                self.remember(now, &request.account.sid, &resp, &windows);
                 let limits = to_limit_statuses(&resp, &windows);
                 self.enforcer.on_sample(&windows, &limits)
             }
-            Err(e) => self.on_rx_failure(&e, &windows, now),
+            Err(e) => {
+                self.enqueue(&request, now);
+                self.on_rx_failure(&e, &windows, now)
+            }
+        }
+    }
+
+    /// Keep what the answer says for offline enforcement (CB-201).
+    fn remember(&mut self, now: i64, sid: &str, resp: &RxResponse, windows: &[Window]) {
+        if !self.offline_enabled() {
+            return;
+        }
+        let limits = resp
+            .limits
+            .iter()
+            .map(|l| CachedLimit {
+                id: l.id,
+                name: l.name.clone(),
+                locked: l.locked,
+                remaining: l.remaining_seconds,
+                total: l.total_seconds,
+                current_slot: slot_text(l.current_slot.as_ref()),
+                next_slot: slot_text(l.next_slot.as_ref()),
+            })
+            .collect();
+        let titles = windows
+            .iter()
+            .zip(&resp.windows)
+            .map(|(w, wl)| (w.title.clone(), wl.limit_ids.clone()))
+            .collect();
+        self.cache
+            .record_rx(now, sid, resp.account.status, limits, titles);
+        self.persist_cache(now, false);
+    }
+
+    /// Queue the sample that could not be sent. Accounts the server does not track are not
+    /// queued: it would record nothing for them (CB-203).
+    fn enqueue(&mut self, request: &RxRequest, now: i64) {
+        let untracked = self
+            .cache
+            .status(&request.account.sid, now)
+            .is_some_and(|s| s != AccountStatus::Mapped);
+        if untracked {
+            return;
+        }
+        if let Some(q) = &mut self.queue {
+            q.push(
+                QueuedSample {
+                    ts: now,
+                    account: request.account.clone(),
+                    windows: request.windows.clone(),
+                },
+                now,
+            );
+        }
+    }
+
+    /// Send the queued samples in batches, oldest first (P3-10.2). `Ok` when the queue is empty.
+    /// A batch the server refuses for good (`400`/`413`: skew, too old, malformed) is dropped
+    /// with a log entry so it cannot block the queue forever (CB-216); any other failure keeps
+    /// the batch, with its key, for the next attempt (CB-212).
+    fn flush_queue(&mut self, now: i64) -> Result<(), ApiError> {
+        for _ in 0..MAX_BATCHES_PER_STEP {
+            let Some(queue) = self.queue.as_mut() else {
+                return Ok(());
+            };
+            let Some(batch) = queue.next_batch(&self.last_error, now) else {
+                return Ok(());
+            };
+            let n = batch.samples.len();
+            match self.api.rx_batch(&batch) {
+                Ok(_) => {
+                    log::info!(
+                        "sent {n} queued sample(s) (batch {})",
+                        batch.idempotency_key
+                    );
+                    self.last_error.clear();
+                }
+                Err(ApiError::Rejected {
+                    status,
+                    code,
+                    message,
+                    ..
+                }) if status == 400 || status == 413 => {
+                    log::warn!(
+                        "server refused a batch of {n} sample(s) ({code}: {message}); dropped"
+                    );
+                    self.last_error = one_line(&format!("batch dropped: {code}"));
+                }
+                Err(e) => return Err(e),
+            }
+            if let Some(q) = self.queue.as_mut() {
+                q.ack();
+            }
+        }
+        match &self.queue {
+            Some(q) if !q.is_empty() => Err(ApiError::Malformed(
+                "offline queue not drained yet".to_owned(),
+            )),
+            _ => Ok(()),
         }
     }
 
@@ -372,7 +551,21 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 .min(MAX_RETRY_AFTER_SECONDS);
             self.next_sample_at = self.next_sample_at.max(now + secs);
         }
-        self.enforcer.on_failure(windows)
+        // Enforce from the cache while offline (CB-202..CB-206); without a usable entry the
+        // plain offline rule applies (CB-102).
+        let sid = self.current_sid.clone().unwrap_or_default();
+        let cached = if self.offline_enabled() {
+            self.cache.evaluate(now, &sid, windows)
+        } else {
+            None
+        };
+        match cached {
+            Some(ev) => {
+                self.persist_cache(now, true);
+                self.enforcer.on_cached(windows, &ev.limits, &ev.unknown)
+            }
+            None => self.enforcer.on_failure(windows),
+        }
     }
 
     /// True if the helper of the current account took the action.

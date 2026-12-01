@@ -22,6 +22,8 @@ host reverse proxy (TLS, basic auth) -> 127.0.0.1:8081 wyt-web (nginx) -> wyt-ph
 | `wyt-assets.container` | one-shot copy of `public/` from the image into `wyt-public` |
 | `wyt-php.container`, `wyt-web.container` | the application |
 | `wyt-prune.container`, `wyt-prune.timer` | daily `php bin/prune.php` (03:10): expired sessions, retention pruning |
+| `wyt-report.container`, `wyt-report.timer` | weekly report email (Mondays 07:00); needs SMTP settings and the `wyt-smtp-password` secret |
+| `wyt-alerts.container`, `wyt-alerts.timer` | `php bin/evaluate-alerts.php` every 10 minutes: offline alerts, email digest |
 | `wyt-backup.container`, `wyt-backup.timer`, `backup.sh` | daily `mysqldump` (03:30), 14 days kept |
 | `wyt.env.example` | non-secret settings |
 | `../nginx/default.conf.template` | nginx config template (copied next to the units on install) |
@@ -47,6 +49,8 @@ cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container \
 loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user start wyt-web.service wyt-prune.timer wyt-backup.timer
+# Optional, after configuring SMTP_* / MAIL_* in wyt.env and creating the wyt-smtp-password secret:
+# systemctl --user start wyt-report.timer wyt-alerts.timer
 ```
 
 `wyt-web` pulls in `wyt-php`, `wyt-assets` and `wyt-migrate`; `wyt-migrate` pulls in `wyt-db`.

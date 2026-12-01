@@ -18,6 +18,8 @@
             {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
         </header>
         <main id="main-content">
+        {% include 'alerts-banner.twig' %}
+        <p class="help-text"><a href="/report">Weekly report</a> &middot; <a href="/alerts">Alerts</a></p>
         <section class="welcome-panel">
             <div>
                 <p class="eyebrow eyebrow-dark">GETTING STARTED</p>

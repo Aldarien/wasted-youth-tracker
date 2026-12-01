@@ -10,7 +10,7 @@ class DatabaseInitializer
     public const TABLES = [
         'users', 'classes', 'activity', 'classification', 'limits', 'mappings', 'limit_config',
         'user_config', 'global_config', 'overrides', 'parents', 'devices', 'enrollment_tokens',
-        'device_accounts', 'request_nonces', 'login_attempts', 'audit_log', 'sessions',
+        'device_accounts', 'request_nonces', 'login_attempts', 'audit_log', 'sessions', 'alerts',
     ];
 
     public function __construct(
@@ -244,6 +244,23 @@ class DatabaseInitializer
             . 'expires_at BIGINT NOT NULL, '
             . 'PRIMARY KEY (id), '
             . 'KEY sessions_expires (expires_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        // Raised alerts. condition_key is unique: re-evaluating a condition that already raised an
+        // alert (same limit and day, same device outage) is a no-op, so evaluation is idempotent
+        // and cheap (one INSERT IGNORE). emailed_at NULL = still to be sent by bin/evaluate-alerts.php.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS alerts ('
+            . 'id BIGINT NOT NULL AUTO_INCREMENT, '
+            . 'type VARCHAR(32) NOT NULL, '
+            . 'condition_key VARCHAR(190) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'message VARCHAR(512) NOT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'acknowledged_at BIGINT DEFAULT NULL, '
+            . 'emailed_at BIGINT DEFAULT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'UNIQUE KEY alerts_condition (condition_key), '
+            . 'KEY alerts_created (created_at) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();

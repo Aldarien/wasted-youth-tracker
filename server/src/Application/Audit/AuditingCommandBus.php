@@ -19,7 +19,7 @@ use Zieren\WYT\Domain\Clock;
 final class AuditingCommandBus extends CommandBus
 {
     /** @var list<class-string<Command>> */
-    private const NOT_AUDITED = [LoginCommand::class];
+    private const NOT_AUDITED = [LoginCommand::class, \Zieren\WYT\Application\Command\EvaluateAlertsCommand::class];
 
     public function __construct(
         private readonly CommandBus $inner,

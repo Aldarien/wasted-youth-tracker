@@ -12,6 +12,7 @@ pub mod keys;
 pub mod logging;
 pub mod paths;
 pub mod pipe;
+pub mod queue;
 pub mod runner;
 pub mod sessions;
 pub mod skew;

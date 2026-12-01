@@ -1,0 +1,46 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wyt-alerts
+spec:
+  # Every 10 minutes: device-offline alerts and the email digest of pending alerts.
+  # Email needs SMTP_HOST, MAIL_FROM and MAIL_TO in the wyt-config ConfigMap
+  # (patch it in your overlay) and, with SMTP auth, SMTP_PASSWORD in the wyt-secrets Secret.
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: alerts
+              image: ghcr.io/aldarien/wasted-youth-tracker
+              command: ["php", "bin/evaluate-alerts.php"]
+              envFrom:
+                - configMapRef: { name: wyt-config }
+              env:
+                - name: DB_PASS
+                  valueFrom: { secretKeyRef: { name: wyt-secrets, key: DB_PASS } }
+                - name: SMTP_PASSWORD
+                  valueFrom: { secretKeyRef: { name: wyt-secrets, key: SMTP_PASSWORD, optional: true } }
+              resources:
+                requests: { cpu: 20m, memory: 64Mi }
+                limits: { memory: 192Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - { name: tmp, emptyDir: {} }
