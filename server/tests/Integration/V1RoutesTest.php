@@ -10,14 +10,14 @@ final class V1RoutesTest extends TestCase
 {
     private static ?App $app = null;
 
-    public function testEnrollIsStubbedWithJsonError(): void
+    public function testEnrollRejectsEmptyBodyWithJsonError(): void
     {
         $response = $this->app()->handle(new ServerRequest('POST', '/v1/enroll'));
 
-        $this->assertSame(501, $response->getStatusCode());
+        $this->assertSame(400, $response->getStatusCode());
         $this->assertStringStartsWith('application/json', $response->getHeaderLine('Content-Type'));
         $body = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('not_implemented', $body['error']['code']);
+        $this->assertSame('invalid_request', $body['error']['code']);
     }
 
     public function testConfigDelegatesToLegacyServiceAndRejectsMissingUser(): void
