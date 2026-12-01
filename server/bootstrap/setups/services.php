@@ -20,15 +20,20 @@ return [
         create(\Zieren\WYT\Infrastructure\Health\StartupHealthCheck::class)
             ->constructor(
                 get(EnvironmentConfig::class),
-                get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)
+                get(\Zieren\WYT\Infrastructure\Persistence\Connection::class),
+                get('runtime.directories')
             ),
 
     Twig::class => static function (
         \Zieren\WYT\Infrastructure\Config\AuthMode $authMode,
-        \Zieren\WYT\Application\Service\CsrfTokenService $csrf
+        \Zieren\WYT\Application\Service\CsrfTokenService $csrf,
+        \Psr\Container\ContainerInterface $container
     ): Twig {
+        $twigCache = $container->get('twig.cache');
         $twig = Twig::create(__DIR__ . '/../../resources/views', [
-            'cache' => false,
+            'cache' => $twigCache,
+            // Templates are baked into the image, but stay correct for the dev bind mount.
+            'auto_reload' => true,
         ]);
         $twig->getEnvironment()->addGlobal('authMode', $authMode->value);
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
@@ -40,8 +45,43 @@ return [
         return \Zieren\WYT\Infrastructure\Config\AuthMode::fromConfig($config);
     },
 
+    // Nothing under the application directory is written at runtime (the container root filesystem
+    // is read-only): file logs and the Twig cache default to the system temp directory.
+    // An explicitly empty LOG_DIRECTORY disables file logging (stderr only); an empty
+    // TWIG_CACHE_DIR disables the template cache.
     'log.directory' => static function (EnvironmentConfig $config): string {
-        return $config->getString('LOG_DIRECTORY') ?? __DIR__ . '/../../logs';
+        return $config->getString('LOG_DIRECTORY') ?? sys_get_temp_dir() . '/wyt/logs';
+    },
+
+    'twig.cache' => static function (EnvironmentConfig $config): string|false {
+        $directory = $config->getString('TWIG_CACHE_DIR') ?? sys_get_temp_dir() . '/wyt/twig';
+        return $directory === '' ? false : $directory;
+    },
+
+    'session.driver' => static function (EnvironmentConfig $config): string {
+        $driver = strtolower($config->getString('SESSION_DRIVER', 'file') ?? 'file');
+        if (!in_array($driver, ['file', 'database'], true)) {
+            throw new \RuntimeException('SESSION_DRIVER must be "file" or "database", got: ' . $driver);
+        }
+        return $driver;
+    },
+
+    // Directories the process must be able to write to; checked at startup (StartupHealthCheck).
+    'runtime.directories' => static function (\Psr\Container\ContainerInterface $container): array {
+        $logDirectory = $container->get('log.directory');
+        $twigCache = $container->get('twig.cache');
+        $sessionDriver = $container->get('session.driver');
+        $directories = [];
+        if ($logDirectory !== '') {
+            $directories['LOG_DIRECTORY'] = $logDirectory;
+        }
+        if ($twigCache !== false) {
+            $directories['TWIG_CACHE_DIR'] = $twigCache;
+        }
+        if ($sessionDriver === 'file') {
+            $directories['session.save_path'] = session_save_path() ?: sys_get_temp_dir();
+        }
+        return $directories;
     },
 
     'http.force_https' => static function (EnvironmentConfig $config): bool {
@@ -53,11 +93,10 @@ return [
     },
 
     LoggerInterface::class => static function (EnvironmentConfig $config): LoggerInterface {
-        $logDirectory = $config->getString('LOG_DIRECTORY') ?? __DIR__ . '/../../logs';
-        if (!is_dir($logDirectory)) {
-            if (!mkdir($logDirectory, 0750, true) && !is_dir($logDirectory)) {
-                throw new \RuntimeException('Unable to create log directory: ' . $logDirectory);
-            }
+        $logDirectory = $config->getString('LOG_DIRECTORY') ?? sys_get_temp_dir() . '/wyt/logs';
+        // Not fatal here: StartupHealthCheck reports an unusable directory with a clear message.
+        if ($logDirectory !== '' && !is_dir($logDirectory)) {
+            @mkdir($logDirectory, 0750, true);
         }
 
         $logLevelName = strtoupper($config->getString('LOG_LEVEL') ?? 'INFO');
@@ -68,7 +107,7 @@ return [
         }
 
         $maxFiles = $config->getPositiveInt('LOG_MAX_FILES', 14);
-        $logToStderr = $config->getBool('LOG_STDERR', true);
+        $logToStderr = $config->getBool('LOG_STDERR', true) || $logDirectory === '';
 
         $formatter = new JsonFormatter(
             JsonFormatter::BATCH_MODE_NEWLINES,
@@ -78,16 +117,18 @@ return [
         );
         $logger = new Logger('wasted-youth-tracker');
         $logger->pushProcessor(new SensitiveDataProcessor());
-        $fileHandler = new RotatingFileHandler(
-            $logDirectory . '/application.log',
-            $maxFiles,
-            $logLevel,
-            true,
-            null,
-            true
-        );
-        $fileHandler->setFormatter($formatter);
-        $logger->pushHandler(new WhatFailureGroupHandler([$fileHandler]));
+        if ($logDirectory !== '') {
+            $fileHandler = new RotatingFileHandler(
+                $logDirectory . '/application.log',
+                $maxFiles,
+                $logLevel,
+                true,
+                null,
+                true
+            );
+            $fileHandler->setFormatter($formatter);
+            $logger->pushHandler(new WhatFailureGroupHandler([$fileHandler]));
+        }
 
         if ($logToStderr) {
             $stderrHandler = new StreamHandler('php://stderr', $logLevel);
@@ -623,8 +664,24 @@ return [
     \Zieren\WYT\Domain\Security\PasswordHasherInterface::class =>
         create(\Zieren\WYT\Infrastructure\Security\PasswordHasher::class),
 
+    \Zieren\WYT\Infrastructure\Persistence\DatabaseSessionHandler::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\DatabaseSessionHandler::class)
+            ->constructor(
+                get(\Zieren\WYT\Infrastructure\Persistence\Connection::class),
+                get(\Zieren\WYT\Domain\Clock::class),
+                \Zieren\WYT\Infrastructure\Http\NativeParentSession::LIFETIME_SECONDS
+            ),
+
+    \Zieren\WYT\Domain\Repository\SessionPruningInterface::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\DatabaseSessionHandler::class),
+
     \Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class =>
-        create(\Zieren\WYT\Infrastructure\Http\NativeParentSession::class),
+        static function (\Psr\Container\ContainerInterface $container) {
+            $handler = $container->get('session.driver') === 'database'
+                ? $container->get(\Zieren\WYT\Infrastructure\Persistence\DatabaseSessionHandler::class)
+                : null;
+            return new \Zieren\WYT\Infrastructure\Http\NativeParentSession($handler);
+        },
 
     \Zieren\WYT\Application\Command\CreateFirstParentHandler::class =>
         create(\Zieren\WYT\Application\Command\CreateFirstParentHandler::class)
