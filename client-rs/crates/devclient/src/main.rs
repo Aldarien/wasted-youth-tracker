@@ -289,6 +289,7 @@ fn cmd_enroll(args: &Args) -> Outcome {
     let probe = ServiceConfig {
         server_url: server.clone(),
         device_id: None,
+        helper_path: None,
     };
     let (origin, _) = probe.origin_and_prefix();
     let config_path = dir.join(CONFIG_FILE);
