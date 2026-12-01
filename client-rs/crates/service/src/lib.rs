@@ -21,6 +21,8 @@ pub mod win_account;
 #[cfg(windows)]
 pub mod win_desktop;
 #[cfg(windows)]
+pub mod win_pipe;
+#[cfg(windows)]
 pub mod win_service;
 #[cfg(windows)]
 pub mod win_store;
