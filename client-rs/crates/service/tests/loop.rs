@@ -393,3 +393,98 @@ fn clock_skew_is_corrected_from_the_servers_answer() {
     // The later rx keeps the corrected time.
     assert_eq!(reqs[2].header("X-WYT-Timestamp"), Some("1767225900"));
 }
+
+fn first_notice(actions: &[(i64, Action)], origin: i64) -> Option<i64> {
+    actions
+        .iter()
+        .find(|(_, a)| *a == Action::OfflineNotice)
+        .map(|(t, _)| t - origin)
+}
+
+#[test]
+fn standby_gap_is_not_offline_time_and_failures_after_resume_are_tolerated() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    // Config and one sample succeed; the network is down from then on (e.g. just after wake-up).
+    let mut r = runner(
+        vec![ok(&config_json(15)), ok(&rx_json(1500, 1))],
+        &clock,
+        vec![vec![5; 16]],
+        &d,
+        &a,
+    );
+    run_for(&mut r, &clock, 10);
+    clock.advance(7_200); // two hours of standby
+    let resumed_at = clock.now();
+    let actions = run_for(&mut r, &clock, 120);
+    // Without the resume handling the second failure (15 s later) would doom everything.
+    // Now the grace period is measured from the wake-up: failures at +0, +15, +30, +45, +60
+    // are tolerated, +75 is the first beyond 60 s.
+    assert_eq!(first_notice(&actions, resumed_at), Some(75));
+}
+
+#[test]
+fn a_single_failure_after_resume_followed_by_success_dooms_nothing() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    let script = vec![
+        ok(&config_json(15)),
+        ok(&rx_json(1500, 1)),
+        Err(TransportError("network unreachable".into())), // first request after wake-up
+        ok(&rx_json(1500, 1)),
+    ];
+    let mut r = runner(script, &clock, vec![vec![5; 16]], &d, &a);
+    run_for(&mut r, &clock, 10);
+    clock.advance(3_600);
+    let actions = run_for(&mut r, &clock, 40);
+    assert!(actions.is_empty(), "{actions:?}");
+    let rx = r
+        .api()
+        .transport()
+        .requests
+        .iter()
+        .filter(|q| q.path == "/v1/rx")
+        .count();
+    // t=0 ok; after wake-up: fail, ok, then a lone failure (script dry) - all tolerated.
+    assert_eq!(rx, 4);
+}
+
+#[test]
+fn power_resume_event_samples_immediately_and_restarts_the_offline_clock() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    let mut r = runner(
+        vec![ok(&config_json(15)), ok(&rx_json(1500, 1))],
+        &clock,
+        vec![vec![5; 16]],
+        &d,
+        &a,
+    );
+    let flag = r.resume_flag();
+    let origin = clock.now();
+    run_for(&mut r, &clock, 20); // rx ok at 0, failures at 15
+    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    let actions = run_for(&mut r, &clock, 120); // flag seen at t=20: immediate sample, reset
+    let rx_times = r.api().transport().requests.len();
+    assert!(rx_times >= 4);
+    // Offline time counts from the event at +20: failures +20, +35, +50, +65, +80 tolerated,
+    // +95 is the first beyond 60 s.
+    assert_eq!(first_notice(&actions, origin), Some(95));
+}
+
+#[test]
+fn normal_iterations_do_not_look_like_a_resume() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    let mut r = runner(
+        vec![ok(&config_json(15)), ok(&rx_json(1500, 1))],
+        &clock,
+        vec![vec![5; 16]],
+        &d,
+        &a,
+    );
+    let origin = clock.now();
+    let actions = run_for(&mut r, &clock, 120);
+    // Plain outage, no standby: the notice comes at +75 as in the offline test above.
+    assert_eq!(first_notice(&actions, origin), Some(75));
+}

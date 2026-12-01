@@ -5,7 +5,9 @@
 //! clock), so the whole loop runs on any platform with fakes. [`Runner::step`] is one iteration
 //! of about one second: it samples when due and always advances the doom timers.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use wyt_core::protocol::{AccountRef, ConfigResponse, RxRequest, RxResponse, RxWindow, Slot};
@@ -28,6 +30,10 @@ pub const CONFIG_RETRY_SECONDS: i64 = 30;
 const MAX_RETRY_AFTER_SECONDS: i64 = 300;
 /// `last_error` sent to the server is cut to this many characters.
 const MAX_LAST_ERROR: usize = 300;
+/// A pause between two iterations longer than `2 * sample_interval + RESUME_SLACK_SECONDS` of
+/// wall-clock time means the machine slept (an iteration normally takes about a second, and a
+/// request at most its timeout).
+pub const RESUME_SLACK_SECONDS: i64 = 60;
 
 /// Everything the loop needs from the operating system's desktop, as one object-safe trait.
 /// Blanket-implemented for anything that provides the platform traits (`Win32*`, `FakeDesktop`).
@@ -119,6 +125,10 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     next_sample_at: i64,
     next_config_at: i64,
     last_error: String,
+    /// Wall-clock time of the previous iteration, to detect standby by the jump.
+    last_step: i64,
+    /// Set by the service control handler on a power-resume event.
+    resume: Arc<AtomicBool>,
 }
 
 impl<T: Transport, C: Clock + Clone, N: NonceSource> std::fmt::Debug for Runner<'_, T, C, N> {
@@ -151,7 +161,15 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             next_sample_at: now,
             next_config_at: now,
             last_error: String::new(),
+            last_step: now,
+            resume: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Flag that tells the loop the machine just resumed from standby. Share it with the
+    /// power-event handler; the loop clears it.
+    pub fn resume_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.resume)
     }
 
     pub fn config(&self) -> &Config {
@@ -176,6 +194,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     /// timers. Returns the actions that were emitted (and already executed).
     pub fn step(&mut self) -> Vec<Action> {
         let now = self.clock.now();
+        self.detect_resume(now);
         if now >= self.next_config_at {
             self.refresh_config(now);
         }
@@ -187,6 +206,22 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         actions.extend(self.enforcer.tick(&Lookup(self.desktop)));
         self.execute(&actions);
         actions
+    }
+
+    /// Standby/hibernation handling (P3-6.5). Either the power event fired or the wall clock
+    /// jumped. The offline measurement restarts from now, so the first requests after the wake-up
+    /// (the network is usually not up yet) cannot doom anything, and the next sample is taken
+    /// right away instead of waiting out the old schedule.
+    fn detect_resume(&mut self, now: i64) {
+        let gap = now - self.last_step;
+        self.last_step = now;
+        let limit = 2 * self.config.sample_interval_seconds.max(1) + RESUME_SLACK_SECONDS;
+        let signalled = self.resume.swap(false, Ordering::SeqCst);
+        if signalled || gap > limit {
+            log::info!("resume from standby detected (signal: {signalled}, gap: {gap}s)");
+            self.enforcer.on_resume();
+            self.next_sample_at = now;
+        }
     }
 
     fn refresh_config(&mut self, now: i64) {
