@@ -18,6 +18,16 @@ pub enum AccountStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct AccountState {
     pub status: AccountStatus,
+    /// Only for `unassigned` accounts in `/v1/config`: the daily allowance the client enforces
+    /// itself, because the server records nothing for such an account.
+    #[serde(default)]
+    pub default_limit: Option<DefaultLimit>,
+}
+
+/// `account.default_limit` of an `unassigned` account (`docs/api/v1.md` section 4.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct DefaultLimit {
+    pub daily_seconds: i64,
 }
 
 /// `POST /v1/enroll` request body.
@@ -272,6 +282,15 @@ mod tests {
         assert_eq!(r.settings.sample_interval_seconds, None);
         assert!(r.ignore_processes.is_empty());
         assert!(r.watch_processes.is_empty());
+    }
+
+    #[test]
+    fn default_limit_of_an_unassigned_account_parses() {
+        let r: ConfigResponse = serde_json::from_str(
+            r#"{"server_time":1,"account":{"status":"unassigned","default_limit":{"daily_seconds":1800}}}"#,
+        )
+        .unwrap();
+        assert_eq!(r.account.default_limit.unwrap().daily_seconds, 1800);
     }
 
     #[test]

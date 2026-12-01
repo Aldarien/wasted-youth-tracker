@@ -76,9 +76,84 @@ pub struct Evaluation {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LimitCache {
     accounts: BTreeMap<String, AccountCache>,
+    /// Time used today of the default allowance of `unassigned` accounts (CB-300).
+    #[serde(default)]
+    allowance: BTreeMap<String, AllowanceUse>,
+}
+
+/// Id of the synthetic limit that stands for the default allowance of an `unassigned` account.
+/// Server limits have positive ids, so it never collides (CB-301).
+pub const DEFAULT_LIMIT_ID: u32 = 0;
+/// Name of that limit in the dialogs.
+pub const DEFAULT_LIMIT_NAME: &str = "Default allowance";
+const SECONDS_PER_DAY: i64 = 86_400;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct AllowanceUse {
+    /// Local day number the usage belongs to.
+    day: i64,
+    used: i64,
+    /// When usage was last accounted (0: never since the start of the process).
+    last: i64,
 }
 
 impl LimitCache {
+    /// The default allowance of an `unassigned` account as a limit (CB-300..CB-303): `daily`
+    /// seconds per local day, used up by every sample interval in which `windows` is not empty.
+    /// The usage is kept here so a restart does not hand out a fresh allowance. `utc_offset` is
+    /// the local offset in seconds, to find the day boundary.
+    pub fn default_allowance(
+        &mut self,
+        now: i64,
+        sid: &str,
+        utc_offset: i64,
+        daily: i64,
+        windows: &[Window],
+    ) -> LimitStatus {
+        let day = (now + utc_offset).div_euclid(SECONDS_PER_DAY);
+        let entry = self
+            .allowance
+            .entry(sid.to_owned())
+            .or_insert(AllowanceUse {
+                day,
+                used: 0,
+                last: 0,
+            });
+        if entry.day != day {
+            *entry = AllowanceUse {
+                day,
+                used: 0,
+                last: 0,
+            };
+        }
+        if !windows.is_empty() && entry.last > 0 {
+            entry.used += (now - entry.last).clamp(0, MAX_STEP_SECONDS);
+        }
+        entry.last = now;
+        let used = entry.used;
+        while self.allowance.len() > MAX_CACHED_ACCOUNTS {
+            let oldest = self
+                .allowance
+                .iter()
+                .min_by_key(|(_, a)| a.last)
+                .map(|(k, _)| k.clone());
+            match oldest {
+                Some(k) => self.allowance.remove(&k),
+                None => break,
+            };
+        }
+        LimitStatus {
+            id: DEFAULT_LIMIT_ID,
+            locked: false,
+            remaining: daily - used,
+            total: daily,
+            current_slot: String::new(),
+            next_slot: String::new(),
+            name: DEFAULT_LIMIT_NAME.to_owned(),
+            titles: windows.iter().map(|w| w.title.clone()).collect(),
+        }
+    }
+
     /// Mapping state of `sid` as last reported by the server, if known and not expired.
     pub fn status(&self, sid: &str, now: i64) -> Option<AccountStatus> {
         self.fresh(sid, now).map(|a| a.status)
@@ -366,6 +441,58 @@ mod tests {
             c.record_status(10 + i as i64, &format!("S-{i}"), AccountStatus::Mapped);
         }
         assert_eq!(c.accounts.len(), MAX_CACHED_ACCOUNTS);
+    }
+
+    #[test]
+    fn cb300_default_allowance_counts_only_intervals_with_windows() {
+        let mut c = LimitCache::default();
+        let w = [window("Game")];
+        let at = |c: &mut LimitCache, t: i64, w: &[Window]| {
+            c.default_allowance(t, SID, 0, 1800, w).remaining
+        };
+        assert_eq!(at(&mut c, 1000, &w), 1800, "first sample counts nothing");
+        assert_eq!(at(&mut c, 1015, &w), 1785);
+        assert_eq!(at(&mut c, 1030, &[]), 1785, "no window, no usage");
+        assert_eq!(at(&mut c, 1045, &w), 1770);
+        // Accounts never share the allowance.
+        let other = c.default_allowance(1045, "S-other", 0, 1800, &w);
+        assert_eq!(other.remaining, 1800);
+        assert_eq!(other.id, DEFAULT_LIMIT_ID);
+        assert_eq!(other.titles, ["Game"]);
+    }
+
+    #[test]
+    fn cb301_default_allowance_starts_over_on_a_new_local_day_and_survives_a_restart() {
+        let mut c = LimitCache::default();
+        let w = [window("Game")];
+        // 23:59:00 local with a +1 h offset is 22:59:00 UTC.
+        let late = 86_400 - 3600 - 60;
+        c.default_allowance(late, SID, 3600, 600, &w);
+        assert_eq!(
+            c.default_allowance(late + 30, SID, 3600, 600, &w).remaining,
+            570
+        );
+        let mut back: LimitCache =
+            serde_json::from_slice(&serde_json::to_vec(&c).unwrap()).unwrap();
+        // The saved usage and time of the last sample come back with the cache.
+        assert_eq!(
+            back.default_allowance(late + 40, SID, 3600, 600, &w)
+                .remaining,
+            560
+        );
+        // 00:00:10 local on the next day.
+        assert_eq!(
+            back.default_allowance(late + 70, SID, 3600, 600, &w)
+                .remaining,
+            600
+        );
+    }
+
+    #[test]
+    fn cb302_default_allowance_of_zero_is_time_up_at_once() {
+        let mut c = LimitCache::default();
+        let l = c.default_allowance(1000, SID, 0, 0, &[window("Game")]);
+        assert!(l.remaining <= 0);
     }
 
     #[test]
