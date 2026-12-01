@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# End-to-end "walking skeleton" (milestone M2): the Rust client library talks over real HTTP to
+# the production server image, everything disposable, on Linux or Git Bash with Docker.
+# See docs/e2e.md. Usage: e2e/run.sh            (KEEP=1 leaves the containers for debugging)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export MSYS_NO_PATHCONV=1
+
+S="${E2E_SUFFIX:-$$-$RANDOM}"
+NET="wyte2e-net-$S"; DB="wyte2e-db-$S"; PHP="wyte2e-php-$S"; WEB="wyte2e-web-$S"
+VOL_PUBLIC="wyte2e-public-$S"; VOL_TARGET="wyte2e-target-$S"; VOL_DATA="wyte2e-data-$S"
+IMG="wyte2e-prod:$S"
+PW="throwaway-$S"
+RUST_IMAGE="${RUST_IMAGE:-rust:1}"
+HARDEN=(--read-only --tmpfs /tmp --cap-drop=ALL --security-opt no-new-privileges)
+HOST_PWD="$(pwd -W 2>/dev/null || pwd)"
+JAR="$(mktemp)"; ENVF="$(mktemp)"
+PASS=0; FAIL=0
+
+cleanup() {
+  rc=$?
+  if [ -n "${KEEP:-}" ]; then echo "KEEP set: leaving $WEB (network $NET)"; return; fi
+  rm -f "$JAR" "$ENVF"
+  docker rm -f "$WEB" "$PHP" "$DB" >/dev/null 2>&1 || true
+  docker network rm "$NET" >/dev/null 2>&1 || true
+  docker volume rm "$VOL_PUBLIC" "$VOL_TARGET" "$VOL_DATA" >/dev/null 2>&1 || true
+  docker image rm "$IMG" >/dev/null 2>&1 || true
+  exit $rc
+}
+trap cleanup EXIT
+
+step() { printf '\n== %s\n' "$*"; }
+check() { # check "description" command...   (command succeeds => pass)
+  local d="$1"; shift
+  if "$@" >/dev/null 2>&1; then PASS=$((PASS+1)); echo "  PASS  $d"; else FAIL=$((FAIL+1)); echo "  FAIL  $d"; fi
+}
+has() { printf '%s' "$1" | grep -qF -- "$2"; }
+sql() { docker exec -i -e MYSQL_PWD="$PW" "$DB" mysql -N -B -uwyt wasted_youth_tracker -e "$1"; }
+
+# --- host path of ENVF for docker --env-file (Git Bash needs a Windows path)
+ENVF_ARG="$ENVF"; command -v cygpath >/dev/null 2>&1 && ENVF_ARG="$(cygpath -w "$ENVF")"
+
+step "build the production server image and the devclient"
+docker build -q --target production -t "$IMG" server >/dev/null
+docker volume create "$VOL_TARGET" >/dev/null
+CARGO_CACHE=()
+[ -z "${E2E_CARGO_CACHE:-}" ] || CARGO_CACHE=(-v "$E2E_CARGO_CACHE:/usr/local/cargo/registry")
+docker run --rm "${CARGO_CACHE[@]}" -v "$HOST_PWD:/w:ro" -v "$VOL_TARGET:/t" -e CARGO_TARGET_DIR=/t \
+  -w /w/client-rs "$RUST_IMAGE" cargo build -p wyt-devclient --locked --quiet
+echo "built"
+
+step "start MySQL, migrate, publish assets, start php-fpm and nginx (same hardening as deploy/)"
+# Environment: deploy/quadlet/wyt.env.example with DB_HOST pointing at the throwaway database.
+grep -vE '^\s*(#|$)' deploy/quadlet/wyt.env.example | sed "s/^DB_HOST=.*/DB_HOST=$DB/" > "$ENVF"
+echo "DB_PASS=$PW" >> "$ENVF"
+sed -i 's/^FORCE_HTTPS=.*/FORCE_HTTPS=false/' "$ENVF"   # TLS is terminated in front in production
+
+docker network create "$NET" >/dev/null
+docker volume create "$VOL_PUBLIC" >/dev/null
+docker volume create "$VOL_DATA" >/dev/null
+docker run -d --name "$DB" --network "$NET" -e MYSQL_ROOT_PASSWORD="$PW" \
+  -e MYSQL_DATABASE=wasted_youth_tracker -e MYSQL_USER=wyt -e MYSQL_PASSWORD="$PW" mysql:8.0 >/dev/null
+ready=0
+for _ in $(seq 1 60); do
+  if sql 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
+  sleep 2
+done
+[ "$ready" = 1 ] || { echo "MySQL not ready" >&2; exit 1; }
+
+docker run --rm --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" php bin/migrate.php
+docker run --rm "${HARDEN[@]}" -v "$VOL_PUBLIC:/srv/public" "$IMG" sh -c 'cp -a /app/public/. /srv/public/'
+docker run -d --name "$PHP" --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" >/dev/null
+docker run -d --name "$WEB" --network "$NET" "${HARDEN[@]}" --tmpfs /etc/nginx/conf.d:uid=101,gid=101 \
+  -e PHP_UPSTREAM="$PHP:9000" -v "$VOL_PUBLIC:/srv/public:ro" \
+  -v "$HOST_PWD/deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro" \
+  -p 127.0.0.1::8080 docker.io/nginxinc/nginx-unprivileged:1.27-alpine >/dev/null
+PORT="$(docker port "$WEB" 8080/tcp | head -1 | sed 's/.*://')"
+BASE="http://127.0.0.1:$PORT"
+SERVER_IN_NET="http://$WEB:8080"
+ready=0
+for _ in $(seq 1 30); do
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/ready" || true)" = 200 ]; then ready=1; break; fi
+  sleep 2
+done
+[ "$ready" = 1 ] || { echo "server not ready"; docker logs "$PHP" 2>&1 | tail -20; exit 1; }
+echo "server up at $BASE (devclient reaches it as $SERVER_IN_NET)"
+
+# --- web UI helpers (AUTH_MODE=proxy: no login; CSRF token and session cookie are scraped)
+csrf() { curl -s -c "$JAR" -b "$JAR" "$BASE/" | sed -n 's/.*name="_csrf" value="\([^"]*\)".*/\1/p' | head -1 || true; }
+ui_post() { # ui_post path field=value ...   -> prints response body, HTTP status on last line
+  local path="$1"; shift
+  local tok; tok="$(csrf)"
+  local args=(--data-urlencode "_csrf=$tok")
+  for kv in "$@"; do args+=(--data-urlencode "$kv"); done
+  curl -s -c "$JAR" -b "$JAR" -w '\n%{http_code}' "${args[@]}" "$BASE$path"
+}
+ui_ok() { local out; out="$(ui_post "$@")"; local code; code="$(printf '%s' "$out" | tail -1)"
+  case "$code" in 200|303) ;; *) echo "UI POST $1 failed ($code)"; printf '%s\n' "$out" | head -5; exit 1;; esac
+  printf '%s' "$out"; }
+dcd() { # dcd DIR args...: devclient inside the network, data in a throwaway volume
+  local dir="$1"; shift
+  docker run --rm --network "$NET" -v "$VOL_TARGET:/t:ro" -v "$VOL_DATA:/data" "$RUST_IMAGE" \
+    /t/debug/wyt-devclient "$@" --data-dir "/data/$dir"
+}
+dc() { dcd main "$@"; }
+dc_rc() { dc "$@" 2>&1 || true; }
+new_device() { # new_device name -> prints "deviceId token"
+  local out; out="$(ui_ok /devices deviceName="$1" userId=e2e)"
+  printf '%s %s\n' "$(sql "SELECT MAX(id) FROM devices")" \
+    "$(printf '%s' "$out" | sed -n 's/.*id="enrollment-token"[^>]*>\([^<]*\)<.*/\1/p' | head -1)"
+}
+
+step "parent sets up a child, an app group with a rule and a limit (web UI)"
+ui_ok / addUser=1 userId=e2e >/dev/null
+TOTAL_LIMIT="$(sql "SELECT total_limit_id FROM users WHERE id='e2e'")"
+ui_ok / addClass=1 className=Games >/dev/null
+CLASS_ID="$(sql "SELECT id FROM classes WHERE name='Games'")"
+ui_ok / addClassification=1 classId="$CLASS_ID" priority=10 regex=Minecraft >/dev/null
+ui_ok / addLimit=1 userId=e2e limitName=Games >/dev/null
+GAMES_LIMIT="$(sql "SELECT id FROM limits WHERE user='e2e' AND name='Games'")"
+ui_ok / addMapping=1 classId="$CLASS_ID" limitId="$GAMES_LIMIT" >/dev/null
+ui_ok / setLimitConfig=1 userId=e2e limitId="$TOTAL_LIMIT" configKey=minutes_day configValue=120 >/dev/null
+ui_ok / setLimitConfig=1 userId=e2e limitId="$GAMES_LIMIT" configKey=minutes_day configValue=60 >/dev/null
+check "child, class, rule and limit exist" test -n "$TOTAL_LIMIT" -a -n "$CLASS_ID" -a -n "$GAMES_LIMIT"
+
+step "parent adds a device and reads the one-time enrollment token"
+read -r DEV_ID TOKEN < <(new_device "E2E-PC")
+check "token shown once on the device-added page" test -n "$TOKEN"
+check "device is pending (no key yet)" test "$(sql "SELECT public_key IS NULL FROM devices WHERE id=$DEV_ID")" = 1
+
+step "enroll"
+OUT="$(dc_rc enroll --server "$SERVER_IN_NET" --token "$TOKEN")"; echo "$OUT"
+check "enroll succeeds with the device id from the UI" has "$OUT" "\"device_id\":$DEV_ID"
+check "server stored the public key and enrollment time" test "$(sql "SELECT public_key IS NOT NULL AND enrolled_at IS NOT NULL FROM devices WHERE id=$DEV_ID")" = 1
+check "token burned" test "$(sql "SELECT COUNT(*) FROM enrollment_tokens WHERE used_at IS NOT NULL")" = 1
+
+step "negative: reused enrollment token is rejected"
+OUT="$(docker run --rm --network "$NET" -v "$VOL_TARGET:/t:ro" -v "$VOL_DATA:/data" "$RUST_IMAGE" \
+  /t/debug/wyt-devclient enroll --server "$SERVER_IN_NET" --token "$TOKEN" --data-dir /data/reuse 2>&1 || true)"
+echo "$OUT"
+check "reused token -> 403 token_invalid" has "$OUT" '"code":"token_invalid"'
+check "reused token -> status 403" has "$OUT" '"status":403'
+
+step "negative: expired enrollment token is rejected"
+read -r EXP_ID EXP_TOKEN < <(new_device "EXPIRED-PC")
+sql "UPDATE enrollment_tokens SET expires_at = UNIX_TIMESTAMP() - 10 WHERE device_id=$EXP_ID"
+OUT="$(docker run --rm --network "$NET" -v "$VOL_TARGET:/t:ro" -v "$VOL_DATA:/data" "$RUST_IMAGE" \
+  /t/debug/wyt-devclient enroll --server "$SERVER_IN_NET" --token "$EXP_TOKEN" --data-dir /data/expired 2>&1 || true)"
+echo "$OUT"
+check "expired token -> 403 token_expired" has "$OUT" '"code":"token_expired"'
+
+step "run 3 ticks: game title with a browser URL, an unclassified title, an ignored process"
+REPORT="$(dc run --ticks 3)"; echo "$REPORT"
+check "every /v1/rx answered 200" test "$(printf '%s' "$REPORT" | grep -o '"path":"/v1/rx","status":200' | wc -l)" -ge 3
+check "config fetched (200) and account mapped" has "$REPORT" '"account_status":"mapped"'
+check "game window reported with its browser hostname" has "$REPORT" '"hostname":"games.example.org"'
+check "ignored process (explorer.exe) never reported" test "$(printf '%s' "$REPORT" | grep -c 'File Explorer')" = 0
+check "Games limit has budget left (60 min day budget)" grep -qE '"name":"Games","next_slot":null,"remaining_seconds":[1-9]' <<<"$REPORT"
+check "game window counts against the Games limit" has "$REPORT" "\"limit_ids\":[$TOTAL_LIMIT,$GAMES_LIMIT]"
+check "no close action while the budget is not exhausted" test "$(printf '%s' "$REPORT" | grep -c '"kind":"close"')" = 0
+GAME_TITLE='Minecraft Wiki https://games.example.org/minecraft - Mozilla Firefox'
+check "activity row: game title, hostname, child e2e, class Games" test \
+  "$(sql "SELECT COUNT(*) FROM activity a JOIN classes c ON c.id=a.class_id WHERE a.user='e2e' AND a.title='$GAME_TITLE' AND a.hostname='games.example.org' AND c.name='Games'")" -ge 1
+check "activity row: unclassified title for e2e without hostname" test \
+  "$(sql "SELECT COUNT(*) FROM activity WHERE user='e2e' AND title='Quarterly Report - Notepad' AND hostname IS NULL")" -ge 1
+check "no activity row for the ignored process" test "$(sql "SELECT COUNT(*) FROM activity WHERE title='File Explorer'")" = 0
+check "device last seen updated" test "$(sql "SELECT last_seen_at >= UNIX_TIMESTAMP() - 120 FROM devices WHERE id=$DEV_ID")" = 1
+DASH="$(curl -s "$BASE/")"
+check "dashboard shows the game title and the child" has "$DASH" 'Minecraft Wiki https://games.example.org/minecraft'
+check "dashboard shows the Games group usage" has "$DASH" 'Games'
+check "dashboard lists the device" has "$DASH" 'E2E-PC'
+CFG="$(dc_rc probe config)"; echo "$CFG"
+check "/v1/config answers 200 with settings" has "$CFG" '"sample_interval_seconds"'
+
+step "negative: tampered, replayed, stale and unsigned requests"
+OUT="$(dc_rc probe tampered)"; echo "$OUT"
+check "tampered body -> 401 bad_signature" has "$OUT" '"code":"bad_signature"'
+OUT="$(dc_rc probe replay)"; echo "$OUT"
+check "replay: first accepted (200)" has "$OUT" '"responses":[{"body":{'
+check "replay: second -> 401 nonce_replayed" has "$OUT" '"code":"nonce_replayed"'
+OUT="$(dc_rc probe stale)"; echo "$OUT"
+check "stale timestamp -> 401 timestamp_out_of_window" has "$OUT" '"code":"timestamp_out_of_window"'
+OUT="$(dc_rc probe unsigned)"; echo "$OUT"
+check "unsigned request -> 401 signature_missing" has "$OUT" '"code":"signature_missing"'
+
+step "limit of 0 minutes for Games: the client must emit the close action for the game only"
+ui_ok / setLimitConfig=1 userId=e2e limitId="$GAMES_LIMIT" configKey=minutes_day configValue=0 >/dev/null
+REPORT="$(dc run --ticks 6)"; echo "$REPORT"
+check "server reports Games with no time left" grep -qE '"name":"Games","next_slot":null,"remaining_seconds":(0|-[0-9]+)' <<<"$REPORT"
+check "client announces the doomed window (time up)" has "$REPORT" '"kind":"ask_close"'
+check "client emits close for the game window" has "$REPORT" '"kind":"close","title":"Minecraft Wiki https://games.example.org/minecraft - Mozilla Firefox"'
+check "the unclassified window is not closed" test "$(printf '%s' "$REPORT" | grep -c '"kind":"close","title":"Quarterly Report')" = 0
+
+step "negative: revoked device is rejected"
+ui_ok / revokeDevice=1 deviceId="$DEV_ID" >/dev/null
+OUT="$(dc_rc probe config)"; echo "$OUT"
+check "revoked device -> 401 device_revoked on /v1/config" has "$OUT" '"code":"device_revoked"'
+REPORT="$(dc run --ticks 1)"; echo "$REPORT"
+check "revoked device -> rx rejected with device_revoked" has "$REPORT" '"code":"device_revoked"'
+
+step "result"
+echo "passed: $PASS, failed: $FAIL"
+[ "$FAIL" = 0 ] || { echo "E2E FAILED"; docker logs "$PHP" 2>&1 | tail -30; exit 1; }
+echo "E2E OK"
