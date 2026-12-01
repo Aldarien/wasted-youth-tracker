@@ -1,0 +1,22 @@
+[Unit]
+Description=Wasted Youth Tracker - php-fpm
+Requires=wyt-migrate.service
+After=wyt-migrate.service
+
+[Container]
+Image=ghcr.io/aldarien/wasted-youth-tracker:latest
+ContainerName=wyt-php
+Network=wyt.network
+EnvironmentFile=%E/wyt/wyt.env
+Secret=wyt-db-password,type=env,target=DB_PASS
+# Logs go to stderr (journald); keep the root filesystem read-only.
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

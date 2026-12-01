@@ -312,7 +312,7 @@ Prerequisites: P6-1 to P6-3 and P6-5 to P6-7 are independent of the client work;
 - P6-6.3 Backup job container: `mysqldump` client image wrapping `bin/backup.sh`.
 - P6-6.4 Document schedules (daily prune, daily backup, weekly report once P4-1 exists).
 
-### P6-7 Podman Quadlets (`feature/quadlets`)
+### P6-7 Podman Quadlets (`feature/quadlets`)  (files written in `deploy/quadlet/`; not run on a Podman host yet; needs the P6-1 image)
 - P6-7.1 `deploy/quadlet/wyt.network` and `*.volume` units.
 - P6-7.2 `wyt-app.container`, `wyt-web.container` (or a combined unit) with env files, secrets, health checks, read-only rootfs.
 - P6-7.3 `wyt-db.container` (optional) with volume and health check.
@@ -320,7 +320,7 @@ Prerequisites: P6-1 to P6-3 and P6-5 to P6-7 are independent of the client work;
 - P6-7.5 `wyt-prune.timer`/`.service` and `wyt-backup.timer`/`.service`.
 - P6-7.6 `deploy/quadlet/README.md`: rootless install, `loginctl enable-linger`, `systemctl --user daemon-reload`, upgrade and rollback.
 
-### P6-8 Kubernetes (`feature/k8s`)  (after: P6-1, P6-2)
+### P6-8 Kubernetes (`feature/k8s`)  (after: P6-1, P6-2)  (manifests written in `deploy/k8s/`, rendered with kustomize and checked with kubeconform; not deployed; Kustomize chosen over Helm; DB StatefulSet only in the dev overlay)
 - P6-8.1 `deploy/k8s/base`: Deployment (app + web), Service, ConfigMap, Secret example.
 - P6-8.2 Probes (`/health`, `/ready`), resources, `securityContext` (non-root, read-only rootfs, drop capabilities).
 - P6-8.3 Ingress with TLS and `X-Forwarded-Proto`; `FORCE_HTTPS=true`.
