@@ -228,6 +228,16 @@ impl<T: Transport, C: Clock, N: NonceSource> ApiClient<T, C, N> {
         Self::parse(&resp)
     }
 
+    /// `POST /v1/uninstall` (signed, device header): asks the server to accept a parent's
+    /// uninstall code. The endpoint is specified in `docs/client-installer.md` and is a server
+    /// follow-up (P3-12.6); the code is never logged or stored.
+    pub fn uninstall(&mut self, code: &str) -> Result<(), ApiError> {
+        let body = serde_json::to_vec(&serde_json::json!({ "code": code }))
+            .map_err(|e| ApiError::Malformed(e.to_string()))?;
+        self.call("POST", "/v1/uninstall", self.device, body)?;
+        Ok(())
+    }
+
     /// `GET /v1/config?sid=...` (signed, empty body).
     pub fn config(&mut self, sid: &str) -> Result<ConfigResponse, ApiError> {
         let route = format!("/v1/config?sid={}", percent_encode(sid));

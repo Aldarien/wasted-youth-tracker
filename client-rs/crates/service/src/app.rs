@@ -83,6 +83,28 @@ pub fn run_enroll(data_dir: &Path, server_url: &str, token: EnrollToken) -> Resu
     .map_err(|e| e.to_string())
 }
 
+/// Uninstall authorization (P3-12.3): the server must accept the parent's code.
+pub fn run_authorize_uninstall(
+    data_dir: &Path,
+    code: &str,
+) -> Result<crate::uninstall::Outcome, String> {
+    let config = ServiceConfig::load(&data_dir.join(CONFIG_FILE)).map_err(|e| e.to_string())?;
+    let Some(config) = config else {
+        return Ok(crate::uninstall::Outcome::NotEnrolled);
+    };
+    let (origin, _) = config.origin_and_prefix();
+    let keys = open_key_store(data_dir)?;
+    crate::uninstall::authorize(
+        data_dir,
+        code,
+        keys.as_ref(),
+        UreqTransport::new(&origin),
+        SystemClock,
+        OsNonce,
+    )
+    .map_err(|e| e.to_string())
+}
+
 /// Run the sampling loop until `stop` fires (or its sender is dropped).
 pub fn run_loop(
     data_dir: &Path,
