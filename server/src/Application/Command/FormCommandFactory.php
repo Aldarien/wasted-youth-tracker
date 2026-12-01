@@ -174,6 +174,18 @@ final class FormCommandFactory
         if (isset($body['revokeDevice'])) {
             return new RevokeDeviceCommand($this->requiredInt($body, 'deviceId'));
         }
+        if (isset($body['assignAccount'])) {
+            return new AssignDeviceAccountCommand(
+                $this->requiredInt($body, 'accountId'),
+                $this->requiredString($body, 'userId')
+            );
+        }
+        if (isset($body['untrackAccount'])) {
+            return new MarkDeviceAccountUntrackedCommand($this->requiredInt($body, 'accountId'));
+        }
+        if (isset($body['unassignAccount'])) {
+            return new UnassignDeviceAccountCommand($this->requiredInt($body, 'accountId'));
+        }
         if (isset($body['setRetention'])) {
             return new SetRetentionCommand($this->optionalInt($body, 'retentionDays'));
         }
