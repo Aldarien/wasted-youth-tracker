@@ -112,6 +112,24 @@ fn data_dir() -> std::path::PathBuf {
     paths::data_dir()
 }
 
+/// Deferred custom action `WytSecureDataDir`: `%ProgramData%\WYT` gets "SYSTEM and Administrators
+/// only, no inheritance". Fails the install (and rolls back) rather than leave the folder open.
+#[no_mangle]
+pub extern "system" fn WytSecureDataDir(h: MsiHandle) -> u32 {
+    guarded(h, || {
+        match wyt_service::win_store::restrict_dir_to_admins(&data_dir()) {
+            Ok(()) => {
+                info(
+                    h,
+                    "Wasted Youth Tracker: the data folder is restricted to SYSTEM and Administrators",
+                );
+                ERROR_SUCCESS
+            }
+            Err(e) => fail(h, &format!("Could not protect the data folder: {e}")),
+        }
+    })
+}
+
 /// Deferred custom action `WytEnroll`; `CustomActionData` is `<SERVER>|<ENROLL_TOKEN>`.
 #[no_mangle]
 pub extern "system" fn WytEnroll(h: MsiHandle) -> u32 {

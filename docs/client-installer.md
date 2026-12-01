@@ -27,9 +27,12 @@ machine, so WiX, signing and every install/upgrade/uninstall behaviour are liste
 * Registers the service `WytService` (LocalSystem, start `auto`, restart after failure, 30 s).
   The service is started at install end only when the PC is enrolled (token given, or
   `%ProgramData%\WYT\service.toml` already exists); an unenrolled service would just exit.
-* Creates `%ProgramData%\WYT` with only SYSTEM and Administrators (`util:PermissionEx`). The service
-  applies the same protected DACL itself whenever it opens its key store, so a wrong ACL from the
-  MSI cannot persist.
+* Locks `%ProgramData%\WYT` down to SYSTEM and Administrators with the custom action
+  `WytSecureDataDir` (a protected DACL, no inheritance from `%ProgramData%`, which grants Users
+  read). `util:PermissionEx` cannot do this: it only adds entries, and the first CI run showed
+  Users and CREATOR OWNER left over. The action runs on every install, repair and upgrade and fails
+  the install if it cannot. The service applies the same protected DACL itself whenever it opens
+  its key store.
 
 ## Enrollment at install end (P3-12.2)
 

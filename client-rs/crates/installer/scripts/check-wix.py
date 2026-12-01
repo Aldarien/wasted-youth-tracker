@@ -251,7 +251,12 @@ for e in all_el:
 for e in all_el:
     if tag(e) == "CustomAction" and e.get("Execute") == "deferred":
         users = [c for c in all_el if tag(c) == "Custom" and c.get("Action") == e.get("Id")]
-        if not users or any(c.get("After") not in ("InstallInitialize", "InstallFiles") for c in users):
+        # After InstallInitialize/InstallFiles, or chained directly after another deferred action
+        # (WytEnroll runs After WytSecureDataDir, which itself is After InstallFiles).
+        ok_after = {"InstallInitialize", "InstallFiles"} | {
+            d.get("Id") for d in all_el if tag(d) == "CustomAction" and d.get("Execute") == "deferred"
+        }
+        if not users or any(c.get("After") not in ok_after for c in users):
             err(f"deferred action {e.get('Id')} must be scheduled after InstallInitialize/InstallFiles")
 
 if errors:
