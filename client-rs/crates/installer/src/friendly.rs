@@ -231,8 +231,8 @@ pub fn finish_text(removing: bool, server: &str) -> String {
     } else {
         format!(
             "Next, open the dashboard ({server}). This PC appears under Devices within a \
-             minute. Assign each Windows account on it to a child, or leave an account \
-             untracked."
+             minute. Under Unassigned accounts, assign each Windows account to a child, or \
+             mark it Parent / untracked."
         )
     }
 }
@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn finish_text_says_what_happens_next() {
         let t = finish_text(false, " https://h.example ");
-        assert!(t.contains("https://h.example") && t.contains("Assign each Windows account"));
+        assert!(t.contains("https://h.example") && t.contains("Unassigned accounts"));
         assert!(finish_text(false, "").contains("Nothing else to do"));
         assert!(finish_text(true, "https://h").contains("uninstalled"));
         assert!(!finish_text(true, "https://h").contains("https://h"));
