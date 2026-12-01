@@ -211,11 +211,15 @@ database run only against a disposable test DB (never the dev DB).
 - P3-13.3 "Download installer" button in the UI.
 
 ### P3-14 Parity sign-off and AHK retirement (after: P3-1 to P3-12)
-- P3-14.1 Manual checklist on a real Windows PC, recorded in `docs/client-parity.md`. (Checklist assembled there, 124 rows plus a CB coverage map and sign-off table; it has not been run yet. `ShutdownTime` CB-160..165 has no manual row: decide in section 8.)
+- P3-14.1 Manual checklist on a real Windows PC, recorded in `docs/client-parity.md` (partly automated, P3-14.6). (Checklist assembled there, 124 rows plus a CB coverage map and sign-off table; it has not been run yet. `ShutdownTime` CB-160..165 has no manual row: decide in section 8.)
 - P3-14.2 Fix gaps found; re-run only failed rows.
 - P3-14.3 Delete `client/` (AHK script, `wasted.ini.example`, `snippets/`).
 - P3-14.4 Remove the legacy endpoints (P2-5).
 - P3-14.5 Update `text.md` client install section for the MSI (P0-5.4).
+- [x] P3-14.6 Automate what a hosted Windows runner can show (`feature/windows-checks`): `.github/workflows/windows-checks.yml` reuses `client-msi.yml`, test-only mock of the v1 API `client-rs/crates/mockserver` (fixture replay on Linux), scripts `client-rs/ci/*.ps1` with per-row `ID PASS|FAIL|SKIP` output, job summary, `merge-results.ps1` fills the checklist. Rows automated: see "Automated checks (CI)" in `docs/client-parity.md` (MI-1..6, 8..12, 14..18, 22..25, 34, SV-1..9, 14, HI-1, 3, OF-1..3, 7; several partial). Written without Windows or GitHub access: never run.
+- [x] P3-14.7 `docs/windows-test-vm.md`: Hyper-V recipe (users, RDP, checkpoints, reaching the dev server, TLS, notes per row) and the Windows Sandbox variant, with the limits of each.
+- [ ] P3-14.8 Run `Windows checks` on GitHub (first run is expected to need fixes: cargo-wix `--install-version`, `Get-Acl` on the pipe, `Start-Process -Credential`, window visible to the console run, MSI log wording), fix the scripts or the client, paste the merged checklist into `docs/client-parity.md`.
+- [ ] P3-14.9 Do the remaining manual rows on the Hyper-V VM (`docs/windows-test-vm.md`) and re-check a few CI results there; standby rows (SV-22..24, OF-9) need a physical PC.
 
 ### P3-15 Track every Windows account at once (`feature/multi-account`; done except Windows verification, see `docs/client-parity.md` HI-10..HI-22; design in `docs/client-behavior.md` 8.9, CB-300..CB-315)
 - [x] P3-15.1 One enforcement state, settings and `/v1/rx` per SID; the SID is the OS-verified one of the pipe client (P3-8.3). Dialogs and window closing only to that account's helper. (`Runner`, `HelperHub::accounts`)
