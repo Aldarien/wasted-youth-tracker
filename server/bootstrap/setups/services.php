@@ -565,7 +565,8 @@ return [
         \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
             ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
             ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
-            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class)),
+            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class))
+            ->constructorParameter('devices', get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class)),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)

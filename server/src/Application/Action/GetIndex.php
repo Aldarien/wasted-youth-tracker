@@ -8,7 +8,10 @@ use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
 use Zieren\WYT\Domain\Audit\AuditLogQuery;
+use Zieren\WYT\Application\ViewModel\DeviceView;
 use Zieren\WYT\Domain\Clock;
+use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
 
 class GetIndex
 {
@@ -18,7 +21,8 @@ class GetIndex
         private readonly Clock $clock,
         private readonly ?RetentionServiceInterface $retention = null,
         private readonly ?ClientConfigService $clientConfigService = null,
-        private readonly ?AuditLogQuery $auditLog = null
+        private readonly ?AuditLogQuery $auditLog = null,
+        private readonly ?DeviceRepositoryInterface $devices = null
     ) {
     }
 
@@ -31,6 +35,10 @@ class GetIndex
                 'retention' => $this->retention?->getStatus(),
                 'clientSettings' => $this->clientConfigService?->getClientSettings(),
                 'auditEntries' => $this->auditLog?->latest(50) ?? [],
+                'devices' => array_map(
+                    static fn (Device $d): array => DeviceView::fromDevice($d)->toArray(),
+                    $this->devices?->all() ?? []
+                ),
             ]
         ));
     }
