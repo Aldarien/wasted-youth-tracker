@@ -216,6 +216,23 @@ pub fn explain_uninstall_error(raw: &str, code_was_empty: bool) -> String {
     )
 }
 
+/// The install/removal runs without an administrator token. The enrollment and the uninstall
+/// check run as immediate actions in the user's own context (so that no secret travels in the
+/// data of a deferred action, which Windows Installer logs); they need an elevated one.
+pub fn not_elevated(removing: bool) -> String {
+    let what = if removing { "removed" } else { "installed" };
+    let nothing = if removing {
+        "Nothing was removed and the protection keeps running."
+    } else {
+        "Nothing was installed."
+    };
+    format!(
+        "Wasted Youth Tracker must be {what} by a Windows administrator. Right-click the \
+         installer and choose \"Run as administrator\" (or start it from an administrator's \
+         command prompt) and try again.\n\n{nothing}"
+    )
+}
+
 /// Text of the last wizard page (the stock `ExitDialog`'s optional text). `server` is the
 /// address typed by the parent, empty on an upgrade or reinstall of an enrolled PC.
 pub fn finish_text(removing: bool, server: &str) -> String {
@@ -419,6 +436,19 @@ mod tests {
         assert!(
             m.contains("UNINSTALL_CODE") && m.contains("Uninstall code"),
             "{m}"
+        );
+    }
+
+    #[test]
+    fn not_elevated_says_what_to_do_and_that_nothing_changed() {
+        let i = not_elevated(false);
+        assert!(
+            i.contains("installed by a Windows administrator")
+                && i.contains("Nothing was installed")
+        );
+        let r = not_elevated(true);
+        assert!(
+            r.contains("removed by a Windows administrator") && r.contains("Nothing was removed")
         );
     }
 }
