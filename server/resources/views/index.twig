@@ -13,6 +13,7 @@
                 <h1>Admin console</h1>
                 <p class="subtitle">Set up one user at a time, then add limits and rules as you need them.</p>
             </div>
+            <nav class="header-links" aria-label="Reports"><a href="/charts">Charts &amp; export</a> <a href="/suggestions">Rule suggestions</a></nav>
             <span class="status-pill"><span></span>System online</span>
             {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
         </header>

@@ -245,6 +245,9 @@ return [
     \Zieren\WYT\Domain\Repository\ActivityQueryRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 
+    \Zieren\WYT\Domain\Repository\ActivityHistoryRepositoryInterface::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
+
     \Zieren\WYT\Domain\Repository\ActivityPruningRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 

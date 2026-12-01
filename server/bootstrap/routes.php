@@ -38,6 +38,10 @@ return static function (App $app) {
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
     $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
+    // P4-3 charts and CSV export, P4-5 rule suggestions (read-only pages; rules post to "/").
+    $adminRoute($app->get('/charts', \Zieren\WYT\Application\Action\GetChartsAction::class));
+    $adminRoute($app->get('/export/activity.csv', \Zieren\WYT\Application\Action\GetActivityExportAction::class));
+    $adminRoute($csrf($app->get('/suggestions', \Zieren\WYT\Application\Action\GetSuggestionsAction::class)));
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
     if ($sessionAuth) {
