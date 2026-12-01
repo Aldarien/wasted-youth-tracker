@@ -231,7 +231,7 @@ database run only against a disposable test DB (never the dev DB).
 - P4-2.3 Notification channel: in-UI banner first.
 - P4-2.4 Notification channel: email.
 
-### P4-3 Charts and export
+### P4-3 Charts and export (`feature/charts-suggestions`, done)
 - P4-3.1 Daily time per child query (30 days).
 - P4-3.2 Trend chart in the UI.
 - P4-3.3 Side-by-side children comparison.
@@ -239,7 +239,7 @@ database run only against a disposable test DB (never the dev DB).
 
 ### P4-4 Unassigned accounts prompt (= P1-6.7, done in `feature/account-mapping`)
 
-### P4-5 Rule suggestions
+### P4-5 Rule suggestions (`feature/charts-suggestions`, done)
 - P4-5.1 Suggest a regex from the most common unclassified titles.
 - P4-5.2 One-click "create rule from suggestion" using the existing flow.
 
