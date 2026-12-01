@@ -1,0 +1,13 @@
+.git
+.github
+vendor
+node_modules
+logs
+backups
+.env
+*.env
+tests
+.phpunit.cache
+.idea
+.agents
+docker-compose.yml

@@ -14,7 +14,7 @@
                 <p class="subtitle">Set up one user at a time, then add limits and rules as you need them.</p>
             </div>
             <span class="status-pill"><span></span>System online</span>
-            {% if authMode == 'session' %}<form method="post" action="/logout"><button type="submit">Sign out</button></form>{% endif %}
+            {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
         </header>
         <main id="main-content">
         <section class="welcome-panel">
@@ -55,7 +55,7 @@
                     <strong>Add a child</strong>
                     <small>Create a short ID for the first PC, e.g. <code>alex</code>.</small>
                     {% if not firstChild %}
-                    <form method="post" class="inline-form">
+                    <form method="post" class="inline-form">{{ csrf_field() }}
                         <input type="text" name="userId" required placeholder="Short ID, e.g. alex">
                         <input type="submit" name="addUser" value="Add child" onClick="submitWithUiState(this);">
                     </form>
@@ -66,7 +66,7 @@
                     <strong>Set a daily total budget</strong>
                     <small>How many minutes is the first child allowed overall each day?</small>
                     {% if firstChild and not totalLimitSet %}
-                    <form method="post" class="settings-form">
+                    <form method="post" class="settings-form">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ firstChild.id }}">
                         <input type="hidden" name="limitId" value="{{ firstChild.totalLimitId }}">
                         <input type="hidden" name="configKey" value="minutes_day">
@@ -120,7 +120,7 @@
                         <p class="client-error"><strong>Client error:</strong> {{ dashboard.children[user.id].unackedError }}</p>
                     {% endif %}
                     {% if user.totalLimitId %}
-                    <form method="post" class="child-actions quick-block-form" style="display:inline">
+                    <form method="post" class="child-actions quick-block-form" style="display:inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <select name="duration" aria-label="Block duration">
@@ -131,7 +131,7 @@
                         <input type="submit" name="quickBlock" value="Quick block"
                             onClick="submitWithUiState(this, 'Quick block {{ user.id }}?');">
                     </form>
-                    <form method="post" class="child-actions" style="display:inline">
+                    <form method="post" class="child-actions" style="display:inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
@@ -177,7 +177,7 @@
                     for <span class="activity-duration">{{ row.duration }}</span>.
                 </p>
                 <div class="activity-actions">
-                    <form method="post" style="display:inline" class="rule-creation-form">
+                    <form method="post" style="display:inline" class="rule-creation-form">{{ csrf_field() }}
                         <input type="hidden" name="title" value="{{ row.title }}">
                         <select class="rule-template" data-rule-form="inline" aria-label="Rule template">
                             <option value="">Pick a template or type below</option>
@@ -191,13 +191,13 @@
                         <input type="hidden" name="priority" value="10">
                         <input type="submit" name="addRuleFromTitle" value="Create rule">
                     </form>
-                    <form method="post" style="display:inline" class="block-title-form">
+                    <form method="post" style="display:inline" class="block-title-form">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ row.user }}">
                         <input type="hidden" name="title" value="{{ row.title }}">
                         <input type="submit" name="blockTitle" value="Block"
                             onClick="submitWithUiState(this, 'Block {{ row.title }} for {{ row.user }}?');">
                     </form>
-                    <form method="post" style="display:inline">
+                    <form method="post" style="display:inline">{{ csrf_field() }}
                         <select name="classId" required>
                             <option value="">Assign existing group</option>
                             {% for class in classes %}
@@ -252,7 +252,7 @@
 
         <h3>Global configuration</h3>
         <p class="help-text">These values apply to every user unless a user-specific value overrides them.</p>
-        <form method="post">
+        <form method="post">{{ csrf_field() }}
             <input type="text" name="configKey" placeholder="key" required>
             <input type="text" name="configValue" placeholder="value" required>
             <input type="submit" name="setGlobalConfig" value="Set global config"
@@ -268,7 +268,7 @@
                     <td><code>{{ key }}</code></td>
                     <td>{{ value }}</td>
                     <td>
-                        <form method="post" style="display:inline">
+                        <form method="post" style="display:inline">{{ csrf_field() }}
                             <input type="hidden" name="configKey" value="{{ key }}">
                             <input type="submit" name="clearGlobalConfig" value="Delete"
                                 onclick="return submitWithUiState(this, 'Delete global config key {{ key }}?');">
@@ -285,7 +285,7 @@
 
         <h3>Child settings</h3>
         <p class="help-text">Choose a child and set the most common settings without typing raw keys.</p>
-        <form method="post" class="settings-form">
+        <form method="post" class="settings-form">{{ csrf_field() }}
             <select id="idUsers" name="selectedUser" required>
                 {% for user in users %}
                     <option value="{{ user.id }}">{{ user.id }}</option>
@@ -299,7 +299,7 @@
             <input type="submit" name="setUserConfig" value="Set check-in interval"
                 onClick="submitWithUiState(this);">
         </form>
-        <form method="post" class="settings-form">
+        <form method="post" class="settings-form">{{ csrf_field() }}
             <select name="selectedUser" required>
                 {% for user in users %}
                     <option value="{{ user.id }}">{{ user.id }}</option>
@@ -330,7 +330,7 @@
                         <td><code>{{ key }}</code></td>
                         <td>{{ value }}</td>
                         <td>
-                            <form method="post" style="display:inline">
+                            <form method="post" style="display:inline">{{ csrf_field() }}
                                 <input type="hidden" name="selectedUser" value="{{ userId }}">
                                 <input type="hidden" name="configKey" value="{{ key }}">
                                 <input type="submit" name="clearUserConfig" value="Delete"
@@ -356,7 +356,7 @@
         <p class="help-text">Create one short, stable ID for each child or PC you want to manage,
             e.g. <code>alex</code> or <code>gaming-pc</code>. Removing a child deletes all of their activity, budgets, and settings.</p>
         <h3>Children</h3>
-        <form method="post" enctype="multipart/form-data" class="inline-form">
+        <form method="post" enctype="multipart/form-data" class="inline-form">{{ csrf_field() }}
             <input type="text" name="userId" required placeholder="Short ID, e.g. alex">
             <input type="submit" name="addUser" value="Add child" onClick="submitWithUiState(this);">
         </form>
@@ -365,7 +365,7 @@
                 {% for user in users %}
                     <div class="child-list-item">
                         <strong>{{ user.id }}</strong>
-                        <form method="post" style="display:inline">
+                        <form method="post" style="display:inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
                             <input type="submit" name="removeUser" value="Remove"
                                 onclick="return submitWithUiState(this, 'Remove child {{ user.id }} and all their data?');">
@@ -387,7 +387,7 @@
             After adding an app group, assign it to a child's time budget so its activity counts against the budget.</p>
         <h3>App groups and title patterns</h3>
         {% if users %}
-            <form method="post" class="inline-form">
+            <form method="post" class="inline-form">{{ csrf_field() }}
                 <input type="text" name="className" required placeholder="New app group name">
                 <input type="submit" name="addClass" value="Add app group">
             </form>
@@ -400,7 +400,7 @@
                                 <h4>Default (catch-all)</h4>
                             {% else %}
                                 <h4>{{ class.name }}</h4>
-                                <form method="post" style="display:inline">
+                                <form method="post" style="display:inline">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
                                     <input type="text" name="className" value="{{ class.name }}" required>
                                     <input type="submit" name="renameClass" value="Rename">
@@ -423,7 +423,7 @@
                                         <td>{{ classification.priority }}</td>
                                         <td><code>{{ classification.regex }}</code></td>
                                         <td>
-                                            <form method="post" style="display:inline">
+                                            <form method="post" style="display:inline">{{ csrf_field() }}
                                                 <input type="hidden" name="classificationId" value="{{ classification.id }}">
                                                 <input type="number" name="priority" value="{{ classification.priority }}" required>
                                                 <input type="text" name="regex" value="{{ classification.regex }}" required>
@@ -439,7 +439,7 @@
                                 {% endfor %}
                                 </tbody>
                             </table>
-                            <form method="post" class="inline-form">
+                            <form method="post" class="inline-form">{{ csrf_field() }}
                                 <input type="hidden" name="classId" value="{{ class.id }}">
                                 <input type="number" name="priority" required placeholder="priority">
                                 <input type="text" name="regex" required placeholder="title pattern (regex)">
@@ -451,7 +451,7 @@
                             <strong>Assign to time budgets</strong>
                             {% for mappingUser in users %}
                                 {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
-                                    <form method="post" style="display:inline">
+                                    <form method="post" style="display:inline">{{ csrf_field() }}
                                         <input type="hidden" name="classId" value="{{ class.id }}">
                                         <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
                                         <span class="mapping-target">{{ mappingUser.id }}: {{ mappingLimit.name }}</span>
@@ -471,7 +471,7 @@
             <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating app groups.</p>
         {% endif %}
 
-        <form method="post" class="inline-form" style="margin-top: 24px;">
+        <form method="post" class="inline-form" style="margin-top: 24px;">{{ csrf_field() }}
             <label>Reclassify activity from
                 <input type="date" name="reclassifyFrom" required>
             </label>
@@ -492,7 +492,7 @@
                 <div class="child-budgets-card">
                     <header>
                         <h4>{{ user.id }}</h4>
-                        <form method="post" style="display:inline">
+                        <form method="post" style="display:inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
                             <input type="text" name="limitName" required placeholder="New budget name">
                             <input type="submit" name="addLimit" value="Add budget">
@@ -502,7 +502,7 @@
                         <div class="budget-card-list">
                         {% for limitId, limit in limits[user.id] %}
                             <div class="budget-card {{ limit.is_total ? 'total-budget' : '' }}">
-                                <form method="post" class="budget-title-form">
+                                <form method="post" class="budget-title-form">{{ csrf_field() }}
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                     {% if limit.is_total %}
@@ -528,7 +528,7 @@
                                                 <td><code>{{ key }}</code></td>
                                                 <td>{{ value }}</td>
                                                 <td>
-                                                    <form method="post" style="display:inline">
+                                                    <form method="post" style="display:inline">{{ csrf_field() }}
                                                         <input type="hidden" name="userId" value="{{ user.id }}">
                                                         <input type="hidden" name="limitId" value="{{ limitId }}">
                                                         <input type="hidden" name="configKey" value="{{ key }}">
@@ -547,7 +547,7 @@
                                     </tbody>
                                 </table>
 
-                                <form method="post" class="settings-form budget-settings-form">
+                                <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                     <input type="hidden" name="configKey" value="minutes_day">
@@ -555,7 +555,7 @@
                                     <input type="number" name="configValue" min="0" value="{{ limit.minutes_day ?? '' }}" placeholder="unlimited">
                                     <input type="submit" name="setLimitConfig" value="Set daily minutes">
                                 </form>
-                                <form method="post" class="settings-form budget-settings-form">
+                                <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                     <input type="hidden" name="configKey" value="times">
@@ -564,7 +564,7 @@
                                     <input type="submit" name="setLimitConfig" value="Set time windows">
                                 </form>
 
-                                <form method="post" class="inline-form override-form">
+                                <form method="post" class="inline-form override-form">{{ csrf_field() }}
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                     <input type="date" name="overrideDate" required>
@@ -595,7 +595,7 @@
         <header class="panel-header"><strong>4. Advanced</strong><small>Database cleanup</small></header>
         <p class="help-text">The prune tool permanently deletes old activity and server logs for everyone. Use it with care.</p>
         <h3>Retention</h3>
-        <form method="post">
+        <form method="post">{{ csrf_field() }}
             Keep activity and server logs for
             <input type="number" name="retentionDays" min="1" max="3650" placeholder="forever"
                 value="{{ retention ? retention.days : '' }}"> days
@@ -612,12 +612,26 @@
         </ul>
         {% endif %}
         <h3>Manage Database</h3>
-        <form method="post">
+        <form method="post">{{ csrf_field() }}
             Delete activity (of all users!) and server logs older than
             <input type="date" name="datePrune" value="{{ pruneFromDate|date('Y-m-d') }}">
             <input type="submit" value="DELETE" name="prune"
                 onclick="return submitWithUiState(this, 'Delete activity and server logs?');" />
         </form>
+        <h3>Parent activity</h3>
+        <p class="help-text">The latest 50 changes made in this admin UI. Read-only.</p>
+        {% if auditEntries|default([]) is not empty %}
+        <table class="config-table audit-log">
+            <thead><tr><th>When</th><th>Parent</th><th>Action</th><th>Subject</th></tr></thead>
+            <tbody>
+            {% for entry in auditEntries %}
+                <tr title="{{ entry.detail }}"><td>{{ entry.createdAt|date('Y-m-d H:i') }}</td><td>{{ entry.parentName ?? '-' }}</td><td>{{ entry.action }}</td><td>{{ entry.subject }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty-state">No activity recorded yet.</p>
+        {% endif %}
         {% if clientSettings|default(null) %}
         <h3>Client settings (read-only)</h3>
         <p class="help-text">Served to the installed client by <code>/v1/config</code>. Change them with the <code>global_config</code> keys of the same name.</p>

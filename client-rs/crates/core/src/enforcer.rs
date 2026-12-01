@@ -125,6 +125,13 @@ impl<C: Clock + Clone> Enforcer<C> {
         }
     }
 
+    /// The machine woke from standby/hibernation (P3-6.5): measure offline time from now. A
+    /// single failed request after resume was already tolerated (CB-100); this also stops the
+    /// second one from dooming everything because the success before standby is far in the past.
+    pub fn on_resume(&mut self) {
+        self.offline.resume();
+    }
+
     /// Advance timers. With `disable_enforcement` nothing is closed or killed: the would-be
     /// action is reported as [`Action::Skipped`] instead (CB-014, CB-092, CB-093).
     pub fn tick(&mut self, windows: &dyn WindowLookup) -> Vec<Action> {
@@ -325,6 +332,31 @@ mod tests {
         assert_eq!(due.len(), 0, "grace period has not elapsed yet");
         clock.advance(15);
         assert_eq!(e.tick(&changed).len(), 2);
+    }
+
+    #[test]
+    fn resume_after_standby_does_not_doom_on_the_first_failures() {
+        let (clock, mut e) = enforcer(&Config::default());
+        let ws = [window(1, "A")];
+        e.on_sample(&ws, &[]);
+        clock.advance(7_200); // standby
+        e.on_resume();
+        assert!(e.on_failure(&ws).is_empty());
+        clock.advance(15);
+        assert!(e.on_failure(&ws).is_empty(), "network still coming up");
+        clock.advance(60);
+        assert_eq!(e.on_failure(&ws), vec![Action::OfflineNotice]);
+    }
+
+    #[test]
+    fn without_resume_the_same_standby_dooms_on_the_second_failure() {
+        let (clock, mut e) = enforcer(&Config::default());
+        let ws = [window(1, "A")];
+        e.on_sample(&ws, &[]);
+        clock.advance(7_200);
+        assert!(e.on_failure(&ws).is_empty());
+        clock.advance(15);
+        assert_eq!(e.on_failure(&ws), vec![Action::OfflineNotice]);
     }
 
     #[test]

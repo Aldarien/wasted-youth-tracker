@@ -59,8 +59,12 @@ class AdminViewTest extends TestCase
             'ignore_processes' => ['explorer.exe'],
             'watch_processes' => [['process' => 'spotify.exe', 'title' => 'Spotify']],
         ]);
+        $twig = Twig::create(dirname(__DIR__, 2) . '/resources/views');
+        $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension(
+            new \Zieren\WYT\Application\Service\CsrfTokenService(new \Zieren\WYT\Tests\Support\ArrayParentSession())
+        ));
         $action = new GetIndex(
-            Twig::create(dirname(__DIR__, 2) . '/resources/views'),
+            $twig,
             $adminView,
             new FrozenClock(new DateTimeImmutable('@1000')),
             null,

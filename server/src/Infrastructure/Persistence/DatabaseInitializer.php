@@ -169,6 +169,31 @@ class DatabaseInitializer
             . 'KEY request_nonces_expires (expires_at) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // Failed sign-ins, for the login lockout. CREATE IF NOT EXISTS is also the upgrade path.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS login_attempts ('
+            . 'id BIGINT NOT NULL AUTO_INCREMENT, '
+            . 'username VARCHAR(64) NOT NULL, '
+            . 'ip VARCHAR(45) NOT NULL, '
+            . 'attempted_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'KEY login_attempts_lookup (username, ip, attempted_at), '
+            . 'KEY login_attempts_time (attempted_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        // Parent activity log. No foreign key: entries must outlive a removed parent.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS audit_log ('
+            . 'id BIGINT NOT NULL AUTO_INCREMENT, '
+            . 'parent_id INT DEFAULT NULL, '
+            . 'action VARCHAR(64) NOT NULL, '
+            . 'subject VARCHAR(255) NOT NULL DEFAULT "", '
+            . 'detail TEXT NOT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'KEY audit_log_created (created_at) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
         $this->removeLegacyTotalLimitTriggers();
         $this->insertDefaultRows();
     }

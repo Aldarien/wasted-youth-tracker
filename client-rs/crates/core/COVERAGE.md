@@ -9,7 +9,7 @@ it, because it needs I/O, GUI, the wire protocol or logging, none of which belon
 | `doom` | P3-4.1, P3-4.2 | CB-080..091, 094, 095, 097 |
 | `warn` | P3-4.3 | CB-042..045, 050..054 |
 | `filter` | P3-4.4 | CB-001..010, 014, 019, 020..022, 025..027, 029..031, 033, 034, 037 |
-| `offline` | P3-4.5 | CB-018, 066 (counters), 100..105, 108 |
+| `offline` | P3-4.5, P3-6.5 | CB-018, 066 (counters), 100..105, 108; `resume()` |
 | `enforcer` | P3-4.6 + glue | CB-040, 045..054, 065, 069, 085, 092, 093, 102, 105..109 |
 
 ## Decisions
@@ -41,3 +41,8 @@ it, because it needs I/O, GUI, the wire protocol or logging, none of which belon
 | CB-096 (never kill shared/protected processes) | adapters (P3-5.3) |
 | CB-110..123 (logging, last error, log rotation) | service logging |
 | CB-160..165 (`ShutdownTime`) | service (P3-9/P3-10), needs registry access |
+- **Standby/resume (P3-6.5):** `Enforcer::on_resume` restarts the offline measurement from "now"
+  and clears the failure count. CB-100 alone only tolerates one failure; after a long standby
+  the second failure (15 s later, network still coming up) would otherwise doom everything
+  because the last success is hours old. The service calls it on a power-resume event or when
+  the wall clock jumps.

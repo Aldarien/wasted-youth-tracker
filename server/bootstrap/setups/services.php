@@ -23,11 +23,16 @@ return [
                 get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)
             ),
 
-    Twig::class => static function (\Zieren\WYT\Infrastructure\Config\AuthMode $authMode): Twig {
+    Twig::class => static function (
+        \Zieren\WYT\Infrastructure\Config\AuthMode $authMode,
+        \Zieren\WYT\Application\Service\CsrfTokenService $csrf
+    ): Twig {
         $twig = Twig::create(__DIR__ . '/../../resources/views', [
             'cache' => false,
         ]);
         $twig->getEnvironment()->addGlobal('authMode', $authMode->value);
+        // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
+        $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
         return $twig;
     },
 
@@ -427,8 +432,11 @@ return [
             \Zieren\WYT\Application\Command\LoginHandler $loginHandler,
             \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
             \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler,
-            \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler
-        ):\Zieren\WYT\Application\Command\CommandBus {
+            \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler,
+            \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
+            \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
+            LoggerInterface $logger
+        ): \Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
             $bus->register(\Zieren\WYT\Application\Command\AddClassCommand::class, static function (\Zieren\WYT\Application\Command\AddClassCommand $command) use ($classManagementService): void {
@@ -541,12 +549,54 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\AddDeviceCommand::class, $addDeviceHandler(...));
             $bus->register(\Zieren\WYT\Application\Command\RevokeDeviceCommand::class, $revokeDeviceHandler(...));
 
-            return $bus;
+            // Every successful command is recorded in the parent activity log, in this one place.
+            return new \Zieren\WYT\Application\Audit\AuditingCommandBus(
+                $bus,
+                $auditLogger,
+                new \Zieren\WYT\Application\Audit\CommandAuditFormatter(),
+                $parentSession,
+                $clock,
+                $logger
+            );
         }),
+
+    // PHP-DI skips optional constructor parameters, so the optional collaborators are named here.
+    \Zieren\WYT\Application\Action\GetIndex::class =>
+        \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
+            ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
+            ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
+            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class)),
+
+    \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+    \Zieren\WYT\Domain\Audit\AuditLogger::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class),
+    \Zieren\WYT\Domain\Audit\AuditLogQuery::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class),
 
     \Zieren\WYT\Domain\Repository\ParentRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoParentRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Domain\Repository\LoginAttemptRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoLoginAttemptRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    // LOGIN_MAX_FAILURES failures within LOGIN_LOCKOUT_SECONDS lock a username+IP out.
+    \Zieren\WYT\Application\Service\LoginThrottle::class =>
+        static function (
+            \Zieren\WYT\Domain\Repository\LoginAttemptRepositoryInterface $attempts,
+            \Zieren\WYT\Domain\Clock $clock,
+            EnvironmentConfig $config
+        ): \Zieren\WYT\Application\Service\LoginThrottle {
+            return new \Zieren\WYT\Application\Service\LoginThrottle(
+                $attempts,
+                $clock,
+                $config->getPositiveInt('LOGIN_MAX_FAILURES', \Zieren\WYT\Application\Service\LoginThrottle::DEFAULT_MAX_FAILURES),
+                $config->getPositiveInt('LOGIN_LOCKOUT_SECONDS', \Zieren\WYT\Application\Service\LoginThrottle::DEFAULT_WINDOW_SECONDS)
+            );
+        },
 
     \Zieren\WYT\Domain\Security\PasswordHasherInterface::class =>
         create(\Zieren\WYT\Infrastructure\Security\PasswordHasher::class),
