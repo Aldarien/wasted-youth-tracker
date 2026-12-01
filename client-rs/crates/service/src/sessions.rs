@@ -40,7 +40,7 @@ impl SessionInfo {
     }
 }
 
-/// The session whose account is tracked: the console session when a user is on it, otherwise
+/// The session in front: the console session when a user is on it, otherwise
 /// the first other session with an active user (a lone RDP user).
 pub fn pick_active(console: Option<u32>, sessions: &[SessionInfo]) -> Option<u32> {
     let usable = |s: &&SessionInfo| s.wants_helper() && s.state == SessionState::Active;

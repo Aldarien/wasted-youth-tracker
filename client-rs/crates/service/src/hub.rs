@@ -26,7 +26,8 @@ const MAX_PENDING: usize = 8;
 /// Shown when the server cannot be reached and windows are doomed (CB-102).
 pub const OFFLINE_TEXT: &str = "Server is unreachable, please close all programs!";
 
-/// Which session is in front (the console session; RDP is added by the session planner).
+/// Which session is in front (the console session; RDP is added by the session planner). Only a
+/// tie-break now: every account with a helper is tracked, in front or not.
 pub trait SessionSource: Send + Sync {
     fn active_session(&self) -> Option<u32>;
     /// The session has no display attached (fast user switching, closed RDP window): its user is
