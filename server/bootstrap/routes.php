@@ -38,6 +38,9 @@ return static function (App $app) {
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
     $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
+    $adminRoute($app->get('/report', \Zieren\WYT\Application\Action\GetReportAction::class));
+    $adminRoute($csrf($app->get('/alerts', \Zieren\WYT\Application\Action\GetAlertsAction::class)));
+    $adminRoute($csrf($app->post('/alerts', \Zieren\WYT\Application\Action\PostAlertsAction::class)));
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
     if ($sessionAuth) {
