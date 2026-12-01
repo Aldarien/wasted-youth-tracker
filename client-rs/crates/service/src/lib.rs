@@ -13,6 +13,7 @@ pub mod logging;
 pub mod paths;
 pub mod pipe;
 pub mod runner;
+pub mod sessions;
 pub mod skew;
 pub mod store;
 pub mod transport;
@@ -24,5 +25,7 @@ pub mod win_desktop;
 pub mod win_pipe;
 #[cfg(windows)]
 pub mod win_service;
+#[cfg(windows)]
+pub mod win_sessions;
 #[cfg(windows)]
 pub mod win_store;

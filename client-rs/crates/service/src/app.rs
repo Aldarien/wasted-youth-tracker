@@ -61,6 +61,7 @@ pub fn run_enroll(data_dir: &Path, server_url: &str, token: EnrollToken) -> Resu
     let (origin, _) = ServiceConfig {
         server_url: server_url.to_owned(),
         device_id: None,
+        helper_path: None,
     }
     .origin_and_prefix();
     let config_path = data_dir.join(CONFIG_FILE);
@@ -118,6 +119,10 @@ pub fn run_loop(
         env!("CARGO_PKG_VERSION")
     );
     let desktop = platform::desktop();
+    #[cfg(windows)]
+    if std::env::var_os("WYT_CONSOLE").is_none() {
+        return run_with_helpers(api, &desktop, &config, stop, resume);
+    }
     let accounts = platform::accounts();
     let mut runner =
         Runner::new(api, SystemClock, &desktop, &NoAddressBar, &accounts).with_resume_flag(resume);
@@ -168,4 +173,35 @@ mod platform {
             name: std::env::var("USER").unwrap_or_else(|_| "dev".into()),
         }))
     }
+}
+
+/// Service mode on Windows: the account and the dialogs come from per-session helpers, which
+/// the service starts itself (P3-8). The account is the one Windows reports for the helper's
+/// pipe connection, not anything the helper says.
+#[cfg(windows)]
+fn run_with_helpers(
+    api: ApiClient<UreqTransport, SkewClock<SystemClock>, OsNonce>,
+    desktop: &dyn crate::runner::Desktop,
+    config: &ServiceConfig,
+    stop: Receiver<()>,
+    resume: Arc<AtomicBool>,
+) -> Result<(), String> {
+    use crate::hub::HelperHub;
+    use crate::sessions::SharedSession;
+    use crate::win_pipe::WinPipeServer;
+    use crate::win_sessions::SpawnerThread;
+
+    let exe = std::env::current_exe().map_err(|e| format!("current exe: {e}"))?;
+    let helper = config.helper_path(&exe);
+    log::info!("session helper: {}", helper.display());
+    let server = WinPipeServer::create(wyt_ipc::PIPE_NAME).map_err(|e| e.to_string())?;
+    let active = SharedSession::default();
+    let hub = HelperHub::new(server, Box::new(active.clone()));
+    let _spawner = SpawnerThread::start(helper, active);
+    let mut runner = Runner::new(api, SystemClock, desktop, &NoAddressBar, &hub)
+        .with_ui(&hub)
+        .with_resume_flag(resume);
+    runner.run(&ChannelSleeper(stop));
+    log::info!("wyt-service stopped");
+    Ok(())
 }

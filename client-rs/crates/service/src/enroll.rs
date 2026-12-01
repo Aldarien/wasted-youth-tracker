@@ -91,6 +91,7 @@ pub fn enroll<T: Transport, C: Clock, N: NonceSource>(
     let candidate = ServiceConfig {
         server_url: params.server_url.to_owned(),
         device_id: None,
+        helper_path: None,
     };
     let (_, prefix) = candidate.origin_and_prefix();
     candidate.validate().map_err(EnrollError::Config)?;
@@ -115,6 +116,7 @@ pub fn enroll<T: Transport, C: Clock, N: NonceSource>(
     ServiceConfig {
         server_url: params.server_url.to_owned(),
         device_id: Some(resp.device_id),
+        helper_path: None,
     }
     .save(params.config_path)
     .map_err(EnrollError::Config)?;
@@ -287,6 +289,7 @@ mod tests {
         ServiceConfig {
             server_url: "https://h.example".into(),
             device_id: Some(4),
+            helper_path: None,
         }
         .save(&dir.path().join("service.toml"))
         .unwrap();
