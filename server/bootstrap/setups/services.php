@@ -124,6 +124,17 @@ return [
         create(\Zieren\WYT\Infrastructure\Persistence\PdoDeviceRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
+    \Zieren\WYT\Domain\Repository\EnrollmentTokenRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoEnrollmentTokenRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Application\Service\EnrollmentTokenService::class =>
+        create(\Zieren\WYT\Application\Service\EnrollmentTokenService::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\EnrollmentTokenRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
     \Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoClassLimitMappingRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
