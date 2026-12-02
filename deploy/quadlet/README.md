@@ -57,6 +57,25 @@ the diff, `a` selects the safe ones, `n` none, `v` picks another release or a br
 writes, `q` quits. Optional files (the database unit, the report and fetch-client units, the
 email and ntfy drop-ins) are not selected by default.
 
+**Where the files go.** The defaults are the rootless standard folders; change any of them with
+`p` in the screen (saved to `~/.config/wyt/deploy.json`) or on the command line:
+
+| Setting (`deploy.json` / flag) | Default | What lives there |
+|---|---|---|
+| `units_dir` / `--units-dir` | `~/.config/containers/systemd` | `.container`, `.volume`, `.network` files and drop-in folders |
+| `timers_dir` / `--timers-dir` | `~/.config/systemd/user` | `.timer` files |
+| `config_dir` / `--config-dir` | `~/.config/wyt` | `wyt.env`, nginx template, `backup.sh`, `fetch-client.py` |
+| `client_dir` / `--client-dir` | `~/wyt/client` | the Windows client folder mounted into `wyt-php` |
+| `tool_dir` / `--tool-dir` | `~/.local/bin` | `wyt-deploy` itself |
+
+Add `--save` to a command line to remember what you passed (`wyt-deploy --config-dir /srv/wyt/config --save`).
+The units mention `%E/wyt` and `%h/wyt/client`; when you choose other folders the tool writes
+your folders into the units, so they keep working (with the defaults the units are copied
+unchanged). Folders must be absolute, without spaces, `:`, `,` or `%`. Quadlet and systemd read
+only fixed folders for units and timers: a custom `units_dir` or `timers_dir` must be one they
+scan or be linked into it (the tool warns when it is not). Use `--settings FILE` if the settings
+file itself should live elsewhere; the record of what was deployed sits next to it.
+
 Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
 systemd, restart the changed units that are running, and pull the matching image
 (`ghcr.io/<owner>/wasted-youth-tracker:<version>`). Your local edits belong in drop-ins

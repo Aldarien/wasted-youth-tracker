@@ -39,7 +39,8 @@ from pathlib import Path
 
 API = os.environ.get("GITHUB_API", "https://api.github.com").rstrip("/")
 DEFAULT_REPO = "Aldarien/wasted-youth-tracker"
-VARIABLES = ("CONFIG", "HOME")
+DIR_KEYS = {"units_dir": "UNITS", "timers_dir": "TIMERS", "config_dir": "APP", "tool_dir": "TOOL", "client_dir": "CLIENT"}
+DIR_LABELS = {"UNITS": "Quadlet units (.container .volume .network)", "TIMERS": "systemd timers", "APP": "config files (wyt.env, nginx template, scripts, drop-in base)", "TOOL": "this tool", "CLIENT": "Windows client folder (CLIENT_MSI_DIR on the host)"}
 POLICIES = ("managed", "create-only")
 
 
@@ -57,6 +58,7 @@ class Entry:
     mode: int = 0o644
     policy: str = "managed"
     optional: bool = False
+    render: bool = False
 
 
 def parse_manifest(raw):
@@ -71,9 +73,9 @@ def parse_manifest(raw):
         src, dest = f.get("src", ""), f.get("dest", "")
         if not re.fullmatch(r"deploy/[A-Za-z0-9_./-]+", src) or ".." in src.split("/"):
             raise DeployError("manifest entry %d: bad src %r" % (i, src))
-        m = re.fullmatch(r"\$\{(CONFIG|HOME)\}/([A-Za-z0-9_.@/-]+)", dest)
+        m = re.fullmatch(r"\$\{(UNITS|TIMERS|APP|TOOL)\}/([A-Za-z0-9_.@/-]+)", dest)
         if not m or ".." in dest.split("/"):
-            raise DeployError("manifest entry %d: dest must be ${CONFIG}/... or ${HOME}/..., got %r" % (i, dest))
+            raise DeployError("manifest entry %d: dest must start with ${UNITS}, ${TIMERS}, ${APP} or ${TOOL}, got %r" % (i, dest))
         policy = f.get("policy", "managed")
         if policy not in POLICIES:
             raise DeployError("manifest entry %d: unknown policy %r" % (i, policy))
@@ -83,15 +85,37 @@ def parse_manifest(raw):
             raise DeployError("manifest entry %d: bad mode" % i)
         if mode & 0o002:
             raise DeployError("manifest entry %d: world-writable mode refused" % i)
-        entries.append(Entry(src, dest, f.get("group", ""), mode, policy, bool(f.get("optional"))))
+        entries.append(Entry(src, dest, f.get("group", ""), mode, policy, bool(f.get("optional")), bool(f.get("render"))))
     return entries
 
 
-def variables(overrides=None):
-    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    v = {"CONFIG": config, "HOME": os.path.expanduser("~")}
-    v.update(overrides or {})
+def variables(dirs=None):
+    """The folders the manifest refers to. dirs: settings/command-line overrides, e.g. {"units_dir": "/srv/q"}."""
+    home = os.path.expanduser("~")
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    v = {"CONFIG": config, "HOME": home,
+         "UNITS": os.path.join(config, "containers", "systemd"), "TIMERS": os.path.join(config, "systemd", "user"),
+         "APP": os.path.join(config, "wyt"), "TOOL": os.path.join(home, ".local", "bin"), "CLIENT": os.path.join(home, "wyt", "client")}
+    for key, name in DIR_KEYS.items():
+        val = (dirs or {}).get(key)
+        if val:
+            val = os.path.expanduser(str(val))
+            if not os.path.isabs(val) or re.search(r"[\s:,%\"']", val) or ".." in val.split(os.sep):
+                raise DeployError("%s must be an absolute path without spaces, : , %% or quotes: %r" % (key, val))
+            v[name] = val.rstrip("/") or "/"
     return v
+
+
+def render(entry, data, vars_):
+    """Units refer to %E/wyt (config files) and %h/wyt/client (client folder). With the default
+    folders they stay exactly as in the repository; with chosen ones they are pointed there."""
+    if not entry.render:
+        return data
+    if vars_["APP"] != os.path.join(vars_["CONFIG"], "wyt"):
+        data = data.replace(b"%E/wyt", vars_["APP"].encode())
+    if vars_["CLIENT"] != os.path.join(vars_["HOME"], "wyt", "client"):
+        data = data.replace(b"%h/wyt/client", vars_["CLIENT"].encode())
+    return data
 
 
 def expand(dest, vars_):
@@ -120,7 +144,7 @@ def make_plan(entries, contents, state, vars_):
     for e in entries:
         if e.src not in contents:
             raise DeployError("%s is listed in the manifest but not in this version" % e.src)
-        path, data = expand(e.dest, vars_), contents[e.src]
+        path, data = expand(e.dest, vars_), render(e, contents[e.src], vars_)
         if not path.exists():
             action, note = "new", ""
         else:
@@ -132,7 +156,7 @@ def make_plan(entries, contents, state, vars_):
                 action, note = "keep", "yours, never overwritten"
             elif local == data:
                 action, note = "same", ""
-            elif state.get(e.dest) == sha(local):
+            elif state.get(str(path)) == sha(local):
                 action, note = "update", "repository changed"
             else:
                 action, note = "conflict", "edited here (or unknown): review the diff"
@@ -157,7 +181,7 @@ def apply_items(items, state, now=None):
     for it in items:
         if not it.selected or it.action in ("keep", "same"):
             if it.action == "same":
-                state[it.entry.dest] = sha(it.content)
+                state[str(it.path)] = sha(it.content)
             continue
         backup = None
         it.path.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +192,7 @@ def apply_items(items, state, now=None):
         tmp.write_bytes(it.content)
         os.chmod(tmp, it.entry.mode)
         os.replace(tmp, it.path)
-        state[it.entry.dest] = sha(it.content)
+        state[str(it.path)] = sha(it.content)
         done.append((it, backup))
     return done
 
@@ -272,6 +296,13 @@ def load_settings(path):
         raise DeployError("%s is not valid JSON: %s" % (path, e))
 
 
+def save_settings(path, settings, dirs):
+    """Writes the folder choices back, keeping every other key (repo, token_file, ref)."""
+    settings.update(dirs)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings, indent=1, sort_keys=True) + "\n")
+
+
 def find_token(settings, interactive):
     tf = settings.get("token_file")
     if tf:
@@ -301,14 +332,25 @@ def run(cmd):
 def post_steps(done):
     """What to run after files were written: [(description, command)]."""
     steps = []
-    units = [it for it, _ in done if re.search(r"(containers/systemd|systemd/user)/", str(it.path))]
-    if units:
+    if any(it.entry.dest.startswith(("${UNITS}/", "${TIMERS}/")) for it, _ in done):
         steps.append(("reload systemd", ["systemctl", "--user", "daemon-reload"]))
     for it, _ in done:
-        if it.path.suffix == ".container" and "containers/systemd" in str(it.path) and ".d/" not in str(it.path):
+        if re.fullmatch(r"\$\{UNITS\}/[A-Za-z0-9_.@-]+\.container", it.entry.dest):
             svc = it.path.stem + ".service"
             steps.append(("restart %s if it runs" % svc, ["sh", "-c", "systemctl --user is-active --quiet %s && systemctl --user restart %s || true" % (svc, svc)]))
     return steps
+
+
+def dir_warnings(vars_):
+    """Quadlet and systemd only read fixed folders: tell the user when a chosen one will not be seen."""
+    config = vars_["CONFIG"]
+    std = {"UNITS": [os.path.join(config, "containers", "systemd"), os.path.join(vars_["HOME"], ".config", "containers", "systemd")],
+           "TIMERS": [os.path.join(config, "systemd", "user"), os.path.join(vars_["HOME"], ".config", "systemd", "user")]}
+    out = []
+    for key, ok in std.items():
+        if vars_[key] not in ok:
+            out.append("%s folder %s is not one Quadlet/systemd reads by itself: link it into %s or the units will not load" % (key.lower(), vars_[key], ok[0]))
+    return out
 
 
 def image_for(repo, ref):
@@ -368,7 +410,7 @@ def plain(items, state, state_file, ref, gh, args):
 
 # --- curses UI --------------------------------------------------------------------------------------
 
-def tui(items, state, state_file, ref, gh, releases, reload_fn):
+def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
     import curses
 
     def main(scr):
@@ -414,12 +456,26 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn):
                     it.selected = False
             elif k == ord("d"):
                 pager(scr, diff_text(items[cur]), "%s" % items[cur].path)
+            elif k == ord("p"):
+                current = {key: ctx["vars"][name] for key, name in DIR_KEYS.items()}
+                chosen = dict(current)
+                for key, name in DIR_KEYS.items():
+                    v = ask(scr, "%s [%s]: " % (DIR_LABELS[name].split(" (")[0], current[key]))
+                    if v:
+                        chosen[key] = v
+                try:
+                    items = repath_fn(chosen)
+                    cur, top = 0, 0
+                    status = "; ".join(dir_warnings(ctx["vars"])) or "folders saved and plan updated"
+                except DeployError as e:
+                    status = str(e)
             elif k == ord("v"):
                 new = choose(scr, releases + ["(type a ref)"], "Version")
                 if new == "(type a ref)":
                     new = ask(scr, "Tag or branch: ")
                 if new:
                     try:
+                        ctx["ref"] = new
                         items = reload_fn(new)
                         ref, cur, top = new, 0, 0
                         status = "loaded %s" % new
@@ -487,22 +543,41 @@ def main(argv=None):
     ap.add_argument("--plain", action="store_true")
     ap.add_argument("--plan", action="store_true", help="print the plan and change nothing")
     ap.add_argument("--yes", action="store_true", help="apply new and updated files without asking")
+    for opt, key in (("units", "units_dir"), ("timers", "timers_dir"), ("config", "config_dir"), ("tool", "tool_dir"), ("client", "client_dir")):
+        ap.add_argument("--%s-dir" % opt, dest=key, help="folder for %s (saved with --save)" % DIR_LABELS[DIR_KEYS[key]])
+    ap.add_argument("--save", action="store_true", help="remember the folders given on the command line")
     args = ap.parse_args(argv)
     try:
         settings = load_settings(args.settings)
+        settings_path = Path(args.settings).expanduser()
         repo = args.repo or settings.get("repo") or DEFAULT_REPO
         interactive = sys.stdin.isatty() and not args.yes
         gh = GitHub(repo, find_token(settings, interactive))
-        vars_ = variables(settings.get("vars"))
-        state_file = Path(vars_["CONFIG"]) / "wyt" / ".deploy-state.json"
+        dirs = {k: getattr(args, k) or settings.get(k) for k in DIR_KEYS}
+        ctx = {"vars": variables(dirs)}
+        if args.save:
+            save_settings(settings_path, settings, {k: v for k, v in dirs.items() if v})
+        state_file = settings_path.parent / ".deploy-state.json"
         state = load_state(state_file)
         releases = [] if args.ref else gh.releases()
         ref = args.ref or settings.get("ref") or (releases[0] if releases else "master")
+        cache = {}
 
         def load(r):
-            entries, contents = fetch(gh, r)
-            return make_plan(entries, contents, state, vars_)
+            if r not in cache:
+                cache[r] = fetch(gh, r)
+            entries, contents = cache[r]
+            return make_plan(entries, contents, state, ctx["vars"])
 
+        def repath(new_dirs):
+            """The user changed folders in the UI: remember them and plan again."""
+            ctx["vars"] = variables(new_dirs)
+            save_settings(settings_path, settings, new_dirs)
+            return load(ctx["ref"])
+
+        ctx["ref"] = ref
+        for w in dir_warnings(ctx["vars"]):
+            print("note: " + w, file=sys.stderr)
         items = load(ref)
         if not releases:
             try:
@@ -512,7 +587,7 @@ def main(argv=None):
         use_tui = sys.stdin.isatty() and sys.stdout.isatty() and not (args.plain or args.plan or args.yes)
         if not use_tui:
             return plain(items, state, state_file, ref, gh, args)
-        result = tui(items, state, state_file, ref, gh, releases or [ref], load)
+        result = tui(items, state, state_file, ref, gh, releases or [ref], load, ctx, repath)
         if not result:
             print("nothing changed")
             return 0
