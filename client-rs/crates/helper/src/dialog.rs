@@ -70,6 +70,8 @@ pub struct DialogSpec {
     pub activate: bool,
     /// Wide control (CB-147: 700 px for the error text; also the status table).
     pub wide: bool,
+    /// A second button next to OK (the label), for "ask for more time".
+    pub extra_button: Option<String>,
 }
 
 fn title(suffix: &str) -> String {
@@ -103,6 +105,7 @@ pub fn time_low_spec(rows: &[LimitRow]) -> DialogSpec {
         placement: Placement::TopLeft,
         activate: false,
         wide: false,
+        extra_button: None,
     }
 }
 
@@ -119,6 +122,23 @@ pub fn time_up_spec(rows: &[LimitRow], message: Option<&str>) -> DialogSpec {
         placement: Placement::TopCenter,
         activate: false,
         wide: false,
+        extra_button: None,
+    }
+}
+
+/// The session will end soon: the message, and (when the parent can be asked) a button for it.
+pub fn ending_spec(message: &str, can_ask: bool) -> DialogSpec {
+    DialogSpec {
+        kind: DialogKind::TimeUp,
+        title: title("Time Up"),
+        message: Some(message.to_owned()),
+        body: String::new(),
+        visible_lines: 0,
+        always_on_top: true,
+        placement: Placement::TopCenter,
+        activate: true,
+        wide: true,
+        extra_button: can_ask.then(|| "Ask for more &time".to_owned()),
     }
 }
 
@@ -135,6 +155,7 @@ pub fn status_spec(rows: &[StatusRow]) -> DialogSpec {
         placement: Placement::Default,
         activate: true,
         wide: true,
+        extra_button: None,
     }
 }
 
@@ -150,6 +171,7 @@ pub fn error_spec(text: &str) -> DialogSpec {
         placement: Placement::Default,
         activate: true,
         wide: true,
+        extra_button: None,
     }
 }
 
@@ -230,6 +252,12 @@ impl<S: Surface, P: Sounder, C: WindowCloser> Ui for GuiUi<S, P, C> {
             return Ok(());
         }
         self.surface.show(&time_up_spec(rows, message))?;
+        self.sounder.play(Sound::TimeUp);
+        Ok(())
+    }
+
+    fn show_ending(&mut self, message: &str, can_ask: bool) -> Result<(), String> {
+        self.surface.show(&ending_spec(message, can_ask))?;
         self.sounder.play(Sound::TimeUp);
         Ok(())
     }

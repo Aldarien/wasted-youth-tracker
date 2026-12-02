@@ -62,6 +62,7 @@ fn firefox() -> WindowInfo {
         id: 1,
         title: "YouTube - Mozilla Firefox".into(),
         process: "firefox.exe".into(),
+        url: Some("https://www.youtube.com/shorts/abc".into()),
     }
 }
 
@@ -252,6 +253,7 @@ fn the_reported_windows_are_the_helpers_not_the_services_own_view() {
         id: 77,
         title: "Minecraft".into(),
         process: "javaw.exe".into(),
+        url: None,
     }]);
     let d = desktop();
     let mut r = runner_for(
@@ -289,4 +291,71 @@ fn a_helper_that_dies_mid_request_means_nothing_to_enforce_this_round() {
     );
     // The service did not fall back to enumerating (or closing) windows itself.
     assert!(d.closed().is_empty());
+}
+
+/// A path rule needs the address the helper read: only the `shorts` part of the site is blocked.
+fn blocked_messages(url: &str, windows_in_answer: usize) -> Vec<ServiceMessage> {
+    let clock = FakeClock::new(1_767_225_600);
+    let (hub, pipe) = hub(Some(1));
+    let kid = pipe.connect(os_identity(1, KID, "kid"));
+    kid.send(hello(1, KID, "kid"));
+    let mut window = firefox();
+    window.url = Some(url.into());
+    kid.auto_list_windows(vec![window]);
+    let d = desktop();
+    let (skew_clock, handle) = SkewClock::new(clock.clone());
+    let signer = RequestSigner::new(
+        ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+        skew_clock,
+        Nonces(0),
+    );
+    let config = config_json().replace(
+        r#""watch_processes":[]"#,
+        r#""watch_processes":[],"access":{"block_sites":["youtube.com/shorts"]}"#,
+    );
+    let rx = format!(
+        r#"{{"server_time":1767225600,"account":{{"status":"mapped"}},"limits":[],
+            "windows":[{}]}}"#,
+        vec![r#"{"limit_ids":[]}"#; windows_in_answer].join(",")
+    );
+    let api = ApiClient::new(
+        ScriptedTransport::new(vec![ok(&config), ok(&rx), ok(&rx)]),
+        signer,
+        "",
+        Some(7),
+    )
+    .with_skew(handle);
+    let mut r = Runner::new(api, clock.clone(), &d, &NoAddressBar, &hub).with_ui(&hub);
+    for _ in 0..8 {
+        r.step();
+        clock.advance(1);
+    }
+    kid.received()
+        .into_iter()
+        .filter(|m| !matches!(m, ServiceMessage::ListWindows { .. }))
+        .collect()
+}
+
+#[test]
+fn a_path_rule_blocks_the_page_the_helper_read() {
+    let got = blocked_messages("https://www.youtube.com/shorts/abc?feature=share", 0);
+    assert!(
+        got.iter().any(|m| matches!(m, ServiceMessage::ShowTimeUp { message: Some(t), .. } if t.contains("blocked"))),
+        "{got:?}"
+    );
+    assert!(got
+        .iter()
+        .any(|m| matches!(m, ServiceMessage::CloseWindow { hwnd: 1, .. })));
+}
+
+#[test]
+fn another_page_of_the_same_site_is_left_alone() {
+    let got = blocked_messages("https://www.youtube.com/watch?v=1", 1);
+    assert!(
+        !got.iter().any(|m| matches!(
+            m,
+            ServiceMessage::CloseWindow { .. } | ServiceMessage::ShowTimeUp { .. }
+        )),
+        "{got:?}"
+    );
 }

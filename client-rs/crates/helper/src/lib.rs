@@ -5,6 +5,8 @@
 //! What the helper reports about itself (`Hello`) is a claim. The service identifies the helper
 //! from the pipe client's token and ignores the claim (`wyt-service` `hub`).
 
+#[cfg(windows)]
+pub mod address;
 pub mod dialog;
 pub mod format;
 #[cfg(windows)]
@@ -41,6 +43,7 @@ impl Observer for FakeDesktop {
                 id: w.id,
                 title: w.title,
                 process: w.process,
+                url: None,
             })
             .collect();
         let foreground = ForegroundSource::foreground(self)
@@ -55,6 +58,7 @@ impl Observer for FakeDesktop {
 
 const MAX_TITLE_CHARS: usize = 300;
 const MAX_PROCESS_CHARS: usize = 260;
+const MAX_URL_CHARS: usize = 400;
 
 /// The reply to `ListWindows`, cut down until it fits one frame (titles first, then the tail of
 /// the list; `truncated` says so). A busy desktop must never make the reply unsendable.
@@ -73,6 +77,7 @@ pub fn windows_reply(request: u64, snapshot: Snapshot) -> HelperMessage {
             id: w.id,
             title: cut(w.title, MAX_TITLE_CHARS),
             process: cut(w.process, MAX_PROCESS_CHARS),
+            url: w.url.map(|u| cut(u, MAX_URL_CHARS)),
         })
         .collect();
     let mut truncated = false;
@@ -106,6 +111,11 @@ pub trait Ui {
     fn list_windows(&mut self) -> Result<Snapshot, String> {
         Err("this helper cannot list windows".into())
     }
+    /// "This account will be signed out soon" (`ShowEnding`); `can_ask` shows the button that asks
+    /// the parent for more time. Implementations without a window show it as a time-up message.
+    fn show_ending(&mut self, message: &str, _can_ask: bool) -> Result<(), String> {
+        self.show_time_up(&[], Some(message))
+    }
     /// Lock, sign out or shut down (`EndSession`). The default runs the Windows commands; the
     /// placeholder and the tests replace it.
     fn end_session(&mut self, kind: &str) -> Result<(), String> {
@@ -131,6 +141,20 @@ fn run_end_session(kind: &str) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("{program} failed: {e}"))
+}
+
+/// Ask the service for more time for this account: a short connection of its own to `pipe` that
+/// sends [`HelperMessage::RequestTime`] and closes. The service knows who asked from the pipe
+/// client's token, so nothing about the account is sent.
+pub fn send_time_request(pipe: &str) -> Result<(), String> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(pipe)
+        .map_err(|e| format!("cannot connect to {pipe}: {e}"))?;
+    let mut link = StreamLink(file);
+    link.send(&HelperMessage::RequestTime)
+        .map_err(|e| e.to_string())
 }
 
 /// The helper's end of the pipe: any blocking byte stream.
@@ -175,6 +199,7 @@ fn execute(ui: &mut dyn Ui, msg: &ServiceMessage) -> Option<HelperMessage> {
         }
         ServiceMessage::CloseWindow { hwnd, title } => ui.close_window(*hwnd, title),
         ServiceMessage::EndSession { kind } => ui.end_session(kind),
+        ServiceMessage::ShowEnding { message, can_ask } => ui.show_ending(message, *can_ask),
         ServiceMessage::ListWindows { request } => {
             return Some(match ui.list_windows() {
                 Ok(snapshot) => windows_reply(*request, snapshot),
@@ -530,6 +555,7 @@ mod tests {
             id,
             title: title.into(),
             process: "p.exe".into(),
+            url: None,
         }
     }
 

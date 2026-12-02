@@ -71,6 +71,10 @@ struct Inner<S> {
     next_request: u64,
     /// Session each enumerated window came from, so a close goes to the helper that can see it.
     window_session: BTreeMap<u64, u32>,
+    /// Address-bar text of the browser windows the helpers could read.
+    window_url: BTreeMap<u64, String>,
+    /// Accounts whose child pressed "ask for more time", not yet sent to the server.
+    time_requests: Vec<AccountRef>,
 }
 
 pub struct HelperHub<S: PipeServer> {
@@ -118,12 +122,12 @@ pub fn message_for(action: &Action) -> Option<ServiceMessage> {
                 titles.join("\n")
             )),
         }),
-        Action::EndingSoon { kind, seconds } => Some(ServiceMessage::ShowTimeUp {
-            rows: Vec::new(),
-            message: Some(format!(
+        Action::EndingSoon { kind, seconds } => Some(ServiceMessage::ShowEnding {
+            message: format!(
                 "This account will be {} in {seconds} seconds. Save your work.",
                 kind.describe()
-            )),
+            ),
+            can_ask: true,
         }),
         Action::EndSession(kind) => Some(ServiceMessage::EndSession {
             kind: match kind {
@@ -152,6 +156,8 @@ impl<S: PipeServer> HelperHub<S> {
                 show_errors: false,
                 next_request: 0,
                 window_session: BTreeMap::new(),
+                window_url: BTreeMap::new(),
+                time_requests: Vec::new(),
             }),
             sessions,
             enum_timeout: ENUM_TIMEOUT,
@@ -265,6 +271,17 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
                     session: claimed_session,
                     account: claimed_account,
                 })) => register(inner, p.conn, pid, claimed_session, claimed_account),
+                // A one-shot connection: the child pressed "ask for more time". Who asked comes
+                // from the pipe client's token, never from the message.
+                Ok(Some(HelperMessage::RequestTime)) => match p.conn.peer() {
+                    Ok(peer) if peer.session != SERVICES_SESSION => {
+                        if !inner.time_requests.contains(&peer.account) {
+                            inner.time_requests.push(peer.account);
+                        }
+                    }
+                    Ok(_) => log::warn!("time request from session 0 refused"),
+                    Err(e) => log::warn!("could not verify the sender of a time request: {e}"),
+                },
                 Ok(Some(other)) => log::warn!("pipe client sent {other:?} before Hello, dropped"),
                 Ok(None) if p.polls < HELLO_POLLS => {
                     p.polls += 1;
@@ -280,7 +297,7 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
             loop {
                 match h.conn.try_recv() {
                     Ok(None) => break,
-                    Ok(Some(HelperMessage::Ack)) => {}
+                    Ok(Some(HelperMessage::Ack | HelperMessage::RequestTime)) => {}
                     // A late answer to a window list that already timed out.
                     Ok(Some(HelperMessage::Windows { .. })) => {}
                     Ok(Some(HelperMessage::Error { message })) => {
@@ -335,6 +352,31 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
         true
     }
 
+    fn window_url(&self, id: u64) -> Option<String> {
+        lock(&self.inner).window_url.get(&id).cloned()
+    }
+
+    fn take_time_requests(&self) -> Vec<AccountRef> {
+        std::mem::take(&mut lock(&self.inner).time_requests)
+    }
+
+    fn notify(&self, sid: &str, text: &str) -> bool {
+        let session = {
+            let inner = lock(&self.inner);
+            match self.session_of(&inner, sid) {
+                Some(s) => s,
+                None => return false,
+            }
+        };
+        self.send_to_session(
+            session,
+            &ServiceMessage::ShowTimeUp {
+                rows: Vec::new(),
+                message: Some(text.to_owned()),
+            },
+        )
+    }
+
     /// Ask the helper of every session of `sid` for its windows (the service itself, in session
     /// 0, cannot see them). One request id per call; a stale answer of an earlier, timed-out call
     /// is ignored. A helper that dies, answers with an error or stays silent for the timeout
@@ -374,7 +416,7 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
         };
 
         let deadline = Instant::now() + self.enum_timeout;
-        let mut windows: Vec<(u32, RawWindow)> = Vec::new();
+        let mut windows: Vec<(u32, RawWindow, Option<String>)> = Vec::new();
         let mut answered = 0usize;
         let mut failures: Vec<String> = Vec::new();
         loop {
@@ -409,6 +451,7 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
                                             title: w.title,
                                             process: w.process,
                                         },
+                                        w.url,
                                     )
                                 }));
                                 answered += 1;
@@ -417,7 +460,11 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
                             }
                             // An answer to an earlier request that timed out, or an Ack of a
                             // dialog: not what we wait for.
-                            Ok(Some(HelperMessage::Windows { .. } | HelperMessage::Ack)) => {}
+                            Ok(Some(
+                                HelperMessage::Windows { .. }
+                                | HelperMessage::Ack
+                                | HelperMessage::RequestTime,
+                            )) => {}
                             Ok(Some(HelperMessage::Error { message })) => {
                                 failures.push(format!("helper in session {s}: {message}"));
                                 done = true;
@@ -476,11 +523,23 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
             .filter(|(_, h)| h.account.sid == sid)
             .map(|(s, _)| *s)
             .collect();
-        inner.window_session.retain(|_, s| !mine.contains(s));
-        for (s, w) in &windows {
-            inner.window_session.insert(w.id, *s);
+        let stale: Vec<u64> = inner
+            .window_session
+            .iter()
+            .filter(|(_, s)| mine.contains(s))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stale {
+            inner.window_url.remove(&id);
         }
-        Ok(windows.into_iter().map(|(_, w)| w).collect())
+        inner.window_session.retain(|_, s| !mine.contains(s));
+        for (s, w, url) in &windows {
+            inner.window_session.insert(w.id, *s);
+            if let Some(url) = url {
+                inner.window_url.insert(w.id, url.clone());
+            }
+        }
+        Ok(windows.into_iter().map(|(_, w, _)| w).collect())
     }
 }
 
@@ -901,6 +960,7 @@ mod tests {
             id,
             title: title.into(),
             process: "p.exe".into(),
+            url: None,
         }
     }
 

@@ -123,6 +123,17 @@ pub fn host_from_url_text(text: &str) -> Option<String> {
     is_hostname(&host).then_some(host)
 }
 
+/// The page path of an address-bar text, without query and fragment (`youtube.com/shorts/x?a=1`
+/// gives `/shorts/x`). Empty for the front page; `None` when the text is not an address.
+pub fn path_from_url_text(text: &str) -> Option<String> {
+    host_from_url_text(text)?;
+    let t = text.trim();
+    let rest = t.find("://").map_or(t, |i| &t[i + 3..]);
+    let after_host = rest.find(['/', '?', '#']).map_or("", |i| &rest[i..]);
+    let path = after_host.split(['?', '#']).next().unwrap_or("");
+    Some(path.to_owned())
+}
+
 fn is_ipv6_literal(s: &str) -> bool {
     s.contains(':')
         && s.chars()
@@ -211,6 +222,20 @@ mod tests {
             Some("a.example.org".into())
         );
         assert_eq!(host("https://example.com./"), Some("example.com".into()));
+    }
+
+    #[test]
+    fn page_paths_without_query_or_fragment() {
+        let p = path_from_url_text;
+        assert_eq!(
+            p("https://www.youtube.com/shorts/abc?feature=share"),
+            Some("/shorts/abc".into())
+        );
+        assert_eq!(p("youtube.com/shorts"), Some("/shorts".into()));
+        assert_eq!(p("https://example.com"), Some(String::new()));
+        assert_eq!(p("https://example.com/?q=1"), Some("/".into()));
+        assert_eq!(p("example.com#top"), Some(String::new()));
+        assert_eq!(p("not an address"), None);
     }
 
     #[test]

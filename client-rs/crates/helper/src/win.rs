@@ -30,6 +30,17 @@ const CHAR_W: i32 = 8;
 const CHAR_H: i32 = 16;
 const MARGIN: i32 = 12;
 
+/// Id of the "ask for more time" button.
+const ASK_ID: i32 = 1001;
+
+/// What the button does (set once by the helper: opens its own short connection to the service).
+static REQUEST_HOOK: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> = std::sync::OnceLock::new();
+
+/// Registers the function run when the child presses "ask for more time".
+pub fn set_request_hook(hook: Box<dyn Fn() + Send + Sync>) {
+    let _ = REQUEST_HOOK.set(hook);
+}
+
 enum Cmd {
     Show(Box<DialogSpec>, Sender<Result<(), String>>),
     Destroy(DialogKind),
@@ -145,6 +156,14 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                 let id = (wp.0 & 0xffff) as i32;
                 if id == IDOK.0 || id == IDCANCEL.0 {
                     let _ = DestroyWindow(hwnd);
+                } else if id == ASK_ID {
+                    // Hide the button: one ask per message (the server limits repeats too).
+                    if let Ok(button) = GetDlgItem(hwnd, ASK_ID) {
+                        let _ = ShowWindow(button, SW_HIDE);
+                    }
+                    if let Some(hook) = REQUEST_HOOK.get() {
+                        hook();
+                    }
                 }
                 LRESULT(0)
             }
@@ -274,7 +293,24 @@ fn show(windows: &mut HashMap<DialogKind, HWND>, spec: &DialogSpec) -> Result<()
             }
             top += body_h + 8;
         }
-        let ok_x = (client_w - 80) / 2;
+        let mut ok_x = (client_w - 80) / 2;
+        if let Some(label) = &spec.extra_button {
+            let ask_w = 190;
+            let ask_x = (client_w - (ask_w + 8 + 80)) / 2;
+            ok_x = ask_x + ask_w + 8;
+            if let Ok(c) = child(
+                w!("BUTTON"),
+                label,
+                WS_TABSTOP | WINDOW_STYLE(BS_PUSHBUTTON as u32),
+                ask_x,
+                top,
+                ask_w,
+                button_h,
+                ASK_ID as usize,
+            ) {
+                set_font(c, gui_font);
+            }
+        }
         let ok = WS_TABSTOP | WINDOW_STYLE(BS_DEFPUSHBUTTON as u32);
         if let Ok(c) = child(
             w!("BUTTON"),
@@ -335,6 +371,10 @@ impl Sounder for BeepSounder {
     }
 }
 
+thread_local! {
+    static READER: Option<crate::address::AddressReader> = crate::address::AddressReader::new();
+}
+
 /// [`Observer`] over `EnumWindows` and `GetForegroundWindow`. The helper runs in the child's
 /// session, so these calls see the child's desktop (the service in session 0 cannot).
 #[derive(Debug, Clone, Copy, Default)]
@@ -346,10 +386,20 @@ impl Observer for Win32Observer {
             .windows()
             .map_err(|e| e.to_string())?
             .into_iter()
-            .map(|w| WindowInfo {
-                id: w.id,
-                title: w.title,
-                process: w.process,
+            .map(|w| {
+                // The address bar is read only for browsers (UI Automation is not free), on the
+                // thread of the observer: COM is initialized once for it.
+                let url = if wyt_platform::is_browser_process(&w.process) {
+                    READER.with(|r| r.as_ref().and_then(|r| r.address(w.id)))
+                } else {
+                    None
+                };
+                WindowInfo {
+                    id: w.id,
+                    title: w.title,
+                    process: w.process,
+                    url,
+                }
             })
             .collect();
         let foreground = Win32Input
