@@ -136,4 +136,15 @@ final class AccessRulesUiTest extends WebTestCase
             'rulePattern' => 'youtube.com',
         ]));
     }
+
+    public function testEachChildCardLinksToWhereThatChildIsManagedAndTheNavigationIsInOnePlace(): void
+    {
+        $html = $this->page();
+
+        $this->assertStringContainsString('Manage kevin:', $html);
+        $this->assertSame(1, substr_count($html, 'href="/report"'), 'one link to the weekly report');
+        $this->assertSame(1, substr_count($html, 'href="/alerts"'), 'one link to the alerts');
+        $this->assertSame(1, substr_count($html, '<h3>Children</h3>'), 'the dashboard no longer repeats the Children heading');
+        $this->assertSame(0, substr_count($html, 'class="setup-steps"') > 1 ? 1 : 0, 'the first-steps list is not repeated');
+    }
 }

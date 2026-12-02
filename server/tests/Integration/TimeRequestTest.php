@@ -125,4 +125,16 @@ final class TimeRequestTest extends WebTestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->bus->dispatch(new ApproveTimeRequestCommand((int) $alert->id, 100000));
     }
+
+    public function testDismissAllLeavesTheRequestForTheParentToAnswer(): void
+    {
+        $this->ask();
+        $this->alerts->raise(new \Zieren\WYT\Domain\Alert\Alert(null, AlertType::DeviceOffline, 'x', 'PC silent', self::NOW));
+
+        $this->alerts->acknowledgeAll(self::NOW);
+
+        $open = $this->alerts->unacknowledged();
+        $this->assertCount(1, $open);
+        $this->assertSame(AlertType::TimeRequest, $open[0]->type);
+    }
 }
