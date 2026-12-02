@@ -1,0 +1,39 @@
+# Changelog
+
+## 0.1.0 (first release of the Rust client and the v1 server)
+
+Fork of zieren/wasted-youth-tracker, rebuilt as a Windows parental-control system: PHP 8.4 server
+plus a Rust client that replaces the AutoHotkey script.
+
+### Server
+- Parent accounts with login and sessions, CSRF protection and login throttling, audit log,
+  TLS and security headers (`FORCE_HTTPS`), retention settings in the UI, backup and restore scripts.
+- Signed device API `/v1`: enrollment with single-use tokens, signed `config` and `rx`
+  (Ed25519, nonce, 5-minute window), offline batches with client timestamps and idempotency
+  keys, device revocation, parent-issued uninstall codes. Contract fixtures and specification
+  in `docs/api/`.
+- Account mapping (a Windows account is tracked for a child, untracked, or unassigned and
+  prompts the parent), weekly report and alert emails, charts and CSV export, rule suggestions,
+  mobile-friendly UI, optional Prometheus metrics.
+- Parents can download the Windows client from the app (`CLIENT_MSI_DIR`, a mounted folder).
+- Production image (non-root, read-only root, health and ready endpoints), Podman Quadlets in
+  `deploy/quadlet/`, Kubernetes manifests in `deploy/k8s/`.
+
+### Windows client (`client-rs/`)
+- Service (SYSTEM) with one enforcer per Windows account, per-session helper over a named
+  pipe (dialogs, sounds, window enumeration), DPAPI-protected device key, encrypted offline
+  queue and limit cache, debug mode.
+- MSI installer (WiX) with a wizard for server address and enrollment token, silent install
+  (`SERVER=` / `ENROLL_TOKEN=`), upgrade, repair, and uninstall that needs a parent code.
+  Secrets never enter the installer log data. The MSI is **unsigned**.
+- Automated Windows checks on a hosted runner (`windows-checks` workflow), manual checklist in
+  `docs/client-parity.md`.
+
+### Known limitations
+- The client has been exercised by the automated Windows checks only; the manual rows of
+  `docs/client-parity.md` (interactive desktop, several accounts, reboots) are not yet signed off.
+- The AutoHotkey client (`client/`) and the legacy `POST /rx` and `GET /config` endpoints are
+  still in the repository until that sign-off.
+- The Quadlet and Kubernetes files were verified in Docker, not on a Podman host or cluster.
+- `ShutdownTime` (CB-160..165) is dropped by decision; the one-click bootstrapper (P3-13) and a
+  Helm chart are not planned for this release.
