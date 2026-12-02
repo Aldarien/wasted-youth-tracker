@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### A page for each child, friendlier words
+- Each child has a page (`/children/<id>`): right now, time limits, blocked and allowed sites and
+  programs, Windows accounts and technical settings. Forms there return to the page. The console
+  lost the Time Budgets, Sites and Block & allow tabs: the lists for everyone are under Settings,
+  the sites report and its Block button are on the Dashboard.
+- Words: "time budget" is now "time limit", "app group" is "activity", the catch-all group is
+  "Everything else". Dashboard, alerts and the child page use the same ones.
+- The child's time-low and time-up dialogs are written for a child (a bullet per window, no table)
+  and the time-up one has the **Ask for more time** button. This replaces the AHK table of CB-138/139.
+
 ### Access lists and ending the session
 - Server: per child, block and allow lists for sites (by URL: `youtube.com` or `youtube.com/shorts`)
   and programs, optional "only allowed" modes, and what happens at the end of the time (nothing,
