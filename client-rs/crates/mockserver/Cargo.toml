@@ -1,0 +1,24 @@
+[package]
+name = "wyt-mockserver"
+description = "Test-only mock of the Wasted Youth Tracker v1 API for the Windows CI checks (never shipped)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "wyt_mockserver"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wyt-mockserver"
+path = "src/main.rs"
+
+[dependencies]
+wyt-core = { path = "../core" }
+base64 = "0.22"
+ed25519-dalek = "2"
+serde_json = "1"
+
+[lints]
+workspace = true

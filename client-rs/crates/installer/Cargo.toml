@@ -1,0 +1,22 @@
+[package]
+name = "wyt-installer"
+description = "Wasted Youth Tracker client: MSI custom actions (enroll at install, parent-only uninstall)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# `cdylib`: the DLL that the MSI embeds as its custom action binary (`wix/main.wxs`).
+# `rlib`: lets the workspace unit-test the platform independent part.
+[lib]
+name = "wyt_installer"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wyt-service = { path = "../service" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+[Unit]
+Description=Wasted Youth Tracker - daily prune
+
+[Timer]
+OnCalendar=*-*-* 03:10:00
+RandomizedDelaySec=10m
+Persistent=true
+Unit=wyt-prune.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,41 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wyt-backup
+spec:
+  schedule: "30 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: dump
+              image: docker.io/library/mysql:8.0
+              command: ["/bin/sh", "/scripts/backup.sh"]
+              envFrom:
+                - configMapRef: { name: wyt-config }
+              env:
+                - { name: KEEP_DAYS, value: "14" }
+                - name: MYSQL_PWD
+                  valueFrom: { secretKeyRef: { name: wyt-secrets, key: DB_PASS } }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: backups, mountPath: /backup }
+                - { name: script, mountPath: /scripts, readOnly: true }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: wyt-backups }
+            - name: script
+              configMap: { name: wyt-backup-script }

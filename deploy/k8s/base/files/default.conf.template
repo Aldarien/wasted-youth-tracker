@@ -1,0 +1,69 @@
+# nginx front for the Wasted Youth Tracker (php-fpm upstream).
+#
+# Rendered at container start by the nginx-unprivileged image from
+# /etc/nginx/templates/*.template with envsubst. Required variable:
+#   PHP_UPSTREAM   host:port of php-fpm, e.g. wyt-php:9000 (Quadlet) or 127.0.0.1:9000 (Kubernetes pod)
+#
+# Static files are served from /srv/public (a copy of the application's public/ directory,
+# filled by an init step). PHP always runs the front controller from /app/public/index.php.
+#
+# NOTE: deploy/k8s/base/files/default.conf.template is a copy of this file (kustomize cannot
+# read files outside its directory). Keep both in sync.
+server {
+    listen 8080;
+    server_name _;
+    root /srv/public;
+    index index.php;
+
+    # TLS is terminated in front of this container (ingress or host reverse proxy). Do not
+    # strip X-Forwarded-Proto: the app uses it for HSTS and the HTTP -> HTTPS redirect.
+
+    location ~* \.(css|js|map|png|jpg|jpeg|gif|svg|ico|woff2?)$ {
+        try_files $uri =404;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    # The scrape endpoint is never served on the public port (the ingress and the TLS proxy
+    # reach only 8080). Prometheus uses the separate listener below.
+    location = /metrics {
+        return 404;
+    }
+
+    location / {
+        try_files $uri /index.php?$query_string;
+    }
+
+    location = /index.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /app/public/index.php;
+        fastcgi_param DOCUMENT_ROOT /app/public;
+        fastcgi_pass ${PHP_UPSTREAM};
+        fastcgi_read_timeout 60s;
+    }
+
+    # Never execute any other PHP file.
+    location ~ \.php$ {
+        return 404;
+    }
+}
+
+# Metrics listener (P5-1): serves only /metrics. It is never published to the host and never
+# routed by the ingress; the scraper reaches it on the container network. The app still demands
+# the bearer token (METRICS_TOKEN). In Kubernetes a NetworkPolicy limits who may connect.
+server {
+    listen 9145;
+    server_name _;
+
+    location = /metrics {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /app/public/index.php;
+        fastcgi_param DOCUMENT_ROOT /app/public;
+        fastcgi_pass ${PHP_UPSTREAM};
+        fastcgi_read_timeout 15s;
+    }
+
+    location / {
+        return 404;
+    }
+}

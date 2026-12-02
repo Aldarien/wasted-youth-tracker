@@ -26,7 +26,7 @@ This means Wasted Youth Tracker takes a bit of work to set up, but it can classi
 
 Parents can see a history of the window titles of all programs the kid has been running. You can discuss what your kid was up to with your spouse and/or the kid themselves.
 
-Wasted Youth Tracker is a client/server application with a web UI for the parents and a small client application for the kid. The client runs on Microsoft Windows, the server is written in PHP (requires PHP 7.3+) and uses a MySQL database. You can use regular server hosting or a Raspberry Pi in your home network (which avoids sending usage data to any remote system).
+Wasted Youth Tracker is a client/server application with a web UI for the parents and a small client application for the kid. The client runs on Microsoft Windows, the server is written in PHP (requires PHP 8.4+) and uses a MySQL database. You can use regular server hosting or a Raspberry Pi in your home network (which avoids sending usage data to any remote system).
 
 ### How It Works
 
@@ -49,44 +49,71 @@ If a limit is reached the client will ask the kid to terminate the affected prog
 
 This software is a work in progress, but it's reliable enough for a beta test. We do use it daily in our family :-)
 
-As you can tell by a single glance, the design of the web UI has not been a high priority so far. That should eventually be addressed.
+The web UI has been reworked to be friendlier for non-technical parents: a first-run wizard guides the initial setup, the dashboard shows each child's live status and remaining time, recent window titles are shown as a readable feed, and rules and time budgets can be created with a friendly name in one step. A "Sites" tab shows how long each web site was used today. The server is a PHP 8.4 application (Slim, Twig) with a MySQL 8 database and runs in Docker.
+
+The web UI does not have its own login yet; protect it with a reverse proxy or run it only on your home network (see the installation notes below). Planned work, including parent login, per-device client keys and a rewritten Windows client with an installer, is described in `docs/IMPROVEMENT-PLAN.md` and `docs/BACKLOG.md`.
 
 I am happy to accept contributions to the project. Please get in touch before embarking on anything beyond a simple fix so we can sync ideas.
 
 #### Instructions Status
 
-Since the procject is in flux, these instructions are somewhat general and will not exactly tell you where to click. Instead they attempt to explain everything needed to make sense of the UI, regardless of how exactly it is presented.
+Since the project is in flux, these instructions are somewhat general and will not exactly tell you where to click. Instead they attempt to explain everything needed to make sense of the UI, regardless of how exactly it is presented.
+
+The UI uses friendlier names than the technical terms in this document:
+
+| In this document | In the web UI |
+| ---------------- | ------------- |
+| user, kid | Children tab |
+| class, classification rule | App Groups tab (group of programs/sites and their title patterns) |
+| limit | Time Budgets tab |
+| override, unlock | Dashboard (quick block on each child's card) and Time Budgets |
+| system configuration keys | Settings and Advanced tabs |
+| unclassified window titles | "Top unclassified window titles" on the Dashboard |
 
 ### Installation
 
 #### Web Server
 
-The server component can be installed on a standard shared web server. You can also run your own server, e.g. a Raspberry Pi.
+The server runs on any machine that can run Docker, e.g. a PC, a NAS or a Raspberry Pi in your home network (which avoids sending usage data to any remote system). You need PHP 8.4+ with the `pdo_mysql` and `mbstring` extensions and MySQL 8; the provided Docker setup contains all of this.
 
-1. Make sure PHP 7.3+ is supported.
-1. Create a new database on your server.
-2. Download the latest [release](https://github.com/zieren/wasted-youth-tracker/releases) and unzip it.
-3. Upload the contents of the `server/` directory to a directory on your web server.
-4. Rename the file `common/config-sample.php` to `common/config.php` and fill in the login parameters for the database created above.
-5. Set up access control e.g. via `.htaccess`. This may be skipped if the server is only accessible by the parents due to some other mechanism.
-6. Chmod the `logs/` directory to be writable by the PHP user (e.g. `chmod a+w logs`).
-7. Visit the directory on your web server to verify that the installation was successful. You should see no error messages.
-8. In the web UI, click the `System` tab to add a new user for your kid (use all lower case, no spaces and no special characters). Verify the created user shows up in the selector at the top.
+1. Get the code: `git clone https://github.com/Aldarien/wasted-youth-tracker.git` and change into the `server/` directory.
+2. Create an empty MySQL 8 database and a user for it (the Docker setup creates one for you).
+3. Copy `.env.example` to `.env` and fill in `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASS`. In production, pass these as environment variables or from a secret manager instead of a file.
+4. Install the PHP dependencies with `composer install --no-dev`. The compiled CSS and JavaScript are included; run `npm ci && npm run build:assets` only if you change the UI sources.
+5. Create the tables: `php bin/migrate.php`.
+6. Serve `server/public/` through a web server with PHP-FPM. For a quick start or local review use the provided setup (`docker compose --profile ui up -d --build`, then `docker compose run --rm php php bin/migrate.php`) and open `http://localhost:8081/`. See `README.md` for logging, health checks and production notes.
+7. Restrict access. The web UI has no login of its own yet, so either keep the server reachable only from your home network or put it behind a reverse proxy with authentication (and TLS if it is reachable from outside). The client currently authenticates with the same basic-auth credentials, so exempt `/rx` and `/config` from interactive logins or give the client the proxy credentials in `wasted.ini`.
+8. Check the installation: `/health` should answer `{"status":"ok"}` and `/ready` confirms the database connection. Make sure the `logs/` directory is writable by the PHP user.
+9. In the web UI, open the **Children** tab and add a child (use all lower case, no spaces and no special characters). Verify it shows up on the Dashboard.
+
+#### Shared computers: one Windows account per child
+
+A PC can be used by several children. The server tells them apart by the **Windows account** they log in with, so **give every child their own Windows account** (two children on one account cannot be told apart, and the activity cannot be split afterwards). Your own account should be a separate one as well.
+
+When a Windows account reports for the first time, it appears under **Dashboard → Unassigned accounts** (and under **Children → Devices → Windows accounts on …**). Until you decide, nothing is recorded for it and it only gets a short daily allowance (30 minutes, change it with the global setting `unassigned_daily_minutes`; 0 means no time at all). For each new account you can:
+
+- **This is `<child>`** (or *Assign to child*): from now on its activity counts for that child, with that child's time budgets.
+- **Parent / untracked**: the account is allowed, nothing is recorded and no limits apply (use it for your own account).
+- **Unassign**: send a decided account back to "waiting for a decision" (for example when you gave the account to someone else).
+
+*Unassign* and *Parent / untracked* only affect that one Windows account. **Revoke** stops the whole computer, every account on it. A child can use several computers; their time budgets are summed across them. If you pick a child when adding a device, the first Windows account that reports from that device is given to that child.
 
 #### Client Application
 
-If you are not concerned that the kid will kill the client process from the task manager, simply copy the file `client/Wasted Youth Tracker.exe` to the kid's startup directory. If you prefer to run the source file directly instead of the `.exe`, install [AutoHotkey](https://www.autohotkey.com/) and use `client/Wasted Youth Tracker.ahk`.
+The Windows client is currently an AutoHotkey script, `client/Wasted Youth Tracker.ahk`. An installable replacement (a Windows service with an MSI installer and per-device keys) is planned and will replace the steps below; see `docs/IMPROVEMENT-PLAN.md`.
+
+If you are not concerned that the kid will kill the client process from the task manager, install [AutoHotkey](https://www.autohotkey.com/) and put a shortcut to `client/Wasted Youth Tracker.ahk` in the kid's startup directory. You can also compile the script to an `.exe` with AutoHotkey's `Ahk2Exe` and use that instead.
 
 !! Windows Defender may classify AutoHotkey scripts (both compiled and source) as malware and silently delete them. If this happens to you, configure an exception in Windows Defender.
 
-If you do need to prevent your kid from killing the process, copy the `client/Wasted Youth Tracker.exe` file to a location the kid cannot access, place a link to it in the startup directory and configure that link to run the application as administrator. This assumes the kid's account is *not* an administrator. You may also need to restrict permissions on the link to prevent the kid from deleting it. (Other options for starting the client on logon are the registry and the task scheduler.)
+If you do need to prevent your kid from killing the process, place the compiled `.exe` in a location the kid cannot access, put a link to it in the startup directory and configure that link to run the application as administrator. This assumes the kid's account is *not* an administrator. You may also need to restrict permissions on the link to prevent the kid from deleting it. (Other options for starting the client on logon are the registry and the task scheduler.)
 
 Then:
 
 1. Copy the file `client/wasted.ini.example` to the kid's user directory (`c:\users\<username>\`) and rename it to `wasted.ini`.
-2. Fill out `wasted.ini` with the name of the user you created above, the URL of the directory on your server, and the credentials used to access that directory (if applicable).
+2. Fill out `wasted.ini` with the name of the child you created above, the URL of your server, and the credentials used to access it (if applicable).
 3. Log in to Windows with the kid's account. Press Ctrl-F12 to invoke the client's status display (note that the first request may take several seconds if you use a slow Raspberry Pi). This should show a list of all current window titles.
-4. On the server, click the "Activity" tab (you may need to reload). You should see the applications running on the kid's machine.
+4. In the web UI, open the Dashboard (you may need to reload). The child's card should show as live and the recent window titles feed should list the applications running on the kid's machine.
 
 ### Configuration
 
@@ -130,7 +157,7 @@ It may be helpful to create one class for all forbidden programs, e.g. browsers 
 
 ##### Default Class
 
-If a program does not match any of the classification rules you set up, it belongs to a class named "default_class". This means Wasted Youth Tracker does not know what this program is, i.e. this class is a catch-all bucket for "anything else". Initially this class will always be used because no rules are set up yet. As you configure rules for the programs your kid uses, the default class should become less common. The "Classification" tab in the UI lists window titles that were "unclassified", i.e. classified as "default_class". Check this from time to time to see if your kid has started using new programs/web sites.
+If a program does not match any of the classification rules you set up, it belongs to a class named "default_class". This means Wasted Youth Tracker does not know what this program is, i.e. this class is a catch-all bucket for "anything else". Initially this class will always be used because no rules are set up yet. As you configure rules for the programs your kid uses, the default class should become less common. The Dashboard lists window titles that were "unclassified", i.e. classified as "default_class". Check this from time to time (the Dashboard shows the top unclassified window titles) to see if your kid has started using new programs/web sites.
 
 ##### Multiple Users
 
@@ -176,7 +203,7 @@ The "Total" limit is initially not restricted and does not require unlock. It ca
 
 ##### Overrides
 
-Under the "Control" tab you can override the time and/or time of day allowed for a given limit on a specific day (e.g. today or tomorrow). This is also where you unlock limits configured with `locked=1` above. Overrides always have highest priority within the limit. For example, overriding time per day will take effect even if the weekly time is used up.
+On the Dashboard (and under Time Budgets) you can override the time and/or time of day allowed for a given limit on a specific day (e.g. today or tomorrow). This is also where you unlock limits configured with `locked=1` above. Overrides always have highest priority within the limit. For example, overriding time per day will take effect even if the weekly time is used up.
 
 If classes are subject to multiple limits, it may be necessary to override/unlock those as well. The UI will display a reminder in this case.
 

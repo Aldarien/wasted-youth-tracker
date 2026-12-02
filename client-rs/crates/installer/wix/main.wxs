@@ -1,0 +1,326 @@
+<?xml version='1.0' encoding='windows-1252'?>
+<!--
+  Wasted Youth Tracker client installer (WiX 3, built by scripts/build-msi.ps1 with candle and light on windows-latest).
+
+  NOT BUILT OR RUN ON A WINDOWS PC YET: see crates/installer/MANUAL-CHECKS.md.
+
+  Variables (candle -d...):
+    Version   MSI version, from Cargo.toml (x.y.z) or -InstallVersion (candle -dVersion=)
+    Bin       directory with wyt-service.exe, wyt-helper.exe and wyt_installer.dll (release build)
+
+  Public properties (msiexec ... NAME=value):
+    SERVER          base URL of the server, e.g. https://wyt.example.org
+    ENROLL_TOKEN    single-use enrollment token from the parent UI (hidden in the MSI log)
+    UNINSTALL_CODE  one-time uninstall code from the parent UI (hidden in the MSI log)
+  The wizard (UI element WytUI below) asks for the same values; the properties make them
+  optional there and are the only way in a silent install (/qn).
+
+  Build needs the WiX extensions WixUtilExtension and WixUIExtension (scripts/build-msi.ps1 passes
+  both DLLs to candle and light once each).
+
+  Upgrade: a newer MSI with the same UpgradeCode replaces the old one (MajorUpgrade). Nothing in
+  %ProgramData%\WYT (device.key, service.toml, log) is owned by a component, so an upgrade
+  never touches the key or the device id.
+-->
+<Wix xmlns='http://schemas.microsoft.com/wix/2006/wi'
+     xmlns:util='http://schemas.microsoft.com/wix/UtilExtension'>
+
+  <Product Id='*'
+           Name='Wasted Youth Tracker'
+           UpgradeCode='7B3F2A64-5C1E-4D8B-9A47-2E6C0D1F8B35'
+           Manufacturer='Wasted Youth Tracker'
+           Language='1033' Codepage='1252'
+           Version='$(var.Version)'>
+
+    <Package Id='*' Keywords='Installer'
+             Description='Wasted Youth Tracker client'
+             Manufacturer='Wasted Youth Tracker'
+             InstallerVersion='500' Languages='1033' Compressed='yes'
+             InstallScope='perMachine' Platform='x64' SummaryCodepage='1252'/>
+
+    <MajorUpgrade
+      Schedule='afterInstallInitialize'
+      DowngradeErrorMessage='A newer version of Wasted Youth Tracker is already installed.'/>
+
+    <MediaTemplate EmbedCab='yes'/>
+
+    <Condition Message='Wasted Youth Tracker needs 64-bit Windows 10 or later.'><![CDATA[Installed OR VersionNT64 >= 603]]></Condition>
+
+    <!-- Standard users get the Windows credentials prompt; this text covers a refusal or a
+         silent run that is not elevated (otherwise only "Error 1925"). -->
+    <Condition Message='Wasted Youth Tracker must be installed or removed by a Windows administrator. Right-click the installer and choose "Run as administrator", or sign in with an administrator account and try again.'><![CDATA[Privileged]]></Condition>
+
+    <!-- Public properties. Secure: kept when the install is elevated by the installer service. -->
+    <Property Id='SERVER' Secure='yes'/>
+    <Property Id='ENROLL_TOKEN' Secure='yes' Hidden='yes'/>
+    <Property Id='UNINSTALL_CODE' Secure='yes' Hidden='yes'/>
+    <!-- Hidden='yes' masks the values in the Windows Installer log (msiexec /l*v); the immediate
+         actions WytEnroll and WytAuthorizeUninstall still read them with MsiGetProperty.
+         WiX 3 rejects a literal MsiHiddenProperties property (CNDL0070): the attribute is the way.
+         The secrets must never be copied into another property or into the data of a deferred
+         action: Windows Installer logs CustomActionData in clear text even when the source
+         property is hidden (seen in a real run), so no <CustomAction Value=...> may contain
+         [ENROLL_TOKEN] or [UNINSTALL_CODE] (scripts/check-wix.py enforces it). -->
+    <!-- WYT_ENROLLED_NOW is not declared: WytEnroll sets it (to 1) when it enrolled this PC in
+         this run, which schedules the rollback action WytUndoEnroll. -->
+
+
+    <!-- Set when this PC already has an enrollment: upgrade or reinstall without a token still
+         starts the service. -->
+    <Property Id='WYT_ENROLLED'>
+      <DirectorySearch Id='WytDataDirSearch' Path='[%ProgramData]\WYT' Depth='0'>
+        <FileSearch Id='WytServiceToml' Name='service.toml'/>
+      </DirectorySearch>
+    </Property>
+
+    <Directory Id='TARGETDIR' Name='SourceDir'>
+      <Directory Id='ProgramFiles64Folder'>
+        <Directory Id='INSTALLDIR' Name='Wasted Youth Tracker'/>
+      </Directory>
+      <Directory Id='CommonAppDataFolder'>
+        <Directory Id='WytDataDir' Name='WYT'/>
+      </Directory>
+    </Directory>
+
+    <DirectoryRef Id='INSTALLDIR'>
+      <Component Id='ServiceExe' Guid='*' Win64='yes'>
+        <File Id='WytServiceExe' Name='wyt-service.exe' Source='$(var.Bin)\wyt-service.exe' KeyPath='yes'/>
+        <ServiceInstall Id='WytServiceInstall'
+                        Name='WytService'
+                        DisplayName='Wasted Youth Tracker'
+                        Description='Tracks and limits computer time as configured by a parent.'
+                        Type='ownProcess' Start='auto' ErrorControl='normal'
+                        Account='LocalSystem' Vital='yes'>
+          <util:ServiceConfig FirstFailureActionType='restart'
+                              SecondFailureActionType='restart'
+                              ThirdFailureActionType='restart'
+                              RestartServiceDelayInSeconds='30'
+                              ResetPeriodInDays='1'/>
+        </ServiceInstall>
+        <!-- Stop before files are replaced or removed; delete the registration on uninstall.
+             Starting is in ServiceStart below because it needs an enrollment. -->
+        <ServiceControl Id='WytServiceStopRemove' Name='WytService'
+                        Stop='both' Remove='uninstall' Wait='yes'/>
+      </Component>
+
+      <Component Id='HelperExe' Guid='*' Win64='yes'>
+        <File Id='WytHelperExe' Name='wyt-helper.exe' Source='$(var.Bin)\wyt-helper.exe' KeyPath='yes'/>
+      </Component>
+
+      <!-- Lives in Program Files, which ordinary users cannot write to (the service starts this
+           helper in every session, so users must not be able to replace it). -->
+      <Component Id='ServiceStart' Guid='*' Win64='yes'>
+        <Condition><![CDATA[ENROLL_TOKEN <> "" OR WYT_ENROLLED <> ""]]></Condition>
+        <RegistryValue Root='HKLM' Key='SOFTWARE\Wasted Youth Tracker' Name='ServiceStart'
+                       Type='integer' Value='1' KeyPath='yes'/>
+        <ServiceControl Id='WytServiceStart' Name='WytService' Start='install' Wait='no'/>
+      </Component>
+    </DirectoryRef>
+
+    <!-- %ProgramData%\WYT: only SYSTEM and Administrators, inheritance from %ProgramData% blocked.
+         util:PermissionEx cannot do that (it only adds entries and leaves the inherited Users and
+         CREATOR OWNER ones), so the folder is locked down by the WytSecureDataDir action below.
+         The service re-applies the same DACL whenever it opens its key store. The folder is not
+         removed on uninstall (log), and its files are never owned by the MSI. -->
+    <DirectoryRef Id='WytDataDir'>
+      <Component Id='DataDir' Guid='*' Win64='yes'>
+        <CreateFolder/>
+        <RegistryValue Root='HKLM' Key='SOFTWARE\Wasted Youth Tracker' Name='DataDir'
+                       Type='string' Value='[WytDataDir]' KeyPath='yes'/>
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id='Complete' Title='Wasted Youth Tracker' Level='1'>
+      <ComponentRef Id='ServiceExe'/>
+      <ComponentRef Id='HelperExe'/>
+      <ComponentRef Id='ServiceStart'/>
+      <ComponentRef Id='DataDir'/>
+    </Feature>
+
+    <!-- Custom actions: the Rust DLL (crates/installer).
+         WytEnroll and WytAuthorizeUninstall are IMMEDIATE: they read the hidden properties
+         ENROLL_TOKEN / UNINSTALL_CODE with MsiGetProperty and talk to the server themselves, so
+         no secret is ever put into the CustomActionData of a deferred action (Windows Installer
+         logs that in clear text). They run in the user's context and check for an elevated token
+         themselves. A refusal stops the install/removal before anything is changed.
+         WytUndoEnroll is a data-less deferred ROLLBACK action (LocalSystem). -->
+    <Binary Id='WytCA' SourceFile='$(var.Bin)\wyt_installer.dll'/>
+
+    <CustomAction Id='WytSecureDataDir' BinaryKey='WytCA' DllEntry='WytSecureDataDir'
+                  Execute='deferred' Impersonate='no' Return='check'/>
+
+    <CustomAction Id='WytEnroll' BinaryKey='WytCA' DllEntry='WytEnroll' Return='check'/>
+    <CustomAction Id='WytUndoEnroll' BinaryKey='WytCA' DllEntry='WytUndoEnroll'
+                  Execute='rollback' Impersonate='no' Return='ignore'/>
+
+    <CustomAction Id='WytAuthorizeUninstall' BinaryKey='WytCA' DllEntry='WytAuthorizeUninstall' Return='check'/>
+
+    <!-- ===================== Wizard (full UI only; msiexec /qn skips all of it) ===========
+         Install:   Welcome -> WytServerDlg (server + token, checked) -> Ready -> progress -> Exit
+         Remove:    Maintenance (double click the MSI) -> Remove -> WytUninstallDlg (code) -> Ready
+                    Apps & features and msiexec /x: WytUninstallDlg is shown by the UI sequence.
+         The checks only look at the shape of the input and at /health: a token or code is
+         single use, so it cannot be tested without using it up. The server decides at install
+         end, and a refusal shows a plain-language message (crates/installer/src/friendly.rs). -->
+    <Property Id='ARPNOMODIFY' Value='1'/>
+
+    <CustomAction Id='WytCheckInput' BinaryKey='WytCA' DllEntry='WytCheckInput' Return='check'/>
+    <CustomAction Id='WytCheckCode' BinaryKey='WytCA' DllEntry='WytCheckCode' Return='check'/>
+    <CustomAction Id='WytPrepareFinish' BinaryKey='WytCA' DllEntry='WytPrepareFinish' Return='check'/>
+    <!-- "Open the dashboard" checkbox of the last page (WixShellExec is in WixUtilExtension). -->
+    <CustomAction Id='WytSetDashboardTarget' Property='WixShellExecTarget' Value='[SERVER]'/>
+    <CustomAction Id='WytLaunchDashboard' BinaryKey='WixCA' DllEntry='WixShellExec' Impersonate='yes'/>
+
+    <UI Id='WytUI'>
+      <UIRef Id='WixUI_Common'/>
+      <!-- What every stock set (WixUI_Minimal, WixUI_InstallDir) declares itself, because
+           WixUI_Common holds only bitmaps and UI texts: fonts (the dialogs use
+           {\WixUI_Font_Title}), the default font and the dialogs Windows Installer needs for
+           errors, a fatal error, a cancelled install, files in use and progress. -->
+      <TextStyle Id='WixUI_Font_Normal' FaceName='Tahoma' Size='8'/>
+      <TextStyle Id='WixUI_Font_Bigger' FaceName='Tahoma' Size='12'/>
+      <TextStyle Id='WixUI_Font_Title' FaceName='Tahoma' Size='9' Bold='yes'/>
+      <Property Id='DefaultUIFont' Value='WixUI_Font_Normal'/>
+      <Property Id='WixUI_Mode' Value='Wyt'/>
+      <DialogRef Id='ErrorDlg'/>
+      <DialogRef Id='FatalError'/>
+      <DialogRef Id='FilesInUse'/>
+      <DialogRef Id='MsiRMFilesInUse'/>
+      <DialogRef Id='PrepareDlg'/>
+      <DialogRef Id='ProgressDlg'/>
+      <DialogRef Id='ResumeDlg'/>
+      <DialogRef Id='UserExit'/>
+      <!-- Stock dialogs of WixUIExtension that are used as they are. -->
+      <DialogRef Id='WelcomeDlg'/>
+      <DialogRef Id='VerifyReadyDlg'/>
+      <DialogRef Id='MaintenanceWelcomeDlg'/>
+      <DialogRef Id='MaintenanceTypeDlg'/>
+      <DialogRef Id='CancelDlg'/>
+      <DialogRef Id='ExitDialog'/>
+
+      <!-- Page 1 of an install: where is the server, and which token. -->
+      <Dialog Id='WytServerDlg' Width='370' Height='270' Title='Wasted Youth Tracker Setup'>
+        <Control Id='Title' Type='Text' X='15' Y='6' Width='340' Height='15' Transparent='yes' NoPrefix='yes'
+                 Text='{\WixUI_Font_Title}Connect this PC to your server'/>
+        <Control Id='Description' Type='Text' X='25' Y='23' Width='340' Height='15' Transparent='yes' NoPrefix='yes'
+                 Text='Both values are on the "Add device" page of the dashboard.'/>
+        <Control Id='BannerBitmap' Type='Bitmap' X='0' Y='0' Width='370' Height='44' TabSkip='no' Text='WixUI_Bmp_Banner'/>
+        <Control Id='BannerLine' Type='Line' X='0' Y='44' Width='370' Height='0'/>
+        <Control Id='BottomLine' Type='Line' X='0' Y='234' Width='370' Height='0'/>
+
+        <Control Id='Intro' Type='Text' X='20' Y='55' Width='330' Height='42' NoPrefix='yes'
+                 Text='In the dashboard open Devices and press "Add device". Copy the server address and the enrollment token from the page that opens and paste them here. The token works once and expires after 24 hours.'/>
+        <Control Id='ServerLabel' Type='Text' X='20' Y='104' Width='330' Height='12' NoPrefix='yes' Text='Server address (for example https://wyt.example.org):'/>
+        <Control Id='ServerEdit' Type='Edit' X='20' Y='118' Width='330' Height='18' Property='SERVER' Text='{255}'/>
+        <Control Id='TokenLabel' Type='Text' X='20' Y='146' Width='330' Height='12' NoPrefix='yes' Text='Enrollment token:'/>
+        <Control Id='TokenEdit' Type='Edit' X='20' Y='160' Width='330' Height='18' Property='ENROLL_TOKEN' Text='{255}'/>
+        <Control Id='Hint' Type='Text' X='20' Y='190' Width='330' Height='36' NoPrefix='yes'
+                 Text='When you press Next the installer checks that the server answers. The token itself is only used at the end of the installation and is never written to a file or log.'/>
+
+        <Control Id='Back' Type='PushButton' X='180' Y='243' Width='56' Height='17' Text='&amp;Back'>
+          <Publish Event='NewDialog' Value='WelcomeDlg'>1</Publish>
+        </Control>
+        <Control Id='Next' Type='PushButton' X='236' Y='243' Width='56' Height='17' Default='yes' Text='&amp;Next'>
+          <Publish Event='DoAction' Value='WytCheckInput' Order='1'>1</Publish>
+          <Publish Event='SpawnDialog' Value='WytInputErrorDlg' Order='2'><![CDATA[WYT_INPUT_ERROR <> ""]]></Publish>
+          <Publish Property='WYT_SHOWN_INPUT' Value='1' Order='3'><![CDATA[WYT_INPUT_ERROR = ""]]></Publish>
+          <Publish Event='NewDialog' Value='VerifyReadyDlg' Order='4'><![CDATA[WYT_INPUT_ERROR = ""]]></Publish>
+        </Control>
+        <Control Id='Cancel' Type='PushButton' X='304' Y='243' Width='56' Height='17' Cancel='yes' Text='Cancel'>
+          <Publish Event='SpawnDialog' Value='CancelDlg'>1</Publish>
+        </Control>
+      </Dialog>
+
+      <!-- Removal: only a parent has the code. Used from the maintenance page and, without
+           Back, when Windows starts the removal directly (Apps and features, msiexec /x). -->
+      <Dialog Id='WytUninstallDlg' Width='370' Height='270' Title='Wasted Youth Tracker Setup'>
+        <Control Id='Title' Type='Text' X='15' Y='6' Width='340' Height='15' Transparent='yes' NoPrefix='yes'
+                 Text='{\WixUI_Font_Title}Only a parent can remove this program'/>
+        <Control Id='Description' Type='Text' X='25' Y='23' Width='340' Height='15' Transparent='yes' NoPrefix='yes'
+                 Text='Enter the uninstall code from the dashboard.'/>
+        <Control Id='BannerBitmap' Type='Bitmap' X='0' Y='0' Width='370' Height='44' TabSkip='no' Text='WixUI_Bmp_Banner'/>
+        <Control Id='BannerLine' Type='Line' X='0' Y='44' Width='370' Height='0'/>
+        <Control Id='BottomLine' Type='Line' X='0' Y='234' Width='370' Height='0'/>
+
+        <Control Id='Intro' Type='Text' X='20' Y='55' Width='330' Height='60' NoPrefix='yes'
+                 Text='A parent gets the code in the dashboard: open Devices, find this PC and press the "Uninstall code" button. The code is shown once, works once and expires after 30 minutes. This PC must be connected to the internet, because the server confirms the code.'/>
+        <Control Id='CodeLabel' Type='Text' X='20' Y='126' Width='330' Height='12' NoPrefix='yes' Text='Uninstall code (for example K7QM2-9XWPD):'/>
+        <Control Id='CodeEdit' Type='Edit' X='20' Y='140' Width='200' Height='18' Property='UNINSTALL_CODE' Text='{40}'/>
+        <Control Id='Hint' Type='Text' X='20' Y='172' Width='330' Height='36' NoPrefix='yes'
+                 Text='If the code is wrong, expired or the server cannot be reached, nothing is removed and the protection keeps running.'/>
+
+        <Control Id='Back' Type='PushButton' X='180' Y='243' Width='56' Height='17' Text='&amp;Back'>
+          <Publish Event='NewDialog' Value='MaintenanceTypeDlg'>1</Publish>
+          <Condition Action='hide'><![CDATA[WixUI_InstallMode <> "Remove"]]></Condition>
+        </Control>
+        <Control Id='Next' Type='PushButton' X='236' Y='243' Width='56' Height='17' Default='yes' Text='&amp;Next'>
+          <Publish Event='DoAction' Value='WytCheckCode' Order='1'>1</Publish>
+          <Publish Event='SpawnDialog' Value='WytInputErrorDlg' Order='2'><![CDATA[WYT_INPUT_ERROR <> ""]]></Publish>
+          <Publish Property='WYT_SHOWN_CODE' Value='1' Order='3'><![CDATA[WYT_INPUT_ERROR = ""]]></Publish>
+          <Publish Event='NewDialog' Value='VerifyReadyDlg' Order='4'><![CDATA[WYT_INPUT_ERROR = "" AND WixUI_InstallMode = "Remove"]]></Publish>
+          <Publish Event='EndDialog' Value='Return' Order='5'><![CDATA[WYT_INPUT_ERROR = "" AND WixUI_InstallMode <> "Remove"]]></Publish>
+        </Control>
+        <Control Id='Cancel' Type='PushButton' X='304' Y='243' Width='56' Height='17' Cancel='yes' Text='Cancel'>
+          <Publish Event='SpawnDialog' Value='CancelDlg'>1</Publish>
+        </Control>
+      </Dialog>
+
+      <!-- Small pop-up with the reason an input was refused (text set by WytCheckInput/Code). -->
+      <Dialog Id='WytInputErrorDlg' Width='300' Height='150' Title='Wasted Youth Tracker Setup'>
+        <Control Id='Text' Type='Text' X='15' Y='15' Width='270' Height='100' NoPrefix='yes' Text='[WYT_INPUT_ERROR]'/>
+        <Control Id='OK' Type='PushButton' X='122' Y='125' Width='56' Height='17' Default='yes' Cancel='yes' Text='OK'>
+          <Publish Event='EndDialog' Value='Return'>1</Publish>
+        </Control>
+      </Dialog>
+
+      <!-- Navigation -->
+      <Publish Dialog='WelcomeDlg' Control='Next' Event='NewDialog' Value='WytServerDlg' Order='1'><![CDATA[NOT Installed AND WYT_ENROLLED = "" AND (SERVER = "" OR ENROLL_TOKEN = "")]]></Publish>
+      <Publish Dialog='WelcomeDlg' Control='Next' Event='NewDialog' Value='VerifyReadyDlg' Order='2'><![CDATA[NOT Installed AND (WYT_ENROLLED <> "" OR (SERVER <> "" AND ENROLL_TOKEN <> ""))]]></Publish>
+
+      <Publish Dialog='VerifyReadyDlg' Control='Back' Event='NewDialog' Value='WytServerDlg' Order='1'><![CDATA[NOT Installed AND WYT_SHOWN_INPUT = "1"]]></Publish>
+      <Publish Dialog='VerifyReadyDlg' Control='Back' Event='NewDialog' Value='WelcomeDlg' Order='2'><![CDATA[NOT Installed AND WYT_SHOWN_INPUT <> "1"]]></Publish>
+      <Publish Dialog='VerifyReadyDlg' Control='Back' Event='NewDialog' Value='WytUninstallDlg' Order='3'><![CDATA[Installed AND WixUI_InstallMode = "Remove" AND WYT_SHOWN_CODE = "1"]]></Publish>
+      <Publish Dialog='VerifyReadyDlg' Control='Back' Event='NewDialog' Value='MaintenanceTypeDlg' Order='4'><![CDATA[Installed AND NOT (WixUI_InstallMode = "Remove" AND WYT_SHOWN_CODE = "1")]]></Publish>
+      <Publish Dialog='VerifyReadyDlg' Control='Install' Event='DoAction' Value='WytPrepareFinish' Order='1'>1</Publish>
+
+      <Publish Dialog='MaintenanceWelcomeDlg' Control='Next' Event='NewDialog' Value='MaintenanceTypeDlg'>1</Publish>
+      <Publish Dialog='MaintenanceTypeDlg' Control='Back' Event='NewDialog' Value='MaintenanceWelcomeDlg'>1</Publish>
+      <Publish Dialog='MaintenanceTypeDlg' Control='RepairButton' Event='NewDialog' Value='VerifyReadyDlg'>1</Publish>
+      <Publish Dialog='MaintenanceTypeDlg' Control='RemoveButton' Event='NewDialog' Value='WytUninstallDlg' Order='1'><![CDATA[WYT_ENROLLED <> "" AND UNINSTALL_CODE = ""]]></Publish>
+      <Publish Dialog='MaintenanceTypeDlg' Control='RemoveButton' Event='NewDialog' Value='VerifyReadyDlg' Order='2'><![CDATA[WYT_ENROLLED = "" OR UNINSTALL_CODE <> ""]]></Publish>
+
+      <Publish Dialog='ExitDialog' Control='Finish' Event='DoAction' Value='WytSetDashboardTarget' Order='1'><![CDATA[WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed]]></Publish>
+      <Publish Dialog='ExitDialog' Control='Finish' Event='DoAction' Value='WytLaunchDashboard' Order='2'><![CDATA[WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed]]></Publish>
+      <Publish Dialog='ExitDialog' Control='Finish' Event='EndDialog' Value='Return' Order='999'>1</Publish>
+
+      <!-- Which first page. The removal page is also shown when Windows starts a removal itself
+           (Apps and features, msiexec /x without UNINSTALL_CODE); the maintenance page is
+           skipped then, there is nothing to choose. -->
+      <InstallUISequence>
+        <Show Dialog='WelcomeDlg' Before='ProgressDlg'><![CDATA[NOT Installed]]></Show>
+        <Show Dialog='ResumeDlg' Before='ProgressDlg'><![CDATA[Installed AND RESUME]]></Show>
+        <Show Dialog='MaintenanceWelcomeDlg' Before='ProgressDlg'><![CDATA[Installed AND NOT RESUME AND NOT PATCH AND REMOVE <> "ALL"]]></Show>
+        <Show Dialog='WytUninstallDlg' Before='ProgressDlg'><![CDATA[Installed AND REMOVE = "ALL" AND NOT UPGRADINGPRODUCTCODE AND WYT_ENROLLED <> "" AND UNINSTALL_CODE = "" AND WYT_SHOWN_CODE <> "1"]]></Show>
+      </InstallUISequence>
+    </UI>
+
+    <InstallExecuteSequence>
+      <!-- Lock the data folder down on every install, repair and upgrade (never on removal),
+           before anything is written into it. -->
+      <Custom Action='WytSecureDataDir' After='InstallFiles'><![CDATA[NOT REMOVE]]></Custom>
+
+      <!-- Enroll (immediate, so it runs while the script is generated, before any file is copied
+           and before the service is registered/started). The rollback action is the first
+           operation of the script and only exists when WytEnroll enrolled this PC just now
+           (WYT_ENROLLED_NOW): if anything later fails, the key and service.toml are removed. -->
+      <Custom Action='WytEnroll' After='InstallInitialize'><![CDATA[ENROLL_TOKEN <> "" AND NOT REMOVE]]></Custom>
+      <Custom Action='WytUndoEnroll' After='WytEnroll'><![CDATA[WYT_ENROLLED_NOW = "1" AND NOT REMOVE]]></Custom>
+
+      <!-- Real uninstall only (not the removal of the old version during an upgrade): the server
+           must accept the code first. It is immediate and runs before anything is stopped or
+           deleted, so a refusal (wrong, expired, used, offline) changes nothing. -->
+      <Custom Action='WytAuthorizeUninstall' After='InstallInitialize'><![CDATA[REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE]]></Custom>
+    </InstallExecuteSequence>
+
+  </Product>
+</Wix>

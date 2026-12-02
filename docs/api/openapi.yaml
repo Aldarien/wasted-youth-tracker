@@ -1,0 +1,346 @@
+openapi: 3.0.3
+info:
+  title: Wasted Youth Tracker client API
+  version: "1.0.0-draft"
+  description: >-
+    Machine-readable twin of docs/api/v1.md. The signature scheme (canonical string, window,
+    nonce handling) is normative in v1.md; the headers are declared here.
+servers:
+  - url: /v1
+tags:
+  - name: enrollment
+  - name: client
+paths:
+  /enroll:
+    post:
+      tags: [enrollment]
+      operationId: enroll
+      summary: Register a device public key with a single-use enrollment token
+      description: Signed with the new key (proof of possession); no X-WYT-Device header.
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnrollRequest" }
+      responses:
+        "201":
+          description: Device enrolled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnrollResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /config:
+    get:
+      tags: [client]
+      operationId: getConfig
+      summary: Client settings for one Windows account
+      parameters:
+        - $ref: "#/components/parameters/Device"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/Signature"
+        - name: sid
+          in: query
+          required: true
+          description: Windows account SID of the session. Part of the signed path.
+          schema: { type: string, pattern: "^S-1-[0-9]+(-[0-9]+)+$" }
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+  /rx:
+    post:
+      tags: [client]
+      operationId: postRx
+      summary: Report open windows, receive limits
+      parameters:
+        - $ref: "#/components/parameters/Device"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RxRequest" }
+      responses:
+        "200":
+          description: Limits and per-window limit ids
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RxResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "501": { $ref: "#/components/responses/Error" }
+  /uninstall:
+    post:
+      tags: [client]
+      operationId: postUninstall
+      summary: Redeem a parent-issued uninstall code (the device is revoked on success)
+      description: Signed by the device. The code was issued for this device in the parent UI (30 minutes, single use).
+      parameters:
+        - $ref: "#/components/parameters/Device"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UninstallRequest" }
+      responses:
+        "200":
+          description: Code accepted; the device is revoked from now on
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UninstallResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+components:
+  parameters:
+    Device:
+      name: X-WYT-Device
+      in: header
+      required: true
+      description: Device id returned by enrollment.
+      schema: { type: string, pattern: "^[0-9]+$" }
+    Timestamp:
+      name: X-WYT-Timestamp
+      in: header
+      required: true
+      description: Unix seconds; must be within 300 s of server time.
+      schema: { type: string, pattern: "^[0-9]+$" }
+    Nonce:
+      name: X-WYT-Nonce
+      in: header
+      required: true
+      description: 16-64 random bytes, base64url without padding. Single use per device within the window.
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{22,86}$" }
+    Signature:
+      name: X-WYT-Signature
+      in: header
+      required: true
+      description: >-
+        Ed25519 signature, base64url without padding (86 chars), over
+        "WYT-V1\nMETHOD\nPATH[?QUERY]\nTIMESTAMP\nNONCE\nhex(sha256(body))".
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{86}$" }
+  responses:
+    Error:
+      description: Error. See v1.md section 6 for the code table.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_request
+                - clock_skew
+                - sample_too_old
+                - signature_missing
+                - signature_malformed
+                - timestamp_out_of_window
+                - unknown_device
+                - device_revoked
+                - bad_signature
+                - nonce_replayed
+                - token_invalid
+                - token_expired
+                - uninstall_code_invalid
+                - uninstall_code_expired
+                - not_found
+                - method_not_allowed
+                - key_already_enrolled
+                - payload_too_large
+                - rate_limited
+                - internal_error
+                - not_implemented
+                - unavailable
+            message: { type: string }
+            details:
+              type: object
+              additionalProperties: true
+              description: "timestamp_out_of_window: {server_time}; invalid_request: {fields: [json paths]}"
+    EnrollRequest:
+      type: object
+      required: [token, public_key]
+      properties:
+        token: { type: string, minLength: 1 }
+        public_key:
+          type: string
+          description: Ed25519 public key, 32 bytes, base64url without padding.
+          pattern: "^[A-Za-z0-9_-]{43}$"
+        device_name: { type: string, maxLength: 100 }
+        client_version: { type: string, maxLength: 50 }
+    EnrollResponse:
+      type: object
+      required: [device_id, server_time]
+      properties:
+        device_id: { type: integer }
+        server_time: { type: integer, description: Unix seconds }
+    UninstallRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          description: The code from the parent UI (for example K7QM2-9XWPD); case, spaces and dashes are ignored.
+    UninstallResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, enum: [true] }
+    AccountStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [mapped, unassigned, untracked]
+    ConfigResponse:
+      type: object
+      required: [server_time, account, settings, ignore_processes, watch_processes]
+      properties:
+        server_time: { type: integer }
+        account: { $ref: "#/components/schemas/AccountStatus" }
+        settings:
+          type: object
+          description: >-
+            Client settings; defaults are used for keys the server does not send yet
+            (until P2-3.2 all five are always present).
+          properties:
+            sample_interval_seconds: { type: integer, minimum: 1, default: 15 }
+            grace_period_seconds: { type: integer, minimum: 0, default: 30 }
+            kill_after_seconds: { type: integer, minimum: 0, default: 10 }
+            offline_grace_period_seconds: { type: integer, minimum: 0, default: 60 }
+            warn_seconds: { type: integer, minimum: 0, default: 300 }
+          additionalProperties: true
+        ignore_processes:
+          type: array
+          items: { type: string }
+        watch_processes:
+          type: array
+          items:
+            type: object
+            required: [process, title]
+            properties:
+              process: { type: string }
+              title: { type: string }
+    Window:
+      type: object
+      required: [title, hostname, process]
+      properties:
+        title: { type: string, minLength: 1 }
+        hostname: { type: string, nullable: true }
+        process: { type: string }
+    RxRequest:
+      type: object
+      description: |
+        Single sample (`windows`, taken now) or offline batch (`idempotency_key` + `samples`).
+        Exactly one of `windows` and `samples` is allowed; see "Offline batches" in docs/api/v1.md.
+      required: [account, last_error]
+      oneOf:
+        - required: [windows]
+        - required: [idempotency_key, samples]
+      properties:
+        account:
+          type: object
+          required: [sid, name]
+          properties:
+            sid: { type: string, pattern: "^S-1-[0-9]+(-[0-9]+)+$" }
+            name: { type: string, minLength: 1 }
+        last_error: { type: string }
+        windows:
+          type: array
+          items: { $ref: "#/components/schemas/Window" }
+        idempotency_key:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{16,64}$"
+          description: Generated once per batch and reused unchanged on every retry; scoped to the device.
+        samples:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: Ascending by `ts`.
+          items:
+            type: object
+            required: [ts, windows]
+            properties:
+              ts: { type: integer, minimum: 1, description: Unix seconds on the client clock. }
+              windows:
+                type: array
+                items: { $ref: "#/components/schemas/Window" }
+    RxBatchResult:
+      type: object
+      required: [id, accepted, skipped, duplicate]
+      properties:
+        id: { type: string }
+        accepted: { type: integer, description: Samples recorded. }
+        skipped: { type: integer, description: Samples not recorded (older than recorded activity, or account unassigned/untracked). }
+        duplicate: { type: boolean, description: True when the key was already used; nothing was recorded and `windows` is empty. }
+    Slot:
+      type: object
+      nullable: true
+      required: [from, to]
+      properties:
+        from: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
+        to: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
+    Limit:
+      type: object
+      required: [id, name, locked, remaining_seconds, total_seconds, current_slot, next_slot]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        locked: { type: boolean }
+        remaining_seconds: { type: integer }
+        total_seconds: { type: integer }
+        current_slot: { $ref: "#/components/schemas/Slot" }
+        next_slot: { $ref: "#/components/schemas/Slot" }
+    RxResponse:
+      type: object
+      required: [server_time, account, limits, windows]
+      properties:
+        server_time: { type: integer }
+        account: { $ref: "#/components/schemas/AccountStatus" }
+        limits:
+          type: array
+          items: { $ref: "#/components/schemas/Limit" }
+        windows:
+          type: array
+          description: Same length and order as the request windows (the last sample for a batch; empty for a replayed batch).
+          items:
+            type: object
+            required: [limit_ids]
+            properties:
+              limit_ids:
+                type: array
+                items: { type: integer }
+        batch: { $ref: "#/components/schemas/RxBatchResult" }

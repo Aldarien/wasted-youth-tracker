@@ -1,0 +1,26 @@
+# Who may reach the pod. Port 8080 (the web UI and the client API) stays open to any source, as
+# before: the ingress controller is the only thing that publishes it. Port 9145 serves only
+# /metrics and is limited to a monitoring namespace (default label: kubernetes.io/metadata.name=monitoring;
+# patch the namespaceSelector in your overlay). The app additionally demands METRICS_TOKEN.
+# Needs a CNI that enforces NetworkPolicy; without one the policy is inert and the bearer token
+# is the only protection.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wyt-metrics
+  labels:
+    app.kubernetes.io/name: wyt
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: wyt
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { protocol: TCP, port: 8080 }
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - { protocol: TCP, port: 9145 }

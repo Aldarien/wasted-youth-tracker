@@ -1,0 +1,38 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The namespace is set by the overlays. The Secret is NOT part of the base:
+# create it yourself (see secret.example.yaml) before applying.
+resources:
+  - pvc-backup.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - cronjob-backup.yaml
+  - cronjob-prune.yaml
+  - cronjob-weekly-report.yaml
+  - cronjob-alerts.yaml
+
+configMapGenerator:
+  - name: wyt-config
+    literals:
+      - DB_HOST=wyt-db
+      - DB_NAME=wasted_youth_tracker
+      - DB_USER=wyt
+      - FORCE_HTTPS=true
+      - LOG_LEVEL=INFO
+      - LOG_STDERR=true
+      - SESSION_DRIVER=database
+      - LOG_MAX_FILES=3
+      - LOG_SLOW_REQUEST_MS=1000
+  - name: wyt-nginx
+    files:
+      - default.conf.template=files/default.conf.template
+  - name: wyt-backup-script
+    files:
+      - backup.sh=files/backup.sh
+
+images:
+  - name: ghcr.io/aldarien/wasted-youth-tracker
+    newTag: latest

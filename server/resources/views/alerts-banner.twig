@@ -1,0 +1,13 @@
+{% if alertBanner is defined %}{% set pendingAlerts = alertBanner.alerts %}{% else %}{% set pendingAlerts = [] %}{% endif %}
+{% if pendingAlerts %}
+    <section class="welcome-panel alerts-panel" role="alert" aria-label="Alerts">
+        <div>
+            <p class="eyebrow eyebrow-dark">ALERTS</p>
+            <ul>
+                {% for alert in pendingAlerts|slice(0, 5) %}<li><strong>{{ alert.type.label }}:</strong> {{ alert.message }} <small>({{ alert.createdAt|date('Y-m-d H:i') }})</small></li>{% endfor %}
+            </ul>
+            {% if pendingAlerts|length > 5 %}<p>and {{ pendingAlerts|length - 5 }} more.</p>{% endif %}
+            <p><a class="touch-link" href="/alerts">Review alerts</a></p>
+        </div>
+    </section>
+{% endif %}

@@ -1,0 +1,42 @@
+{
+    "name": "aldarien/wasted-youth-tracker",
+    "description": "Wasted Youth Tracker: screen-time tracking and limits server.",
+    "license": "GPL-3.0-only",
+    "type": "project",
+    "authors": [
+        {
+            "name": "zeiren"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "monolog/monolog": "^3.12",
+        "nyholm/psr7": "^1.8",
+        "nyholm/psr7-server": "^1.1",
+        "php-di/php-di": "^7.1",
+        "php-di/slim-bridge": "^3.4",
+        "vlucas/phpdotenv": "^5.6",
+        "slim/slim": "^4.15",
+        "slim/twig-view": "^3.4.1"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^13.3"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Zieren\\WYT\\Tests\\": "tests/"
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Zieren\\WYT\\": "src/"
+        }
+    },
+    "scripts": {
+        "analyse": "phpstan analyse"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

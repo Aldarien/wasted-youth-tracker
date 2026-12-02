@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Wasted Youth Tracker - Sign in</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <meta name="robots" content="noindex"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css">
+    </head>
+    <body>
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                <h1>Sign in</h1>
+                <p class="subtitle">Parents only.</p>
+            </div>
+        </header>
+        <main id="main-content">
+            <section class="welcome-panel">
+                <form method="post" action="/login" class="settings-form" autocomplete="on">{{ csrf_field() }}
+                    {% if locked %}
+                    <p role="alert"><strong>Too many failed attempts. Try again later.</strong></p>
+                    {% endif %}
+                    {% if error %}
+                    <p role="alert"><strong>Invalid username or password.</strong></p>
+                    {% endif %}
+                    <p>
+                        <label for="username">Username</label><br>
+                        <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" autofocus required>
+                    </p>
+                    <p>
+                        <label for="password">Password</label><br>
+                        <input id="password" name="password" type="password" autocomplete="current-password" required>
+                    </p>
+                    <p><button type="submit">Sign in</button></p>
+                </form>
+            </section>
+        </main>
+    </body>
+</html>

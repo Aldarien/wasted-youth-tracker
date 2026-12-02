@@ -1,0 +1,26 @@
+[Unit]
+Description=Wasted Youth Tracker - php-fpm
+Requires=wyt-migrate.service
+After=wyt-migrate.service
+
+[Container]
+Image=ghcr.io/aldarien/wasted-youth-tracker:latest
+ContainerName=wyt-php
+Network=wyt.network
+EnvironmentFile=%E/wyt/wyt.env
+Secret=wyt-db-password,type=env,target=DB_PASS
+# Logs go to stderr (journald); keep the root filesystem read-only.
+ReadOnly=true
+Tmpfs=/tmp
+# Windows client download: host folder with the .msi, read-only (see README.md). Create it first
+# (mkdir -p ~/wyt/client); an empty folder just means no download is offered.
+Volume=%h/wyt/client:/srv/client:ro,z
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p %h/wyt/client
+Restart=always
+
+[Install]
+WantedBy=default.target

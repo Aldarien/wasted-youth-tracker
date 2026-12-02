@@ -1,0 +1,20 @@
+[Unit]
+Description=Wasted Youth Tracker - database migration
+Requires=wyt-db.service
+After=wyt-db.service
+
+[Container]
+Image=ghcr.io/aldarien/wasted-youth-tracker:latest
+ContainerName=wyt-migrate
+Network=wyt.network
+EnvironmentFile=%E/wyt/wyt.env
+Secret=wyt-db-password,type=env,target=DB_PASS
+Exec=php bin/migrate.php
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes

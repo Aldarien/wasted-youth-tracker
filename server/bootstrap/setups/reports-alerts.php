@@ -1,0 +1,92 @@
+<?php
+
+// Weekly report (P4-1), alerts (P4-2) and the email channel they share.
+
+use function DI\create;
+use function DI\get;
+use Psr\Log\LoggerInterface;
+use Zieren\WYT\Infrastructure\Config\EnvironmentConfig;
+use Zieren\WYT\Infrastructure\Mail\MailSettings;
+use Zieren\WYT\Infrastructure\Persistence\Connection;
+
+return [
+    // null when email is not configured (SMTP_HOST, MAIL_FROM, MAIL_TO); see .env.example.
+    'mail.settings' => static fn (EnvironmentConfig $config): ?MailSettings => MailSettings::fromConfig($config),
+
+    \Zieren\WYT\Domain\Notification\EmailSender::class => static function (\Psr\Container\ContainerInterface $c) {
+        $settings = $c->get('mail.settings');
+        if (!$settings instanceof MailSettings) {
+            throw new \RuntimeException('Email is not configured: set SMTP_HOST, MAIL_FROM and MAIL_TO.');
+        }
+        return new \Zieren\WYT\Infrastructure\Mail\SmtpEmailSender($settings);
+    },
+
+    \Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoAlertRepository::class)
+            ->constructor(get(Connection::class)),
+
+    \Zieren\WYT\Domain\Repository\ReportQueryRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoReportQueryRepository::class)
+            ->constructor(get(Connection::class)),
+
+    \Zieren\WYT\Application\Report\WeeklyReportQuery::class =>
+        create(\Zieren\WYT\Application\Report\WeeklyReportQuery::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Clock::class),
+                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ReportQueryRepositoryInterface::class)
+            ),
+
+    \Zieren\WYT\Application\Report\WeeklyReportMailer::class => static function (\Psr\Container\ContainerInterface $c) {
+        $settings = $c->get('mail.settings');
+        if (!$settings instanceof MailSettings) {
+            throw new \RuntimeException('Email is not configured: set SMTP_HOST, MAIL_FROM and MAIL_TO.');
+        }
+        return new \Zieren\WYT\Application\Report\WeeklyReportMailer(
+            $c->get(\Zieren\WYT\Application\Report\WeeklyReportQuery::class),
+            $c->get(\Slim\Views\Twig::class),
+            $c->get(\Zieren\WYT\Domain\Notification\EmailSender::class),
+            $settings->to
+        );
+    },
+
+    \Zieren\WYT\Application\Service\AlertEvaluator::class =>
+        create(\Zieren\WYT\Application\Service\AlertEvaluator::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Clock::class),
+                get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ReportQueryRepositoryInterface::class),
+                get(LoggerInterface::class)
+            ),
+
+    \Zieren\WYT\Application\Service\AlertCommandHandler::class =>
+        create(\Zieren\WYT\Application\Service\AlertCommandHandler::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
+    \Zieren\WYT\Application\Service\AlertEmailDispatcher::class => static function (\Psr\Container\ContainerInterface $c) {
+        $settings = $c->get('mail.settings');
+        if (!$settings instanceof MailSettings) {
+            throw new \RuntimeException('Email is not configured: set SMTP_HOST, MAIL_FROM and MAIL_TO.');
+        }
+        return new \Zieren\WYT\Application\Service\AlertEmailDispatcher(
+            $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
+            $c->get(\Zieren\WYT\Domain\Notification\EmailSender::class),
+            $c->get(\Zieren\WYT\Domain\Clock::class),
+            $settings->to
+        );
+    },
+
+    \Zieren\WYT\Application\Action\GetAlertsAction::class => static fn (\Psr\Container\ContainerInterface $c) =>
+        new \Zieren\WYT\Application\Action\GetAlertsAction(
+            $c->get(\Slim\Views\Twig::class),
+            $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
+            $c->get(\Zieren\WYT\Application\Service\AlertEvaluator::class),
+            $c->get('mail.settings') !== null
+        ),
+];

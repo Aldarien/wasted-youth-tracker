@@ -1,0 +1,537 @@
+{
+    "description": "GET /v1/config (docs/api/v1.md section 4.2). Signed by an enrolled device. TEST KEYS ONLY. Regenerate with server/scripts/generate-contract-fixtures.php.",
+    "now": 1767225600,
+    "window_seconds": 300,
+    "client": {
+        "seed": "XCeiMLlz6EYK8HcsVwF3pDofe9eCFB-AcidoUaOKm6g",
+        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo"
+    },
+    "state": {
+        "users": [
+            "kevin"
+        ],
+        "user_config": {
+            "kevin": {
+                "grace_period_seconds": "45"
+            }
+        },
+        "global_config": {
+            "warn_seconds": "120"
+        },
+        "devices": [
+            {
+                "id": 1,
+                "name": "Kevin PC",
+                "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                "default_user_id": "kevin",
+                "revoked": false
+            }
+        ]
+    },
+    "cases": [
+        {
+            "name": "config_mapped",
+            "description": "Device with a child: the child's override wins over the global value.",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AQEBAQEBAQEBAQEBAQEBAQ",
+                    "X-WYT-Signature": "pupkWmKccWp31-pHU0S-WpUmtMEQx9bey0gybYBNinXuCmlck-6vFbj1eB-Dp7h21gB-FKOB30bZy-Q9kjhuBg"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "mapped"
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 45,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "explorer.exe",
+                        "AutoHotkey.exe",
+                        "Wasted Youth Tracker.exe",
+                        "LogiOverlay.exe"
+                    ],
+                    "watch_processes": []
+                }
+            }
+        },
+        {
+            "name": "config_unassigned_device",
+            "description": "An account no parent has decided about gets the global values, status unassigned and the default daily allowance (global key unassigned_daily_minutes, default 30 = 1800 s).",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ]
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AgICAgICAgICAgICAgICAg",
+                    "X-WYT-Signature": "gMwVCfaO9o6gfKRXxo2rcBKA-INckJukPkkbXBuGJEW70rz8cjtCtf0q1T1BlptNhsbP6XLv2kLzJNYBoGnYDQ"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "unassigned",
+                        "default_limit": {
+                            "daily_seconds": 1800
+                        }
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 30,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "explorer.exe",
+                        "AutoHotkey.exe",
+                        "Wasted Youth Tracker.exe",
+                        "LogiOverlay.exe"
+                    ],
+                    "watch_processes": []
+                }
+            }
+        },
+        {
+            "name": "config_unassigned_custom_allowance",
+            "description": "unassigned_daily_minutes changes the allowance the client enforces.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ],
+                "global_config": {
+                    "warn_seconds": "120",
+                    "unassigned_daily_minutes": "45"
+                }
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "FBQUFBQUFBQUFBQUFBQUFA",
+                    "X-WYT-Signature": "7QqCxueTy2ybX9welqyBsZK6jPQZAGbMomYLrGINJG0-uY9Goyn1TAEHfq5xBzlsR0XTtGMZWjlW--FfICfXDQ"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "unassigned",
+                        "default_limit": {
+                            "daily_seconds": 2700
+                        }
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 30,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "explorer.exe",
+                        "AutoHotkey.exe",
+                        "Wasted Youth Tracker.exe",
+                        "LogiOverlay.exe"
+                    ],
+                    "watch_processes": []
+                }
+            }
+        },
+        {
+            "name": "config_untracked_account",
+            "description": "A parent / untracked account gets the global values, status untracked and no default limit.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ],
+                "accounts": [
+                    {
+                        "device_id": 1,
+                        "sid": "S-1-5-21-1-2-3-1001",
+                        "name": "mum",
+                        "user_id": null,
+                        "mode": "untracked"
+                    }
+                ]
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "FRUVFRUVFRUVFRUVFRUVFQ",
+                    "X-WYT-Signature": "cZxh3TbTsQzo5iEa_QKTtFbOrBlHgzny_148hRLc-7PbX9eszs9MxwtpTw9KplEVg7P2_OwOk4fnVgggB3B8CA"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "untracked"
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 30,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "explorer.exe",
+                        "AutoHotkey.exe",
+                        "Wasted Youth Tracker.exe",
+                        "LogiOverlay.exe"
+                    ],
+                    "watch_processes": []
+                }
+            }
+        },
+        {
+            "name": "config_custom_process_lists",
+            "description": "Configured ignore and watch processes replace the defaults.",
+            "state": {
+                "global_config": {
+                    "warn_seconds": "120",
+                    "ignore_process": "foo.exe",
+                    "watch_process1": "spotify.exe=Spotify (no window)"
+                }
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+                    "X-WYT-Signature": "TmFNB5h3Yujg_laYDitjuowjGxl2HndwwHYYZ6jz9bRF4XCKWrN0GcSSq_HcAShVgJcdR_4l1RW1zutrXxlsCg"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "mapped"
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 45,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "foo.exe"
+                    ],
+                    "watch_processes": [
+                        {
+                            "process": "spotify.exe",
+                            "title": "Spotify (no window)"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "config_missing_sid",
+            "description": "The sid query parameter is required (and part of the signed path).",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BAQEBAQEBAQEBAQEBAQEBA",
+                    "X-WYT-Signature": "aBepiRrbjL9VZQKto4F49SCQBzQvd6vflh0muEQUaPWUqCQYapBiTTxM1VMo1qeYlTvrN5mbkqZQB2WZ3pwEDQ"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 400,
+                "body": {
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "*",
+                        "details": {
+                            "fields": [
+                                "sid"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "config_signature_missing",
+            "description": "Unsigned request.",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": [],
+                "body": ""
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "signature_missing",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "config_unknown_device",
+            "description": "X-WYT-Device names a device that does not exist.",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "99",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BgYGBgYGBgYGBgYGBgYGBg",
+                    "X-WYT-Signature": "uMH0A98VLGmyecES229eF6gE_3CbCNLMV2VvGukHqE3twRAQ0aXBGNVRukxQCDLnPwGXunefCt-v9xCxnlG-Bw"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "unknown_device",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "config_revoked_device",
+            "description": "A revoked device is rejected even with a valid signature.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": "kevin",
+                        "revoked": true
+                    }
+                ]
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BwcHBwcHBwcHBwcHBwcHBw",
+                    "X-WYT-Signature": "v9o_Cu6rK2W6Yp7QyTOrzKEHIA5d_lZFb_Tsuvps-AwUAI-omiYPh-1-OsiNFd4xxM6oty1Kv6RVq9iQBdp2AQ"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "device_revoked",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "config_bad_signature",
+            "description": "Signed by a different key.",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CAgICAgICAgICAgICAgICA",
+                    "X-WYT-Signature": "ofku8jfgf_N4pfjbEE3181OTUrvuqVuH7xJIfOEM241sf_1EYJoKzqAt6B6XanM9n_PJ4vkSzZAa54BzjHMoBA"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "bad_signature",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "config_query_tampered",
+            "description": "The query was changed after signing, so the signature no longer matches.",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-9-9-9-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CQkJCQkJCQkJCQkJCQkJCQ",
+                    "X-WYT-Signature": "8-vyQTxD2I97f-3lvVKrRX3wZSfamqlzY7FvVkGBTvF5kmL9bd8EsJ1WMzfY1lEWVDxG4iWpIbXpLfOZyzn3Cg"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "bad_signature",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "config_timestamp_too_new",
+            "description": "Timestamp 301 seconds ahead of server time.",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225901",
+                    "X-WYT-Nonce": "CgoKCgoKCgoKCgoKCgoKCg",
+                    "X-WYT-Signature": "NgiZLF8jmD_Rju-a3keC_oBTEU74JndP1-jhq4ReP0mGw4_w5ELwbIvhw_dY_W9Wx27utFlc56vt-xJz0qGpCQ"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "timestamp_out_of_window",
+                        "message": "*",
+                        "details": {
+                            "server_time": 1767225600
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "config_timestamp_at_window_edge",
+            "description": "Exactly 300 seconds old is still accepted.",
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225300",
+                    "X-WYT-Nonce": "CwsLCwsLCwsLCwsLCwsLCw",
+                    "X-WYT-Signature": "Qh5ltuMPcSiAdYjz-Ccn4V7MPatWX4M0fSlL-ZcLp_L2FSDn1sPEdPJpOXwZbEUnthOMMZmDrwqDqw50F4eqDg"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "server_time": 1767225600,
+                    "account": {
+                        "status": "mapped"
+                    },
+                    "settings": {
+                        "sample_interval_seconds": 15,
+                        "grace_period_seconds": 45,
+                        "kill_after_seconds": 10,
+                        "offline_grace_period_seconds": 60,
+                        "warn_seconds": 120
+                    },
+                    "ignore_processes": [
+                        "explorer.exe",
+                        "AutoHotkey.exe",
+                        "Wasted Youth Tracker.exe",
+                        "LogiOverlay.exe"
+                    ],
+                    "watch_processes": []
+                }
+            }
+        },
+        {
+            "name": "config_nonce_replayed",
+            "description": "The device already used this nonce inside the window.",
+            "state": {
+                "nonces": [
+                    {
+                        "device_id": 1,
+                        "nonce": "DAwMDAwMDAwMDAwMDAwMDA",
+                        "expires_at": 1767225700
+                    }
+                ]
+            },
+            "request": {
+                "method": "GET",
+                "target": "/v1/config?sid=S-1-5-21-1-2-3-1001",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "DAwMDAwMDAwMDAwMDAwMDA",
+                    "X-WYT-Signature": "2PxZiTokqrMjj2gnrUZAkVe831Wc4fP92rXMOgkMuPDrkzQ4ihwBFHjTmEMZMB4B-Y04d4HSl66Z_yE5xdCOAw"
+                },
+                "body": ""
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "nonce_replayed",
+                        "message": "*"
+                    }
+                }
+            }
+        }
+    ]
+}

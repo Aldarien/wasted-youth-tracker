@@ -1,0 +1,317 @@
+{
+    "description": "POST /v1/uninstall (docs/api/v1.md section 4.4). Signed by the enrolled device; the code was issued for it by a parent. TEST KEYS ONLY. Regenerate with server/scripts/generate-contract-fixtures.php.",
+    "now": 1767225600,
+    "window_seconds": 300,
+    "client": {
+        "seed": "XCeiMLlz6EYK8HcsVwF3pDofe9eCFB-AcidoUaOKm6g",
+        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo"
+    },
+    "state": {
+        "users": [
+            "kevin"
+        ],
+        "devices": [
+            {
+                "id": 1,
+                "name": "Kevin PC",
+                "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                "default_user_id": "kevin",
+                "revoked": false
+            }
+        ],
+        "uninstall_codes": [
+            {
+                "device_id": 1,
+                "code": "K7QM2-9XWPD",
+                "expires_at": 1767226800,
+                "failed_attempts": 0,
+                "used_at": null
+            }
+        ]
+    },
+    "cases": [
+        {
+            "name": "uninstall_ok",
+            "description": "The live code of this device: accepted, the device is revoked afterwards.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AQEBAQEBAQEBAQEBAQEBAQ",
+                    "X-WYT-Signature": "hEzhmNioRSMTJW21GDlTch3vpMXa0HTxYg0qEYQUfG811BVFsFO68zOGRkoLzdNMcLgMTaFOizjYe2gV6drOBw"
+                },
+                "body": "{\"code\":\"K7QM2-9XWPD\"}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "ok": true
+                }
+            }
+        },
+        {
+            "name": "uninstall_code_is_forgiving",
+            "description": "Case, spaces and dashes in the typed code do not matter.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AgICAgICAgICAgICAgICAg",
+                    "X-WYT-Signature": "u8nOOJ4FwNp30X5k4zch80WxUvjcSDtGWMms-Ajeb_iRX4T1uy-r9wLLTc-0UBcH1I_vuA29gc-R1kvRBK12BQ"
+                },
+                "body": "{\"code\":\" k7qm2 9xwpd \"}"
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "ok": true
+                }
+            }
+        },
+        {
+            "name": "uninstall_wrong_code",
+            "description": "A code that does not match. Counts as a failed attempt (5 burn the code).",
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+                    "X-WYT-Signature": "3PBeuEC3UaB93CYTumZdTmiM0TgOHzmOlhceqlB5xWdFXvjVAex4v0MPAMmBDb_mNXoUy8q_cSxtMbejzQwTDA"
+                },
+                "body": "{\"code\":\"AAAAA-AAAAA\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "uninstall_code_invalid",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "uninstall_no_code_issued",
+            "description": "No code was issued for this device: the same answer as a wrong code.",
+            "state": {
+                "uninstall_codes": []
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BAQEBAQEBAQEBAQEBAQEBA",
+                    "X-WYT-Signature": "soyLNNdSrw3iGn-cqnWrzHiaHHHqOl3FF98exDzfaPU--uFu9zVJ74ejEyt2Y7dWoQuXZ-oF4E09gCnjACYFAg"
+                },
+                "body": "{\"code\":\"K7QM2-9XWPD\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "uninstall_code_invalid",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "uninstall_used_code",
+            "description": "The code was already redeemed.",
+            "state": {
+                "uninstall_codes": [
+                    {
+                        "used_at": 1767225540,
+                        "device_id": 1,
+                        "code": "K7QM2-9XWPD",
+                        "expires_at": 1767226800,
+                        "failed_attempts": 0
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BQUFBQUFBQUFBQUFBQUFBQ",
+                    "X-WYT-Signature": "RNd5j5y62Qn7afNwxNi6M_FFasskM5AlC6JsqQRpH9e5Kbuoxvm87rr-ObnIRaADDxSea4Vi-WO0ttPsZGFmBA"
+                },
+                "body": "{\"code\":\"K7QM2-9XWPD\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "uninstall_code_invalid",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "uninstall_burned_code",
+            "description": "Five wrong attempts burned the code; even the right one is refused.",
+            "state": {
+                "uninstall_codes": [
+                    {
+                        "failed_attempts": 5,
+                        "device_id": 1,
+                        "code": "K7QM2-9XWPD",
+                        "expires_at": 1767226800,
+                        "used_at": null
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BgYGBgYGBgYGBgYGBgYGBg",
+                    "X-WYT-Signature": "zXvsfhbHZXd6X72RpOy6VC65fslv3WvVasdUgViN15sRq_gzy0H-irFM9eWNGpJ2cs0raUtOPromPtUUzeBgDg"
+                },
+                "body": "{\"code\":\"K7QM2-9XWPD\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "uninstall_code_invalid",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "uninstall_expired_code",
+            "description": "The right code, but more than 30 minutes after it was issued.",
+            "state": {
+                "uninstall_codes": [
+                    {
+                        "expires_at": 1767225599,
+                        "device_id": 1,
+                        "code": "K7QM2-9XWPD",
+                        "failed_attempts": 0,
+                        "used_at": null
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BwcHBwcHBwcHBwcHBwcHBw",
+                    "X-WYT-Signature": "qe8IhTszYoq9W8TBHqFz6c-bcoJVXYCWpBZt5brLXqoQp-BAKxh1wTad-4Q_nWK7AgUGjqtLNvi1RLIzTGdTCw"
+                },
+                "body": "{\"code\":\"K7QM2-9XWPD\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "uninstall_code_expired",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "uninstall_missing_code",
+            "description": "code is required.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CAgICAgICAgICAgICAgICA",
+                    "X-WYT-Signature": "CSXuRrJJmoInBDjr5sx4GRzqG1HBEGErnhFgWQ2O9PZ94xSgxiuj91-d9WPKlfGKCSb6kKmxN9pyQ3q1gfrPCA"
+                },
+                "body": "{}"
+            },
+            "response": {
+                "status": 400,
+                "body": {
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "*",
+                        "details": {
+                            "fields": [
+                                "code"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "uninstall_revoked_device",
+            "description": "A revoked device cannot redeem anything.",
+            "state": {
+                "devices": [
+                    {
+                        "revoked": true,
+                        "id": 1,
+                        "name": "Kevin PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": "kevin"
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1",
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CQkJCQkJCQkJCQkJCQkJCQ",
+                    "X-WYT-Signature": "GxSUQj49XiCWTLXHFX3nTgFRpKrS0n8MhzPUCRsGL7dSIYXqT329BrgxMpVaEN2l4OsHsq68ccpJl1mECYLyCg"
+                },
+                "body": "{\"code\":\"K7QM2-9XWPD\"}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "device_revoked",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "uninstall_unsigned",
+            "description": "Without X-WYT-Timestamp, Nonce and Signature the request is refused.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/uninstall",
+                "headers": {
+                    "X-WYT-Device": "1"
+                },
+                "body": "{\"code\":\"K7QM2-9XWPD\"}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "signature_missing",
+                        "message": "*"
+                    }
+                }
+            }
+        }
+    ]
+}

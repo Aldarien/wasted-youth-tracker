@@ -1,0 +1,27 @@
+# Optional: skip this unit and point DB_HOST at an external MySQL 8 instead.
+[Unit]
+Description=Wasted Youth Tracker - MySQL
+
+[Container]
+Image=docker.io/library/mysql:8.0
+ContainerName=wyt-db
+Network=wyt.network
+Volume=wyt-db.volume:/var/lib/mysql
+Environment=MYSQL_DATABASE=wasted_youth_tracker
+Environment=MYSQL_USER=wyt
+Secret=wyt-db-password,type=env,target=MYSQL_PASSWORD
+Secret=wyt-db-root-password,type=env,target=MYSQL_ROOT_PASSWORD
+HealthCmd=mysqladmin ping -h 127.0.0.1 --silent
+HealthInterval=10s
+HealthRetries=10
+HealthStartPeriod=30s
+# Report "started" to systemd only once the health check passes, so dependants wait for it.
+Notify=healthy
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

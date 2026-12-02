@@ -1,0 +1,29 @@
+[Unit]
+Description=Wasted Youth Tracker - nginx
+Requires=wyt-php.service wyt-assets.service
+After=wyt-php.service wyt-assets.service
+
+[Container]
+Image=docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+ContainerName=wyt-web
+Network=wyt.network
+# Bound to loopback: put a TLS reverse proxy in front (see docs/tls-lan.md).
+PublishPort=127.0.0.1:8081:8080
+Environment=PHP_UPSTREAM=wyt-php:9000
+Volume=wyt-public.volume:/srv/public:ro
+Volume=%E/wyt/default.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:8080/health
+HealthInterval=30s
+HealthRetries=3
+ReadOnly=true
+Tmpfs=/tmp
+# The entrypoint (user 101) renders the template into conf.d at start, so the tmpfs must be owned by it.
+Tmpfs=/etc/nginx/conf.d:uid=101,gid=101
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

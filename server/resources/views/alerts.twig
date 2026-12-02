@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Wasted Youth Tracker - Alerts</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css">
+    </head>
+    <body>
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                <h1>Alerts</h1>
+                <p class="subtitle"><a href="/">Admin console</a> &middot; <a href="/report">Weekly report</a></p>
+            </div>
+        </header>
+        <main id="main-content">
+            <section class="welcome-panel">
+                <div>
+                    <h2>Open alerts</h2>
+                    {% if alerts %}
+                        <table class="config-table">
+                            <tr><th>When</th><th>Alert</th><th>Details</th><th></th></tr>
+                            {% for alert in alerts %}
+                                <tr>
+                                    <td>{{ alert.createdAt|date('Y-m-d H:i') }}</td>
+                                    <td>{{ alert.type.label }}</td>
+                                    <td>{{ alert.message }}</td>
+                                    <td><form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
+                                        <input type="hidden" name="alertId" value="{{ alert.id }}">
+                                        <input type="submit" name="acknowledgeAlert" value="Dismiss"></form></td>
+                                </tr>
+                            {% endfor %}
+                        </table>
+                        <form method="post" action="/alerts">{{ csrf_field() }}<input type="submit" name="acknowledgeAllAlerts" value="Dismiss all"></form>
+                    {% else %}
+                        <p class="empty-state">No open alerts.</p>
+                    {% endif %}
+
+                    <h2>When to alert</h2>
+                    <form method="post" action="/alerts" class="settings-form">{{ csrf_field() }}
+                        <p><label><input type="checkbox" name="limitReached" value="1" {{ rules.limitReached ? 'checked' }}> A time budget runs out (once per budget per day)</label></p>
+                        <p><label>A PC that reported before is silent for <input type="number" name="offlineMinutes" min="0" max="10080" value="{{ rules.offlineMinutes }}"> minutes (0 = never)</label></p>
+                        <p><label>A child spends <input type="number" name="unclassifiedMinutes" min="0" max="1440" value="{{ rules.unclassifiedMinutes }}"> minutes a day on windows no app group matches (0 = never)</label></p>
+                        <p><input type="submit" name="saveAlertRules" value="Save"></p>
+                    </form>
+                    <p class="help-text">{{ emailConfigured ? 'Alerts are also emailed (bin/evaluate-alerts.php).' : 'Email is not configured (see SMTP_* in .env.example); alerts show here only.' }}</p>
+                </div>
+            </section>
+        </main>
+    </body>
+</html>

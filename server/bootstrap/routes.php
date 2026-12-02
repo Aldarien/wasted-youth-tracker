@@ -1,0 +1,76 @@
+<?php
+
+use Slim\App;
+use Slim\Routing\RouteCollectorProxy;
+use Zieren\WYT\Application\Action\GetConfigAction;
+use Zieren\WYT\Application\Action\GetIndex;
+use Zieren\WYT\Application\Action\GetLoginAction;
+use Zieren\WYT\Application\Action\GetSetupAction;
+use Zieren\WYT\Application\Action\PostLoginAction;
+use Zieren\WYT\Application\Action\PostSetupAction;
+use Zieren\WYT\Application\Action\PostLogoutAction;
+use Zieren\WYT\Application\Action\PostDeviceAction;
+use Zieren\WYT\Application\Action\PostIndex;
+use Zieren\WYT\Application\Action\PostRxAction;
+use Zieren\WYT\Application\Action\GetReadinessAction;
+use Zieren\WYT\Application\Action\V1\EnrollAction;
+use Zieren\WYT\Application\Action\V1\GetConfigV1Action;
+use Zieren\WYT\Application\Action\V1\PostRxV1Action;
+use Zieren\WYT\Infrastructure\Config\AuthMode;
+use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
+use Zieren\WYT\Infrastructure\Http\CsrfMiddleware;
+use Zieren\WYT\Infrastructure\Http\RequireParentSession;
+
+return static function (App $app) {
+    $app->get('/health', static function ($request, $response) {
+        $response->getBody()->write('{"status":"ok"}');
+        return $response
+            ->withHeader('Content-Type', 'application/json')
+            ->withStatus(200);
+    });
+    $app->get('/ready', GetReadinessAction::class);
+    // P5-1: Prometheus scrape endpoint; bearer token (METRICS_TOKEN), 404 when it is unset.
+    $app->get('/metrics', \Zieren\WYT\Application\Action\GetMetricsAction::class);
+    // AUTH_MODE=session protects the admin UI with a parent login; proxy (default) leaves it to
+    // the reverse proxy and registers no auth routes. Client endpoints are never session-protected.
+    $sessionAuth = $app->getContainer()->get(AuthMode::class) === AuthMode::Session;
+    // CSRF guards the browser form routes only (added first so the session check runs outside it).
+    $csrf = static fn ($route) => $route->add(CsrfMiddleware::class);
+    $adminRoute = static fn ($route) => $sessionAuth ? $route->add(RequireParentSession::class) : $route;
+    $adminRoute($csrf($app->get('/', GetIndex::class)));
+    $adminRoute($csrf($app->post('/', PostIndex::class)));
+    $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
+    // P3-12.6: the one-time code that lets a device's Windows client be uninstalled.
+    $adminRoute($csrf($app->post(
+        '/devices/{id}/uninstall-code',
+        \Zieren\WYT\Application\Action\PostDeviceUninstallCodeAction::class
+    )));
+    // P4-3 charts and CSV export, P4-5 rule suggestions (read-only pages; rules post to "/").
+    $adminRoute($app->get('/charts', \Zieren\WYT\Application\Action\GetChartsAction::class));
+    $adminRoute($app->get('/export/activity.csv', \Zieren\WYT\Application\Action\GetActivityExportAction::class));
+    $adminRoute($csrf($app->get('/suggestions', \Zieren\WYT\Application\Action\GetSuggestionsAction::class)));
+    $adminRoute($app->get('/report', \Zieren\WYT\Application\Action\GetReportAction::class));
+    $adminRoute($csrf($app->get('/alerts', \Zieren\WYT\Application\Action\GetAlertsAction::class)));
+    $adminRoute($csrf($app->post('/alerts', \Zieren\WYT\Application\Action\PostAlertsAction::class)));
+    // Windows installer from CLIENT_MSI_DIR (no CSRF: a read-only GET that changes nothing).
+    $adminRoute($app->get('/downloads/windows-client', \Zieren\WYT\Application\Action\GetClientDownloadAction::class));
+    $app->get('/config', GetConfigAction::class);
+    $app->post('/rx', PostRxAction::class);
+    if ($sessionAuth) {
+        $csrf($app->get('/login', GetLoginAction::class));
+        $csrf($app->post('/login', PostLoginAction::class));
+        $csrf($app->post('/logout', PostLogoutAction::class));
+        $csrf($app->get('/setup', GetSetupAction::class));
+        $csrf($app->post('/setup', PostSetupAction::class));
+    }
+
+    // Client API v1, see docs/api/v1.md. /enroll authenticates itself (token + proof of
+    // possession); everything else needs a signed request from an enrolled device.
+    $app->group('/v1', static function (RouteCollectorProxy $v1) {
+        $v1->post('/enroll', EnrollAction::class);
+        $v1->get('/config', GetConfigV1Action::class)->add(DeviceAuthMiddleware::class);
+        $v1->post('/rx', PostRxV1Action::class)->add(DeviceAuthMiddleware::class);
+        $v1->post('/uninstall', \Zieren\WYT\Application\Action\V1\PostUninstallV1Action::class)
+            ->add(DeviceAuthMiddleware::class);
+    });
+};

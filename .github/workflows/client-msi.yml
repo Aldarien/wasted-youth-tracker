@@ -1,0 +1,79 @@
+name: Client MSI
+
+# Builds the Windows installer with candle.exe and light.exe of WiX 3 (preinstalled on
+# windows-latest, found through %WIX%; crates/installer/scripts/build-msi.ps1).
+# Signing needs two repository secrets, kept in the CI secret store only (never in the server):
+#   WINDOWS_SIGN_PFX_BASE64    base64 of the code signing .pfx
+#   WINDOWS_SIGN_PFX_PASSWORD  its password
+# Without them (e.g. pull requests from forks) the MSI is built UNSIGNED and labelled as such.
+
+on:
+  workflow_dispatch:
+  # Used by windows-checks.yml, which also needs the binaries and two newer packages (upgrade,
+  # downgrade checks). Secrets are not passed: that run is always UNSIGNED.
+  workflow_call:
+    inputs:
+      test-versions:
+        description: "Also build 0.x.(y+1) and 0.x.(y+2) MSIs and upload the binaries (for client-rs/ci)"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'client-v*'
+  pull_request:
+    paths:
+      - 'client-rs/**'
+      - '.github/workflows/client-msi.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: client-rs
+    shell: pwsh
+
+jobs:
+  msi:
+    runs-on: windows-latest
+    env:
+      WINDOWS_SIGN_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 }}
+      WINDOWS_SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client-rs
+      - name: Build, sign and package
+        run: ./crates/installer/scripts/build-msi.ps1
+      - name: Label the artifact
+        id: label
+        run: |
+          $signed = if ($env:WINDOWS_SIGN_PFX_BASE64) { 'signed' } else { 'UNSIGNED' }
+          "name=wasted-youth-tracker-msi-$signed" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.label.outputs.name }}
+          path: client-rs/target/wix/wasted-youth-tracker.msi
+          if-no-files-found: error
+      # Only for windows-checks.yml: newer MSIs for the upgrade/downgrade rows (MI-10..MI-12),
+      # same binaries, version bumped with build-msi.ps1 -InstallVersion, and the raw binaries.
+      - name: Build newer test versions
+        if: inputs.test-versions
+        run: |
+          $v = [version](Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          foreach ($i in 1, 2) {
+            $n = "$($v.Major).$($v.Minor).$($v.Build + $i)"
+            ./crates/installer/scripts/build-msi.ps1 -InstallVersion $n -Output "target\wix-test\wasted-youth-tracker-$n.msi"
+          }
+      - uses: actions/upload-artifact@v4
+        if: inputs.test-versions
+        with:
+          name: wyt-test-packages
+          path: |
+            client-rs/target/wix-test/*.msi
+            client-rs/target/release/wyt-service.exe
+            client-rs/target/release/wyt-helper.exe
+            client-rs/target/release/wyt_installer.dll
+          if-no-files-found: error

@@ -1,0 +1,66 @@
+<h3>Devices</h3>
+<p class="help-text">Each PC that reports activity is a device. Add it here, then enter the one-time token on that PC.
+    A PC can be shared: every Windows account on it is listed below once it reports, and you decide which child it
+    belongs to. <strong>Give each child their own Windows account</strong>; two children on one account cannot be told apart.
+    The child chosen when adding a device is given to the first Windows account that reports from it.</p>
+<form method="post" action="/devices" class="inline-form">{{ csrf_field() }}
+    <input type="text" name="deviceName" maxlength="100" placeholder="Device name, e.g. Alex's laptop">
+    <select name="userId" aria-label="Child for the first Windows account of this device">
+        <option value="">Decide later (first account stays unassigned)</option>
+        {% for user in users %}<option value="{{ user.id }}">{{ user.id }}</option>{% endfor %}
+    </select>
+    <input type="submit" value="Add device">
+</form>
+{% if clientPackage %}
+    <section class="client-download" aria-labelledby="client-download-title">
+        <h4 id="client-download-title">Windows client</h4>
+        <p><a class="touch-link" id="client-download-link" href="/downloads/windows-client" download>Download {{ clientPackage.fileName }}</a>
+            ({% if clientPackage.version %}version {{ clientPackage.version }}, {% endif %}{{ clientPackage.sizeMb }} MB,
+            {{ clientPackage.modifiedAt|date('Y-m-d') }})</p>
+        <p class="help-text">On the child's PC run it as administrator, then enter this server's address and the
+            enrollment token shown after you add the device. This installer is <strong>unsigned</strong>: Windows
+            shows an unknown-publisher warning, which is expected.</p>
+        <p class="help-text">SHA-256, to verify your copy (<code>Get-FileHash &lt;file&gt;</code> in PowerShell):
+            <code id="client-sha256" class="token-code">{{ clientPackage.sha256 }}</code></p>
+    </section>
+{% endif %}
+{% if devices %}
+    <table class="config-table">
+        <tr><th>Name</th><th>Status</th><th>Last seen</th><th></th></tr>
+        {% for device in devices %}
+            <tr>
+                <td>{{ device.name }}</td>
+                <td>{{ device.uninstalled ? 'uninstalled' : device.status }}</td>
+                <td>{{ device.lastSeenAt ? device.lastSeenAt|date('Y-m-d H:i') : 'never' }}</td>
+                <td>
+                    {% if device.status == 'active' %}
+                        <form method="post" action="/devices/{{ device.id }}/uninstall-code" class="form-inline">{{ csrf_field() }}
+                            <input type="submit" value="Uninstall code"
+                                title="Shows a one-time code that lets the Windows program be removed from this PC (needs the PC to reach this server).">
+                        </form>
+                    {% endif %}
+                    {% if device.status != 'revoked' %}
+                        <form method="post" class="form-inline">{{ csrf_field() }}
+                            <input type="hidden" name="deviceId" value="{{ device.id }}">
+                            <input type="submit" name="revokeDevice" value="Revoke"
+                                title="Stops every Windows account on this PC. To stop one account only, use Unassign or Parent / untracked below."
+                                onclick="return submitWithUiState(this, 'Revoke {{ device.name|e('js') }}? Every account on it will stop reporting immediately.');">
+                        </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% if device.status != 'pending' %}
+                <tr class="device-accounts-row">
+                    <td colspan="4">
+                        <details{{ device.status == 'active' ? ' open' : '' }}>
+                            <summary>Windows accounts on {{ device.name }} ({{ device.accounts|length }})</summary>
+                            {% include 'device-accounts.twig' %}
+                        </details>
+                    </td>
+                </tr>
+            {% endif %}
+        {% endfor %}
+    </table>
+{% else %}
+    <p class="empty-state">No devices yet.</p>
+{% endif %}

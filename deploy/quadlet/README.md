@@ -1,0 +1,121 @@
+# Podman Quadlets
+
+Rootless systemd units for the server: MySQL, a one-shot migration, php-fpm, nginx, and a daily
+backup timer. Requires Podman 5.x (Quadlet `Notify=healthy`, `Secret=`) and systemd.
+
+> **Status: not yet run.** These files were written but not started on a Podman host. They also
+> expect the production image from backlog task P6-1 (code, `vendor/` and `public/` baked in,
+> non-root); until that image is published `ghcr.io/aldarien/wasted-youth-tracker` will not work.
+> Check the first start with `journalctl --user -u wyt-php -u wyt-web` and adjust.
+
+```
+host reverse proxy (TLS, basic auth) -> 127.0.0.1:8081 wyt-web (nginx) -> wyt-php:9000 (php-fpm) -> wyt-db (MySQL)
+                                                  \-> volume wyt-public (static assets, copied from the image)
+```
+
+| File | Role |
+|------|------|
+| `wyt.network` | private network `wyt` (containers reach each other by name) |
+| `wyt-db.volume`, `wyt-public.volume`, `wyt-backup.volume` | MySQL data, static assets, backups |
+| `wyt-db.container` | MySQL 8 (optional: use an external DB instead and drop this unit) |
+| `wyt-migrate.container` | one-shot `php bin/migrate.php`, runs before the app |
+| `wyt-assets.container` | one-shot copy of `public/` from the image into `wyt-public` |
+| `wyt-php.container`, `wyt-web.container` | the application |
+| `wyt-prune.container`, `wyt-prune.timer` | daily `php bin/prune.php` (03:10): expired sessions, retention pruning |
+| `wyt-report.container`, `wyt-report.timer` | weekly report email (Mondays 07:00); needs SMTP settings and the `wyt-smtp-password` secret |
+| `wyt-alerts.container`, `wyt-alerts.timer` | `php bin/evaluate-alerts.php` every 10 minutes: offline alerts, email digest |
+| `wyt-backup.container`, `wyt-backup.timer`, `backup.sh` | daily `mysqldump` (03:30), 14 days kept |
+| `wyt.env.example` | non-secret settings |
+| `../nginx/default.conf.template` | nginx config template (copied next to the units on install) |
+
+## Install (rootless)
+
+```sh
+# 1. Secrets (never put the passwords in files or the environment file)
+printf '%s' 'change-me-app' | podman secret create wyt-db-password -
+printf '%s' 'change-me-root' | podman secret create wyt-db-root-password -
+
+# 2. Settings and templates
+mkdir -p ~/.config/wyt ~/.config/containers/systemd
+cp deploy/quadlet/wyt.env.example ~/.config/wyt/wyt.env
+cp deploy/nginx/default.conf.template ~/.config/wyt/default.conf.template
+cp deploy/quadlet/backup.sh ~/.config/wyt/backup.sh
+
+# 3. Units
+cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container \
+   deploy/quadlet/*.timer ~/.config/containers/systemd/
+
+# 4. Start (keep running after logout)
+loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user start wyt-web.service wyt-prune.timer wyt-backup.timer
+# Optional, after configuring SMTP_* / MAIL_* in wyt.env and creating the wyt-smtp-password secret:
+# systemctl --user start wyt-report.timer wyt-alerts.timer
+```
+
+`wyt-web` pulls in `wyt-php`, `wyt-assets` and `wyt-migrate`; `wyt-migrate` pulls in `wyt-db`.
+Start order is therefore db (healthy) -> migrate -> php + assets -> web.
+
+Check:
+
+```sh
+curl -i http://127.0.0.1:8081/health        # 200 {"status":"ok"}
+curl -i http://127.0.0.1:8081/ready         # 200 once the database answers
+systemctl --user status wyt-web wyt-php wyt-db
+```
+
+Put the TLS reverse proxy in front as described in `docs/tls-lan.md` and keep `FORCE_HTTPS=true`.
+
+## Offering the Windows client
+
+The server never downloads or builds the installer (the repository is private and CI artifacts need
+a token); you put the file on the host and the app offers the newest one to logged-in parents, on
+the devices tab, with its SHA-256 and an "unsigned installer" hint.
+
+`wyt-php.container` mounts `~/wyt/client` read-only at `/srv/client` and `wyt.env.example` sets
+`CLIENT_MSI_DIR=/srv/client` (the unit creates the folder on start). To publish a build:
+
+1. In GitHub Actions open the run that built the client and download the artifact
+   `wasted-youth-tracker-msi-UNSIGNED` (a zip with `wasted-youth-tracker-X.Y.Z.msi`); unzip it.
+2. Copy the `.msi` to the host: `scp wasted-youth-tracker-0.1.1.msi host:wyt/client/`.
+   It must be world-readable (`chmod 644`); no restart is needed.
+3. Open the devices tab as a parent: the card shows file name, version, size and SHA-256. Compare
+   the hash with `sha256sum` on the host.
+
+The version is read from the file name (`...-X.Y.Z.msi`); with several files the highest version
+wins (file date if names carry no version). Remove old files when you like. Without a file, or
+without `CLIENT_MSI_DIR`, no card is shown and the download URL answers 404. To switch the feature
+off delete `CLIENT_MSI_DIR` from the env file and the `Volume=` line from `wyt-php.container`.
+
+## Upgrade and rollback
+
+```sh
+podman pull ghcr.io/aldarien/wasted-youth-tracker:<tag>   # or edit Image= in the units
+systemctl --user restart wyt-migrate wyt-assets wyt-php wyt-web
+```
+
+Pin a version tag in the three `Image=` lines instead of `latest` for predictable rollbacks: set
+the previous tag and restart the same units. Take a backup first
+(`systemctl --user start wyt-backup.service`).
+
+## Notes
+
+- Parent sessions are stored in the database (`SESSION_DRIVER=database`), so restarting `wyt-php`
+  does not log parents out. The database password can alternatively be mounted as a file
+  (`Secret=wyt-db-password,target=/run/secrets/db_pass` + `Environment=DB_PASS_FILE=...`); see
+  `docs/operations.md`.
+- The containers use `ReadOnly=true` with tmpfs for `/tmp` (and `/etc/nginx/conf.d`). If the app
+  or nginx complains about a read-only path, fix the path rather than dropping `ReadOnly`.
+- Prune runs daily from `wyt-prune.timer` (`php bin/prune.php`); the retention policy is set in the admin UI.
+- Restore: see `docs/operations.md` (restore drill).
+
+## Verification status
+
+Verified in Docker (not Podman) on 2026-12-01 with `server/scripts/verify-prod-image.sh`: the
+production image, migration, asset copy and nginx-unprivileged with the same env file, read-only
+root, `/tmp` tmpfs, dropped capabilities and `no-new-privileges`; `/health`, `/ready`, `/` and
+static assets answered and logs went to stderr (see `docs/operations.md`, "Production image").
+That run found that `/etc/nginx/conf.d` needs `uid=101,gid=101` on its tmpfs (fixed above).
+Still to be checked on a real rootless Podman host: Quadlet generation and unit ordering, Podman
+secrets (`wyt-db-password`), `%E` paths, volume copy-up ownership of `wyt-public`, SELinux
+labels, the backup and timer units, and `loginctl enable-linger` behaviour.

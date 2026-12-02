@@ -1,0 +1,361 @@
+{
+    "description": "POST /v1/enroll (docs/api/v1.md section 4.1). Signed with the new key, no X-WYT-Device header. TEST KEYS ONLY. Regenerate with server/scripts/generate-contract-fixtures.php.",
+    "now": 1767225600,
+    "window_seconds": 300,
+    "client": {
+        "seed": "XCeiMLlz6EYK8HcsVwF3pDofe9eCFB-AcidoUaOKm6g",
+        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo"
+    },
+    "state": {
+        "users": [
+            "kevin"
+        ],
+        "devices": [
+            {
+                "id": 1,
+                "name": "Kevin PC",
+                "public_key": null,
+                "default_user_id": "kevin",
+                "revoked": false
+            }
+        ],
+        "enrollment_tokens": [
+            {
+                "token": "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE",
+                "device_id": 1,
+                "expires_at": 1767229200,
+                "used_at": null
+            }
+        ]
+    },
+    "cases": [
+        {
+            "name": "enroll_ok",
+            "description": "A valid token and proof of possession register the key.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AQEBAQEBAQEBAQEBAQEBAQ",
+                    "X-WYT-Signature": "Qo3C3Jp4ho6IqWKz-Och3Adg6putc_a96ibC62RL0luBDJERZYGMV5KJ5nkOTo8z-pnhyrYZNmgzDTZSsxVlCA"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 201,
+                "body": {
+                    "device_id": 1,
+                    "server_time": 1767225600
+                }
+            }
+        },
+        {
+            "name": "enroll_without_optional_fields",
+            "description": "device_name and client_version are optional.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AgICAgICAgICAgICAgICAg",
+                    "X-WYT-Signature": "D09WDpDREo7fc8jDD7qysfCB8tfQESSsnUUd2h159u_WzkBZYkj8WU8ytdHfSOWI9jZ66YtK4jhug4owpMuPBA"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\"}"
+            },
+            "response": {
+                "status": 201,
+                "body": {
+                    "device_id": 1,
+                    "server_time": 1767225600
+                }
+            }
+        },
+        {
+            "name": "enroll_unknown_token",
+            "description": "A token the server never issued.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+                    "X-WYT-Signature": "V-xk-mgJi5jAZu3xuzjOW-Bj77VFitZOGmOGlt1ZsRvRoyeOgT4MDUp3JmW3Ig-TBbic-ct4TMlUh9Q4B_SkCA"
+                },
+                "body": "{\"token\":\"SUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUk\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "token_invalid",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_used_token",
+            "description": "A burned token is token_invalid, same as an unknown one.",
+            "state": {
+                "enrollment_tokens": [
+                    {
+                        "token": "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE",
+                        "device_id": 1,
+                        "expires_at": 1767229200,
+                        "used_at": 1767225540
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BAQEBAQEBAQEBAQEBAQEBA",
+                    "X-WYT-Signature": "NTuVJ21mejtopZxyId8oExBypEPIDhJwf5o6jHNp3VYMB5lOVQeGeOnyqEbqC58llqzrrBRFmokl54bxYFJxBg"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "token_invalid",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_expired_token",
+            "description": "The token is past its 24 hour expiry.",
+            "state": {
+                "enrollment_tokens": [
+                    {
+                        "token": "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE",
+                        "device_id": 1,
+                        "expires_at": 1767225599,
+                        "used_at": null
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BQUFBQUFBQUFBQUFBQUFBQ",
+                    "X-WYT-Signature": "45a_7xm-JffyPNJYaaQjHb9nDN9tmDPQC28weOYk5GR5mRFSy-pQV0rzVdAtU0MJKNrJazUob51683epz2PPBQ"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": {
+                        "code": "token_expired",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_key_already_enrolled",
+            "description": "Another device already owns this public key.",
+            "state": {
+                "devices": [
+                    {
+                        "id": 1,
+                        "name": "Pending",
+                        "public_key": null,
+                        "default_user_id": null,
+                        "revoked": false
+                    },
+                    {
+                        "id": 2,
+                        "name": "Old PC",
+                        "public_key": "smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo",
+                        "default_user_id": null,
+                        "revoked": false
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BgYGBgYGBgYGBgYGBgYGBg",
+                    "X-WYT-Signature": "vzxZ1cakcsJhL-V56eVhqYBn3E133LePHL-XhUQ6va7VPWOboZykz0MzMm13QrUdr2uP7XDBn3zZRkTZIFh0Bg"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 409,
+                "body": {
+                    "error": {
+                        "code": "key_already_enrolled",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_bad_public_key",
+            "description": "public_key must be 32 bytes of unpadded base64url.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "BwcHBwcHBwcHBwcHBwcHBw",
+                    "X-WYT-Signature": "cFrQBvJc9yJvEe43aPAvjVRJJVBIsaogSq79plJI9AbIScrHDzAGLGhNOrZgEzUJ2XRsd8P8t6o0SSEzgpw7Bg"
+                },
+                "body": "{\"public_key\":\"c2hvcnQ\",\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 400,
+                "body": {
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "*",
+                        "details": {
+                            "fields": [
+                                "public_key"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_missing_token",
+            "description": "token is required.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CAgICAgICAgICAgICAgICA",
+                    "X-WYT-Signature": "3a7SfzLX1C0-Nl8DIUwXl8jlR2ULhu_-P919rB9o_8mJPeCbzk_RbkURsXl7Xkfmj6wuQdQohF12LU3NQ2GTBQ"
+                },
+                "body": "{\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\"}"
+            },
+            "response": {
+                "status": 400,
+                "body": {
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "*",
+                        "details": {
+                            "fields": [
+                                "token"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_signature_missing",
+            "description": "No X-WYT-* headers at all.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": [],
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "signature_missing",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_proof_of_possession_fails",
+            "description": "Signed with a key other than the one being enrolled.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "CgoKCgoKCgoKCgoKCgoKCg",
+                    "X-WYT-Signature": "qkS2kj15XLA_3z2kx6uXDkdAm0b9UCeagjuutp4qh1jXlhvpmRx_a5br5ePrmcZjJ0nnBGjBwJjhJQuzuHngCA"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "bad_signature",
+                        "message": "*"
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_timestamp_too_old",
+            "description": "Timestamp 301 seconds before server time; the error carries server_time.",
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225299",
+                    "X-WYT-Nonce": "CwsLCwsLCwsLCwsLCwsLCw",
+                    "X-WYT-Signature": "LgY_e12uZGNWym7-M4XcQMvGRaJ2GJqL5VOiubs2ENRYnZot370KhlQX59E_bN-cK2TOKnkrW-0-q2nXU4ksCg"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "timestamp_out_of_window",
+                        "message": "*",
+                        "details": {
+                            "server_time": 1767225600
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "name": "enroll_nonce_replayed",
+            "description": "The same nonce was already used for an enrollment inside the window.",
+            "state": {
+                "nonces": [
+                    {
+                        "device_id": 0,
+                        "nonce": "DAwMDAwMDAwMDAwMDAwMDA",
+                        "expires_at": 1767225700
+                    }
+                ]
+            },
+            "request": {
+                "method": "POST",
+                "target": "/v1/enroll",
+                "headers": {
+                    "X-WYT-Timestamp": "1767225600",
+                    "X-WYT-Nonce": "DAwMDAwMDAwMDAwMDAwMDA",
+                    "X-WYT-Signature": "zfC0dtnwjbnArURFIRlfS-3rGh-zNvgVT_lhXM37fozteIEAk-I695zKJhjqjfg9fhvrqkfQ8rpd2NNqykxABA"
+                },
+                "body": "{\"token\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\",\"public_key\":\"smsRz2L7b2c6M4Bl8ekUIc87GfB_48Iylu9moo1DUGo\",\"device_name\":\"KEVIN-PC\",\"client_version\":\"0.1.0\"}"
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": {
+                        "code": "nonce_replayed",
+                        "message": "*"
+                    }
+                }
+            }
+        }
+    ]
+}

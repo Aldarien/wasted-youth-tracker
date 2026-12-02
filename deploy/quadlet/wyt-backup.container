@@ -1,0 +1,23 @@
+# Daily database dump, started by wyt-backup.timer.
+[Unit]
+Description=Wasted Youth Tracker - database backup
+Requires=wyt-db.service
+After=wyt-db.service
+
+[Container]
+Image=docker.io/library/mysql:8.0
+ContainerName=wyt-backup
+Network=wyt.network
+Environment=DB_HOST=wyt-db
+Environment=DB_NAME=wasted_youth_tracker
+Environment=DB_USER=wyt
+Environment=KEEP_DAYS=14
+Secret=wyt-db-password,type=env,target=MYSQL_PWD
+Volume=wyt-backup.volume:/backup
+Volume=%E/wyt/backup.sh:/scripts/backup.sh:ro,Z
+Exec=/bin/sh /scripts/backup.sh
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Type=oneshot
