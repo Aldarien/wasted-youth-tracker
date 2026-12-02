@@ -4,6 +4,7 @@ namespace Zieren\WYT\Application\Command;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Application\ValueObject\BudgetName;
 use Zieren\WYT\Application\ValueObject\ClassName;
 use Zieren\WYT\Application\ValueObject\Minutes;
@@ -200,8 +201,28 @@ final class FormCommandFactory
         if (isset($body['prune'])) {
             return new PruneCommand($this->requiredDate($body, 'datePrune'));
         }
+        if (isset($body['addAccessRule'])) {
+            return new AddAccessRuleCommand(
+                $this->accessScope($body),
+                new AccessRule(
+                    $this->requiredString($body, 'ruleKind'),
+                    $this->requiredString($body, 'ruleMode'),
+                    $this->requiredString($body, 'rulePattern')
+                )
+            );
+        }
+        if (isset($body['removeAccessRule'])) {
+            return new RemoveAccessRuleCommand($this->accessScope($body), $this->requiredString($body, 'ruleKey'));
+        }
 
         throw new InvalidArgumentException('No recognized command in request body');
+    }
+
+    /** The list an access rule belongs to: a child's id, or null for everyone. */
+    private function accessScope(array $body): ?string
+    {
+        $scope = $body['accessScope'] ?? '';
+        return is_string($scope) && trim($scope) !== '' ? trim($scope) : null;
     }
 
     private function requiredString(array $body, string $key): string

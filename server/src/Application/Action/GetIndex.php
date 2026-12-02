@@ -35,8 +35,10 @@ class GetIndex
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
+        $pageData = $this->adminViewService->getPageData();
         return $this->view->render($response, 'index.twig', array_merge(
-            $this->adminViewService->getPageData()->toArray(),
+            $pageData->toArray(),
+            ['accessScopes' => $this->accessScopes($pageData->users)],
             [
                 'pruneFromDate' => $this->clock->now(),
                 'retention' => $this->retention?->getStatus(),
@@ -50,6 +52,24 @@ class GetIndex
                     : intdiv($this->clientConfigService->getUnassignedDailySeconds(), 60),
             ]
         ));
+    }
+
+    /**
+     * Block and allow lists for the "Block & allow" tab: one block for everyone, one per child.
+     *
+     * @param \Zieren\WYT\Domain\Entity\User[] $users
+     * @return list<array<string, mixed>>
+     */
+    private function accessScopes(array $users): array
+    {
+        if ($this->clientConfigService === null) {
+            return [];
+        }
+        $scopes = [['id' => '', 'label' => 'Everyone'] + $this->clientConfigService->accessScope(null)];
+        foreach ($users as $user) {
+            $scopes[] = ['id' => $user->id, 'label' => $user->id] + $this->clientConfigService->accessScope($user->id);
+        }
+        return $scopes;
     }
 
     /** @return list<array<string, mixed>> devices with their Windows accounts */

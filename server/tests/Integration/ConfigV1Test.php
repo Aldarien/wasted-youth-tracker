@@ -68,6 +68,50 @@ final class ConfigV1Test extends IntegrationTestCase
             $r['ignore_processes']
         );
         $this->assertSame([], $r['watch_processes']);
+        $this->assertSame([
+            'block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [],
+            'only_allowed_sites' => false, 'only_allowed_apps' => false,
+        ], $r['access']);
+        $this->assertSame(['time_up' => 'none', 'on_return' => 'none'], $r['enforcement']);
+    }
+
+    public function testBlockAndAllowListsMergeEveryoneAndTheChild(): void
+    {
+        $this->connection->insert('users', ['id' => 'kevin']);
+        foreach ([['block', 'site', 'tiktok.com'], ['allow', 'site', 'wikipedia.org'], ['block', 'app', 'game.exe']] as [$mode, $kind, $what]) {
+            $rule = new \Zieren\WYT\Application\ValueObject\AccessRule($kind, $mode, $what);
+            $this->config->setGlobalConfig($rule->configKey(), $rule->pattern);
+        }
+        $own = new \Zieren\WYT\Application\ValueObject\AccessRule('site', 'block', 'youtube.com/shorts');
+        $this->config->setUserConfig('kevin', $own->configKey(), $own->pattern);
+        $this->config->setUserConfig('kevin', 'only_allowed_sites', 'true');
+        $this->config->setUserConfig('kevin', 'time_up_action', 'logoff');
+        $this->config->setUserConfig('kevin', 'return_action', 'shutdown');
+
+        $kevin = $this->get('sid=S-1-5-21-1-2-3-1001', 'kevin');
+        $this->assertSame(['tiktok.com', 'youtube.com/shorts'], $kevin['access']['block_sites']);
+        $this->assertSame(['wikipedia.org'], $kevin['access']['allow_sites']);
+        $this->assertSame(['game.exe'], $kevin['access']['block_apps']);
+        $this->assertTrue($kevin['access']['only_allowed_sites']);
+        $this->assertFalse($kevin['access']['only_allowed_apps']);
+        $this->assertSame(['time_up' => 'logoff', 'on_return' => 'shutdown'], $kevin['enforcement']);
+
+        $other = $this->get('sid=S-1-5-21-1-2-3-1002');
+        $this->assertSame(['tiktok.com'], $other['access']['block_sites'], 'an unassigned account gets only the global list');
+        $this->assertFalse($other['access']['only_allowed_sites']);
+        $this->assertSame(['time_up' => 'none', 'on_return' => 'none'], $other['enforcement']);
+    }
+
+    public function testAnUnknownActionNeverLogsAnybodyOff(): void
+    {
+        $this->config->setGlobalConfig('time_up_action', 'format-c');
+        $this->config->setGlobalConfig('return_action', 'reboot');
+
+        $r = $this->get();
+
+        $this->assertSame(['time_up' => 'none', 'on_return' => 'none'], $r['enforcement'], 'anything unknown is "none"');
+        $this->config->setGlobalConfig('return_action', ' Shutdown ');
+        $this->assertSame('shutdown', $this->get()['enforcement']['on_return'], 'case and spaces do not matter');
     }
 
     public function testConfiguredValuesOverrideDefaults(): void

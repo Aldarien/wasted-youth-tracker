@@ -58,6 +58,8 @@ class GetConfigV1Action
             'settings' => $client['settings'],
             'ignore_processes' => $client['ignore_processes'],
             'watch_processes' => $client['watch_processes'],
+            'access' => $this->clientConfigService->getAccess($tracked ? $account->userId : null),
+            'enforcement' => $this->clientConfigService->getEnforcement($tracked ? $account->userId : null),
         ];
         $response->getBody()->write(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         return $response->withHeader('Content-Type', 'application/json; charset=utf-8');

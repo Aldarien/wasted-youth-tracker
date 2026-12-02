@@ -2,6 +2,7 @@
 
 namespace Zieren\WYT\Application\Service;
 
+use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Domain\ClientDefaults;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 
@@ -35,6 +36,99 @@ class ClientConfigService
         $value = $this->configRepository->getGlobalConfig()[ClientDefaults::UNASSIGNED_DAILY_MINUTES_KEY] ?? null;
         $valid = $value !== null && filter_var($value, FILTER_VALIDATE_INT) !== false && (int) $value >= 0;
         return ($valid ? (int) $value : ClientDefaults::UNASSIGNED_DAILY_MINUTES) * 60;
+    }
+
+    /**
+     * The lists and switches as set at one level, for the admin screen: `$userId` null is the level
+     * of everyone, else that child's own entries (not merged with the global ones).
+     *
+     * @return array{
+     *   lists: array<string, list<array{key: string, pattern: string}>>,
+     *   only_allowed_sites: bool, only_allowed_apps: bool, time_up: string, on_return: string
+     * }
+     */
+    public function accessScope(?string $userId = null): array
+    {
+        $config = $userId === null ? $this->configRepository->getGlobalConfig() : $this->configRepository->getUserConfig($userId);
+        $lists = [];
+        foreach (['block_site', 'allow_site', 'block_app', 'allow_app'] as $name) {
+            [$mode, $kind] = explode('_', $name);
+            $lists[$name] = [];
+            foreach ($config as $key => $value) {
+                if (AccessRule::isKey((string) $key, $mode, $kind)) {
+                    $lists[$name][] = ['key' => (string) $key, 'pattern' => trim((string) $value)];
+                }
+            }
+            usort($lists[$name], static fn (array $a, array $b): int => strcmp($a['pattern'], $b['pattern']));
+        }
+        $flag = static fn (string $key): bool => in_array(strtolower(trim((string) ($config[$key] ?? ''))), ['1', 'true', 'yes', 'on'], true);
+        return [
+            'lists' => $lists,
+            'only_allowed_sites' => $flag('only_allowed_sites'),
+            'only_allowed_apps' => $flag('only_allowed_apps'),
+            'time_up' => strtolower(trim((string) ($config['time_up_action'] ?? ''))),
+            'on_return' => strtolower(trim((string) ($config['return_action'] ?? ''))),
+        ];
+    }
+
+    /** What happens to the PC when the time is up, and when the child comes back after that. */
+    public const TIME_UP_ACTIONS = ['none', 'lock', 'logoff'];
+    public const RETURN_ACTIONS = ['none', 'lock', 'logoff', 'shutdown'];
+
+    /**
+     * Block and allow lists of sites and apps for GET /v1/config: the global entries plus the
+     * child's own (when a user id is given), and the two "only what is allowed" switches.
+     *
+     * @return array{
+     *   block_sites: string[], allow_sites: string[], block_apps: string[], allow_apps: string[],
+     *   only_allowed_sites: bool, only_allowed_apps: bool
+     * }
+     */
+    public function getAccess(?string $userId = null): array
+    {
+        $config = $userId === null
+            ? $this->configRepository->getGlobalConfig()
+            : $this->configRepository->getClientConfig($userId);
+        $list = static function (string $mode, string $kind) use ($config): array {
+            $out = [];
+            foreach ($config as $key => $value) {
+                if (AccessRule::isKey((string) $key, $mode, $kind) && trim((string) $value) !== '') {
+                    $out[] = trim((string) $value);
+                }
+            }
+            sort($out);
+            return array_values(array_unique($out));
+        };
+        $flag = static fn (string $key): bool => in_array(strtolower(trim((string) ($config[$key] ?? ''))), ['1', 'true', 'yes', 'on'], true);
+        return [
+            'block_sites' => $list('block', 'site'),
+            'allow_sites' => $list('allow', 'site'),
+            'block_apps' => $list('block', 'app'),
+            'allow_apps' => $list('allow', 'app'),
+            'only_allowed_sites' => $flag('only_allowed_sites'),
+            'only_allowed_apps' => $flag('only_allowed_apps'),
+        ];
+    }
+
+    /**
+     * What the client does at the end of the time (config keys `time_up_action`, `return_action`).
+     * An unknown value is treated as `none`: a typo never logs anybody off.
+     *
+     * @return array{time_up: string, on_return: string}
+     */
+    public function getEnforcement(?string $userId = null): array
+    {
+        $config = $userId === null
+            ? $this->configRepository->getGlobalConfig()
+            : $this->configRepository->getClientConfig($userId);
+        $pick = static function (string $key, array $allowed) use ($config): string {
+            $value = strtolower(trim((string) ($config[$key] ?? 'none')));
+            return in_array($value, $allowed, true) ? $value : 'none';
+        };
+        return [
+            'time_up' => $pick('time_up_action', self::TIME_UP_ACTIONS),
+            'on_return' => $pick('return_action', self::RETURN_ACTIONS),
+        ];
     }
 
     /**

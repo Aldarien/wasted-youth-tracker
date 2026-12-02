@@ -1136,6 +1136,8 @@ input[type="number"] {
 
 /* Former inline styles, moved here so a strict style-src CSP works. */
 form.form-inline { display: inline; }
+.access-scope { margin: 1.5rem 0; padding-bottom: 1rem; border-bottom: 1px solid #e3e6ee; }
+.access-switches { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: center; margin: 0.5rem 0; }
 form.form-spaced { margin-top: 24px; }
 .alerts-panel { border-left: 6px solid #c0392b; }
 
