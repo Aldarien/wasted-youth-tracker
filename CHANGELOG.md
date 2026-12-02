@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Deployment
+- `wyt-deploy` can pull the image or restart the application units on their own, with no file
+  changes: `u` and `r` in the screen, or `--pull` and `--restart` on the command line. They use the
+  image the installed units name.
+
 ## 0.1.8
 
 ### Server console
