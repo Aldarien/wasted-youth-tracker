@@ -13,7 +13,7 @@
         <section class="welcome-panel chart-panel">
             <nav class="chart-ranges" aria-label="Time range">
                 {% for r in ranges %}
-                    {% if r == days %}<strong>{{ r }} days</strong>{% else %}<a href="/charts?days={{ r }}">{{ r }} days</a>{% endif %}
+                    <a href="/charts?days={{ r }}"{{ r == days ? ' aria-current="true"' : '' }}>{{ r }} days</a>
                 {% endfor %}
             </nav>
 
