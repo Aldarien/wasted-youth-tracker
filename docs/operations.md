@@ -87,7 +87,7 @@ Verified on Docker 29.9 (2026-12-01): migration succeeded; `/health` 200 `{"stat
 JSON request logs and php-fpm access/notice lines appear on `docker logs` (stderr); writing to
 `/app` fails with "Read-only file system"; file logs land in the tmpfs `/tmp/logs`. The run found
 one deploy bug, fixed: nginx (uid 101) could not render its template into a root-owned
-`/etc/nginx/conf.d` tmpfs, so `wyt-web.container` now uses `Tmpfs=/etc/nginx/conf.d:uid=101,gid=101`.
+`/etc/nginx/conf.d` tmpfs, so `wyt-web.container` now uses `Tmpfs=/etc/nginx/conf.d:mode=1777` (Docker accepts `uid=101,gid=101`, Podman 5 rejects it: `unknown mount option "uid=101"`).
 Known, unchanged: an unknown route such as `/login` (parent login not merged here) answers 500
 rather than 404.
 
@@ -154,7 +154,7 @@ All jobs run the same image with the same environment as the app.
 | Migrate | `php bin/migrate.php` (idempotent; `--check` is read-only and exits 1 when the database is unreachable or tables are missing) | before the app starts (Quadlet `wyt-migrate`, Kubernetes init container) |
 | Prune | `php bin/prune.php [--before=YYYY-MM-DD]` deletes expired sessions, then prunes activity and old log files older than the retention policy set in the admin UI (or `--before`); with no policy and no `--before` only sessions are deleted | daily 03:10 (`wyt-prune.timer`, `CronJob wyt-prune`) |
 | Backup | `bin/backup.sh` in the `mysql:8.0` image | daily 03:30 (`wyt-backup.timer`, `CronJob wyt-backup`) |
-| Weekly report | `php bin/send-weekly-report.php [--print]` emails the last 7 days (time per app group, top sites, per child) to `MAIL_TO`; `--print` writes the text version to stdout instead and needs no SMTP | Mondays 07:00 (`wyt-report.timer`, `CronJob wyt-weekly-report`) |
+| Weekly report | `php bin/send-weekly-report.php [--print]` emails the last 7 days (time per app group, top sites, per child) to `MAIL_TO` and/or sends a short per-child summary to ntfy (`NTFY_URL`); the job succeeds if at least one configured channel succeeds, exits 1 only when all of them fail, and with none configured logs one line and exits 0 (the report is at `/report`); `--print` writes the text version to stdout instead and needs no SMTP | Mondays 07:00 (`wyt-report.timer`, `CronJob wyt-weekly-report`) |
 | Alerts | `php bin/evaluate-alerts.php` raises device-offline alerts and emails pending alerts as one digest (skipped when email is not configured) | every 10 minutes (`wyt-alerts.timer`, `CronJob wyt-alerts`) |
 
 All of them exit non-zero with a one-line message on stderr on failure, and are safe to re-run.
@@ -169,8 +169,23 @@ child, overlapping windows counted once) and `/alerts` (open alerts, dismiss, an
 (comma-separated) are all set. `SMTP_ENCRYPTION` is `starttls` (default, port 587), `tls` (port 465)
 or `none` (port 25); certificates are verified. `SMTP_USERNAME` enables AUTH PLAIN;
 `SMTP_PASSWORD` can be given as `SMTP_PASSWORD_FILE` (Podman/Kubernetes secret file). Without
-these, `bin/send-weekly-report.php` fails with "Email is not configured" (exit 1) and alerts stay
+these, `bin/send-weekly-report.php` logs "no notification channel configured, nothing sent" and exits 0 (unless ntfy is configured) and alerts stay
 in the UI.
+
+**ntfy push settings** (`server/.env.example`): push is on when `NTFY_URL` (the full topic URL, http or
+https, no credentials in it) is set; it is independent of email. `NTFY_TOKEN` (or `NTFY_TOKEN_FILE`)
+is an optional bearer token for a protected topic; `NTFY_USERNAME` + `NTFY_PASSWORD(_FILE)` give basic
+auth instead (not together with a token). A token or credentials without `NTFY_URL` is a configuration
+error. `NTFY_TIMEOUT_SECONDS` (default 10) and `NTFY_PRIORITY` (1-5, default 3; alerts have no
+severity, so every alert uses it) are optional. `bin/evaluate-alerts.php` POSTs each new alert once
+(title = alert type, body = the alert text, headers `Title`, `Priority`, `Tags`, `Authorization`) and
+records it in `alerts.pushed_at`, separate from `emailed_at` (the column is added by `migrate.php`, so
+run it on upgrade). Per run at most 10 alerts are sent individually, newest first, followed by one
+"N more alerts" message; alerts older than 24 h are never pushed, so an ntfy outage cannot flood
+the phone afterwards. A failing ntfy call (timeout, 4xx/5xx) logs a warning without the token,
+leaves the alerts pending for the next run and never affects evaluation or email. Check the setup
+with `php bin/test-notification.php`, which sends one test message through every configured channel
+(exit 1 if one fails).
 
 **Alert rules** (edited on `/alerts`, stored in the global config; 0 switches a rule off):
 

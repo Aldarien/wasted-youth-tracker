@@ -34,6 +34,16 @@ interface AlertRepositoryInterface
     /** @param list<int> $ids */
     public function markEmailed(array $ids, int $now): void;
 
+    /**
+     * Alerts created at or after $sinceTs and not yet pushed to ntfy (NEWEST first).
+     *
+     * @return list<Alert>
+     */
+    public function pendingPush(int $sinceTs, int $limit = 50): array;
+
+    /** @param list<int> $ids */
+    public function markPushed(array $ids, int $now): void;
+
     /** Deletes acknowledged alerts older than the cutoff. */
     public function pruneAcknowledgedBefore(int $cutoff): void;
 }

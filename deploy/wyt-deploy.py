@@ -1,0 +1,1010 @@
+#!/usr/bin/env python3
+"""wyt-deploy: fetch the deployment files of Wasted Youth Tracker from GitHub and place them where
+deploy/manifest.json says, with a small terminal UI. Run it on the server as the rootless user.
+
+  wyt-deploy                  terminal UI (needs a terminal; falls back to --plain without one)
+  wyt-deploy --plain          list the plan and ask once
+  wyt-deploy --plan           only print what would change
+  wyt-deploy --yes            apply the default selection without asking (new and updated files)
+  wyt-deploy --ref v0.1.1     a release tag or branch (default: the latest release)
+
+Settings (~/.config/wyt/deploy.json, all optional):
+  {"repo": "owner/name", "token_file": "~/.config/wyt/github_token", "ref": "v0.1.1"}
+The token (a fine-grained, read-only "Contents" token; not needed for a public repository) comes
+from `token_file`, or the environment variable GITHUB_TOKEN, or a prompt. It is only sent to the
+GitHub API, never to the download host, and never printed. Standard library only.
+
+Safety rules: the manifest decides every destination (no path from the archive is ever used);
+a file you changed locally is a conflict and is not overwritten unless you select it, and every
+replaced file is first copied to `<name>.bak-<time>`; `create-only` files (your wyt.env) are
+never touched once they exist.
+"""
+import argparse
+import difflib
+import getpass
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+API = os.environ.get("GITHUB_API", "https://api.github.com").rstrip("/")
+DEFAULT_REPO = "Aldarien/wasted-youth-tracker"
+DIR_KEYS = {"units_dir": "UNITS", "timers_dir": "TIMERS", "config_dir": "APP", "tool_dir": "TOOL", "client_dir": "CLIENT"}
+DIR_LABELS = {"UNITS": "Quadlet units (.container .volume .network)", "TIMERS": "systemd timers", "APP": "config files (wyt.env, nginx template, scripts, drop-in base)", "TOOL": "this tool", "CLIENT": "Windows client folder (CLIENT_MSI_DIR on the host)"}
+POLICIES = ("managed", "create-only")
+
+
+class DeployError(Exception):
+    pass
+
+
+# --- manifest ---------------------------------------------------------------------------------
+
+@dataclass
+class Entry:
+    src: str
+    dest: str
+    group: str = ""
+    mode: int = 0o644
+    policy: str = "managed"
+    optional: bool = False
+    render: bool = False
+    env: tuple = ()
+
+
+ENV_CONTEXTS = ("app", "db", "email", "ntfy", "fetch")
+ENV_REQUIRED = ("app", "db")
+SPLIT_FILES = {"app": "wyt.env", "db": "db.env", "email": "email.env", "ntfy": "ntfy.env", "fetch": "fetch-client.env"}
+SINGLE_FILES = {c: "wyt.env" for c in ENV_CONTEXTS}
+
+
+def env_contexts(value, i):
+    if not isinstance(value, list) or any(v not in ENV_CONTEXTS for v in value):
+        raise DeployError("manifest entry %d: env must be a list of %s" % (i, ", ".join(ENV_CONTEXTS)))
+    return tuple(c for c in ENV_CONTEXTS if c in value)
+
+
+def env_files(settings):
+    """context -> file name in the config folder. Default: one wyt.env for everything."""
+    mapping = dict(SINGLE_FILES)
+    for c, name in (settings.get("env_files") or {}).items():
+        if c not in ENV_CONTEXTS or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.env", name):
+            raise DeployError("env_files: %r -> %r (contexts: %s; names like db.env)" % (c, name, ", ".join(ENV_CONTEXTS)))
+        mapping[c] = name
+    return mapping
+
+
+def parse_manifest(raw):
+    try:
+        data = json.loads(raw)
+    except ValueError as e:
+        raise DeployError("manifest.json is not valid JSON: %s" % e)
+    if data.get("version") != 1 or not isinstance(data.get("files"), list):
+        raise DeployError("unsupported manifest (needs version 1 and a files list); update wyt-deploy first")
+    entries = []
+    for i, f in enumerate(data["files"], 1):
+        src, dest = f.get("src", ""), f.get("dest", "")
+        if not re.fullmatch(r"deploy/[A-Za-z0-9_./-]+", src) or ".." in src.split("/"):
+            raise DeployError("manifest entry %d: bad src %r" % (i, src))
+        m = re.fullmatch(r"\$\{(UNITS|TIMERS|APP|TOOL)\}/([A-Za-z0-9_.@/-]+)", dest)
+        if not m or ".." in dest.split("/"):
+            raise DeployError("manifest entry %d: dest must start with ${UNITS}, ${TIMERS}, ${APP} or ${TOOL}, got %r" % (i, dest))
+        policy = f.get("policy", "managed")
+        if policy not in POLICIES:
+            raise DeployError("manifest entry %d: unknown policy %r" % (i, policy))
+        try:
+            mode = int(f.get("mode", "0644"), 8)
+        except ValueError:
+            raise DeployError("manifest entry %d: bad mode" % i)
+        if mode & 0o002:
+            raise DeployError("manifest entry %d: world-writable mode refused" % i)
+        entries.append(Entry(src, dest, f.get("group", ""), mode, policy, bool(f.get("optional")), bool(f.get("render")), env_contexts(f.get("env", []), i)))
+    return entries
+
+
+def variables(dirs=None, files=None):
+    """The folders the manifest refers to. dirs: settings/command-line overrides, e.g. {"units_dir": "/srv/q"}."""
+    home = os.path.expanduser("~")
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    v = {"CONFIG": config, "HOME": home,
+         "UNITS": os.path.join(config, "containers", "systemd"), "TIMERS": os.path.join(config, "systemd", "user"),
+         "APP": os.path.join(config, "wyt"), "TOOL": os.path.join(home, ".local", "bin"), "CLIENT": os.path.join(home, "wyt", "client")}
+    for key, name in DIR_KEYS.items():
+        val = (dirs or {}).get(key)
+        if val:
+            val = os.path.expanduser(str(val))
+            if not os.path.isabs(val) or re.search(r"[\s:,%\"']", val) or ".." in val.split(os.sep):
+                raise DeployError("%s must be an absolute path without spaces, : , %% or quotes: %r" % (key, val))
+            v[name] = val.rstrip("/") or "/"
+    v["ENV_FILES"] = dict(files or SINGLE_FILES)
+    return v
+
+
+def render(entry, data, vars_):
+    """Units refer to %E/wyt (config files) and %h/wyt/client (client folder). With the default
+    folders they stay exactly as in the repository; with chosen ones they are pointed there."""
+    if not entry.render:
+        return data
+    if entry.env:
+        files = {}
+        for c in entry.env:
+            name = vars_["ENV_FILES"][c]
+            files[name] = files.get(name, False) or c in ENV_REQUIRED
+        lines = b"".join(b"EnvironmentFile=%s%%E/wyt/%s\n" % (b"" if req else b"-", n.encode()) for n, req in files.items())
+        data = data.replace(b"EnvironmentFile=%E/wyt/wyt.env\n", lines)
+    if vars_["APP"] != os.path.join(vars_["CONFIG"], "wyt"):
+        data = data.replace(b"%E/wyt", vars_["APP"].encode())
+    if vars_["CLIENT"] != os.path.join(vars_["HOME"], "wyt", "client"):
+        data = data.replace(b"%h/wyt/client", vars_["CLIENT"].encode())
+    return data
+
+
+def expand(dest, vars_):
+    return Path(re.sub(r"\$\{(\w+)\}", lambda m: vars_[m.group(1)], dest))
+
+
+# --- plan -------------------------------------------------------------------------------------
+
+@dataclass
+class Item:
+    entry: Entry
+    path: Path
+    content: bytes
+    action: str          # new | update | conflict | same | keep
+    selected: bool = False
+    note: str = ""
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def local_entries(settings, entries):
+    """Drop-ins generated from deploy.json: `requires_mounts_for` (a list of absolute paths, one
+    drop-in per unit) and `overrides` ({"wyt-web.container": {"Container": ["Label=x"]}}).
+    Returns (entries, contents) to add to the plan. Existing drop-ins of yours are never touched."""
+    mounts = settings.get("requires_mounts_for") or []
+    overrides = settings.get("overrides") or {}
+    if not isinstance(mounts, list) or not isinstance(overrides, dict):
+        raise DeployError("requires_mounts_for must be a list and overrides an object")
+    for m in mounts:
+        if not isinstance(m, str) or not os.path.isabs(m) or re.search(r"[\s%]", m) or ".." in m.split("/"):
+            raise DeployError("requires_mounts_for: absolute paths without spaces or %%, got %r" % (m,))
+    quadlet = re.compile(r"[A-Za-z0-9_.@-]+\.(container|volume|network)")
+    base = {}
+    for e in entries:
+        m = re.fullmatch(r"\$\{UNITS\}/(%s)" % quadlet.pattern, e.dest)
+        if m:
+            base[m.group(1)] = e
+    out, contents = [], {}
+
+    def add(unit, fname, body, optional):
+        dest = "${UNITS}/%s.d/%s" % (unit, fname)
+        src = "generated:" + dest
+        out.append(Entry(src, dest, "local", 0o644, "managed", optional))
+        contents[src] = body.encode()
+
+    note = "# Generated by wyt-deploy from %s in deploy.json. Change the setting, not this file.\n"
+    if mounts:
+        body = note % "requires_mounts_for" + "[Unit]\nRequiresMountsFor=%s\n" % " ".join(mounts)
+        for unit, e in sorted(base.items()):
+            add(unit, "10-wyt-mounts.conf", body, e.optional)
+    for unit, sections in sorted(overrides.items()):
+        if not quadlet.fullmatch(unit) or not isinstance(sections, dict):
+            raise DeployError("overrides: %r is not a unit like wyt-web.container with sections" % (unit,))
+        body = note % "overrides"
+        for section, lines in sections.items():
+            if not re.fullmatch(r"[A-Za-z]+", section) or not isinstance(lines, list) or not lines:
+                raise DeployError("overrides %s: section %r needs a list of Key=Value lines" % (unit, section))
+            body += "[%s]\n" % section
+            for ln in lines:
+                if not isinstance(ln, str) or "\n" in ln or "\r" in ln or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*=.*", ln):
+                    raise DeployError("overrides %s: %r is not one Key=Value line" % (unit, ln))
+                body += ln + "\n"
+        add(unit, "50-local.conf", body, unit in base and base[unit].optional)
+    return out, contents
+
+
+def make_plan(entries, contents, state, vars_):
+    """contents: src -> bytes from the archive. state: dest -> sha256 of what we installed last."""
+    items = []
+    for e in entries:
+        if e.src not in contents:
+            raise DeployError("%s is listed in the manifest but not in this version" % e.src)
+        path, data = expand(e.dest, vars_), render(e, contents[e.src], vars_)
+        if not path.exists():
+            action, note = "new", ""
+        else:
+            try:
+                local = path.read_bytes()
+            except OSError as err:
+                raise DeployError("cannot read %s: %s" % (path, err.strerror))
+            if e.policy == "create-only":
+                action, note = "keep", "yours, never overwritten"
+            elif local == data:
+                action, note = "same", ""
+            elif state.get(str(path)) == sha(local):
+                action, note = "update", "repository changed"
+            else:
+                action, note = "conflict", "edited here (or unknown): review the diff"
+        selected = action in ("new", "update") and not e.optional
+        items.append(Item(e, path, data, action, selected, note))
+    return items
+
+
+def diff_text(item):
+    try:
+        old = item.path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    except OSError:
+        old = []
+    new = item.content.decode("utf-8", errors="replace").splitlines(keepends=True)
+    return "".join(difflib.unified_diff(old, new, "installed: %s" % item.path, "repository: %s" % item.entry.src)) or "(identical)\n"
+
+
+def apply_items(items, state, now=None):
+    """Writes the selected items. Returns [(item, backup_path or None)]. Mutates state."""
+    stamp = time.strftime("%Y%m%d%H%M%S", time.localtime(now))
+    done = []
+    for it in items:
+        if not it.selected or it.action in ("keep", "same"):
+            if it.action == "same":
+                state[str(it.path)] = sha(it.content)
+            continue
+        backup = None
+        it.path.parent.mkdir(parents=True, exist_ok=True)
+        if it.path.exists():
+            backup = it.path.with_name(it.path.name + ".bak-" + stamp)
+            shutil.copy2(it.path, backup)
+        tmp = it.path.with_name("." + it.path.name + ".part")
+        tmp.write_bytes(it.content)
+        os.chmod(tmp, it.entry.mode)
+        os.replace(tmp, it.path)
+        state[str(it.path)] = sha(it.content)
+        done.append((it, backup))
+    return done
+
+
+def load_state(path):
+    try:
+        return json.loads(Path(path).read_text()).get("files", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, ref, files):
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"ref": ref, "files": files}, indent=1, sort_keys=True))
+
+
+# --- GitHub -----------------------------------------------------------------------------------
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+class GitHub:
+    def __init__(self, repo, token):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+            raise DeployError("repo must be owner/name")
+        self.repo, self.token = repo, token
+
+    def _req(self, path, accept):
+        h = {"Accept": accept, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "wyt-deploy"}
+        if self.token:
+            h["Authorization"] = "Bearer " + self.token
+        return urllib.request.Request(API + path, headers=h)
+
+    def _open(self, req, opener=None, timeout=60):
+        try:
+            return (opener or urllib.request.build_opener()).open(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308):
+                raise
+            hint = " (token missing, expired or without access to this repository?)" if e.code in (401, 403, 404) else ""
+            raise DeployError("GitHub answered %d%s" % (e.code, hint))
+        except OSError as e:
+            raise DeployError("cannot reach GitHub: %s" % e)
+
+    def releases(self, n=10):
+        with self._open(self._req("/repos/%s/releases?per_page=%d" % (self.repo, n), "application/vnd.github+json")) as r:
+            return [x["tag_name"] for x in json.load(r) if not x.get("draft")]
+
+    def tarball(self, ref):
+        if not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", ref):
+            raise DeployError("bad ref %r" % ref)
+        req = self._req("/repos/%s/tarball/%s" % (self.repo, ref), "application/vnd.github+json")
+        try:
+            resp = self._open(req, urllib.request.build_opener(NoRedirect), 120)
+        except urllib.error.HTTPError as e:  # redirect to the signed download host: no Authorization there
+            loc = e.headers.get("Location")
+            if not loc:
+                raise DeployError("unexpected redirect from GitHub")
+            resp = self._open(urllib.request.Request(loc, headers={"User-Agent": "wyt-deploy"}), timeout=300)
+        with resp:
+            return resp.read()
+
+
+def read_archive(blob, wanted):
+    """Reads only the wanted repository paths out of a GitHub tarball. Nothing is extracted to disk."""
+    found = {}
+    try:
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+            for m in tar.getmembers():
+                if not m.isfile():
+                    continue
+                rel = m.name.split("/", 1)[1] if "/" in m.name else ""
+                if rel in wanted:
+                    found[rel] = tar.extractfile(m).read()
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise DeployError("cannot read the downloaded archive: %s" % e)
+    return found
+
+
+def fetch(gh, ref):
+    blob = gh.tarball(ref)
+    manifest = read_archive(blob, {"deploy/manifest.json"}).get("deploy/manifest.json")
+    if manifest is None:
+        raise DeployError("%s has no deploy/manifest.json" % ref)
+    entries = parse_manifest(manifest)
+    contents = read_archive(blob, {e.src for e in entries})
+    return entries, contents
+
+
+# --- settings and token -------------------------------------------------------------------------
+
+def load_settings(path):
+    try:
+        return json.loads(Path(path).expanduser().read_text())
+    except OSError:
+        return {}
+    except ValueError as e:
+        raise DeployError("%s is not valid JSON: %s" % (path, e))
+
+
+def save_settings(path, settings, dirs):
+    """Writes the folder choices back, keeping every other key (repo, token_file, ref)."""
+    settings.update(dirs)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings, indent=1, sort_keys=True) + "\n")
+
+
+def find_token(settings, interactive):
+    tf = settings.get("token_file")
+    if tf:
+        try:
+            t = Path(tf).expanduser().read_text().strip()
+        except OSError as e:
+            raise DeployError("cannot read token_file %s: %s" % (tf, e.strerror))
+        if t:
+            return t
+    if os.environ.get("GITHUB_TOKEN"):
+        return os.environ["GITHUB_TOKEN"].strip()
+    if interactive:
+        return getpass.getpass("GitHub token (empty for a public repository): ").strip()
+    return ""
+
+
+# --- systemd and podman helpers -------------------------------------------------------------------
+
+def run(cmd, stdin=None):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, input=stdin)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, str(e)
+
+
+def post_steps(done):
+    """What to run after files were written: [(description, command)]."""
+    steps = []
+    if any(it.entry.dest.startswith(("${UNITS}/", "${TIMERS}/")) for it, _ in done):
+        steps.append(("reload systemd", ["systemctl", "--user", "daemon-reload"]))
+    for it, _ in done:
+        if re.fullmatch(r"\$\{UNITS\}/[A-Za-z0-9_.@-]+\.container", it.entry.dest):
+            svc = it.path.stem + ".service"
+            steps.append(("restart %s if it runs" % svc, ["sh", "-c", "systemctl --user is-active --quiet %s && systemctl --user restart %s || true" % (svc, svc)]))
+    return steps
+
+
+def dir_warnings(vars_):
+    """Quadlet and systemd only read fixed folders: tell the user when a chosen one will not be seen."""
+    config = vars_["CONFIG"]
+    std = {"UNITS": [os.path.join(config, "containers", "systemd"), os.path.join(vars_["HOME"], ".config", "containers", "systemd")],
+           "TIMERS": [os.path.join(config, "systemd", "user"), os.path.join(vars_["HOME"], ".config", "systemd", "user")]}
+    out = []
+    for key, ok in std.items():
+        if vars_[key] not in ok:
+            out.append("%s folder %s is not one Quadlet/systemd reads by itself: link it into %s or the units will not load" % (key.lower(), vars_[key], ok[0]))
+    return out
+
+
+def image_for(repo, ref):
+    m = re.fullmatch(r"v(\d+\.\d+\.\d+)", ref)
+    if not m:
+        return None
+    return "ghcr.io/%s/wasted-youth-tracker:%s" % (repo.split("/")[0].lower(), m.group(1))
+
+
+# --- output ---------------------------------------------------------------------------------------
+
+MARK = {"new": "new   ", "update": "update", "conflict": "EDITED", "same": "same  ", "keep": "keep  "}
+
+
+def table(items):
+    out = []
+    for i, it in enumerate(items, 1):
+        out.append("%3d [%s] %s %-9s %s%s%s" % (
+            i, "x" if it.selected else " ", MARK[it.action], it.entry.group, it.path,
+            "  (optional)" if it.entry.optional else "", "  " + it.note if it.note else ""))
+    return "\n".join(out)
+
+
+def summary(done):
+    return "\n".join("wrote %s%s" % (it.path, "  (backup %s)" % b.name if b else "") for it, b in done) or "nothing to write"
+
+
+# --- wyt.env editor ---------------------------------------------------------------------------------
+
+def _s(key, group, hint, **kw):
+    return dict(kw, key=key, group=group, hint=hint)
+
+
+ENV_SCHEMA = [
+    _s("DB_HOST", "database", "name of the database container on the Podman network"),
+    _s("DB_NAME", "database", "database name; the MySQL user needs rights on it"),
+    _s("DB_USER", "database", "database user"),
+    _s("DB_PASS", "database", "password: kept in a Podman secret, not in this file", secret="wyt-db-password"),
+    _s("FORCE_HTTPS", "web", "true behind a TLS proxy such as Traefik", kind="bool"),
+    _s("AUTH_MODE", "web", "session = parent login (/login, /setup); proxy = the proxy authenticates", kind="choice", choices=["session", "proxy"]),
+    _s("SESSION_DRIVER", "web", "database keeps parents logged in across restarts", kind="choice", choices=["database", "file"]),
+    _s("CLIENT_MSI_DIR", "web", "folder with the .msi inside the container (/srv/client); empty turns the download off"),
+    _s("LOGIN_MAX_FAILURES", "web", "failed sign-ins before a lockout", kind="int"),
+    _s("LOGIN_LOCKOUT_SECONDS", "web", "lockout length in seconds", kind="int"),
+    _s("LOG_LEVEL", "logging", "log level", kind="choice", choices=["DEBUG", "INFO", "WARNING", "ERROR"]),
+    _s("LOG_STDERR", "logging", "log to the journal (keep true)", kind="bool"),
+    _s("LOG_DIRECTORY", "logging", "leave unset: the image root is read-only; empty turns file logs off"),
+    _s("LOG_MAX_FILES", "logging", "rotated log files kept", kind="int"),
+    _s("LOG_SLOW_REQUEST_MS", "logging", "log requests slower than this", kind="int"),
+    _s("SMTP_HOST", "email", "SMTP server; email is on when this, MAIL_FROM and MAIL_TO are set"),
+    _s("SMTP_PORT", "email", "587 starttls, 465 tls, 25 none", kind="int"),
+    _s("SMTP_ENCRYPTION", "email", "starttls, tls or none", kind="choice", choices=["starttls", "tls", "none"]),
+    _s("SMTP_USERNAME", "email", "SMTP user"),
+    _s("SMTP_PASSWORD", "email", "password: Podman secret wyt-smtp-password + the smtp.conf drop-in", secret="wyt-smtp-password"),
+    _s("MAIL_FROM", "email", "sender address"),
+    _s("MAIL_TO", "email", "recipients, comma separated"),
+    _s("NTFY_URL", "ntfy", "full topic URL, e.g. https://ntfy.example.internal/wyt-alerts"),
+    _s("NTFY_PRIORITY", "ntfy", "default priority 1 to 5", kind="int"),
+    _s("NTFY_TOKEN", "ntfy", "token for a protected topic: Podman secret wyt-ntfy-token + the ntfy.conf drop-in", secret="wyt-ntfy-token"),
+    _s("GITHUB_REPO", "fetch", "owner/name, only for the wyt-fetch-client unit"),
+]
+ENV_BY_KEY = {e["key"]: e for e in ENV_SCHEMA}
+
+
+def env_context(key):
+    if key.startswith("DB_"):
+        return "db"
+    if key.startswith(("SMTP_", "MAIL_")):
+        return "email"
+    if key.startswith("NTFY_"):
+        return "ntfy"
+    if key == "GITHUB_REPO":
+        return "fetch"
+    return "app"
+
+
+def env_parse(text):
+    """Active KEY=VALUE lines (the last one wins), comments ignored."""
+    out = {}
+    for ln in text.splitlines():
+        m = re.fullmatch(r"([A-Z][A-Z0-9_]*)=(.*)", ln.strip())
+        if m:
+            out[m.group(1)] = m.group(2)
+    return out
+
+
+def env_check(key, value):
+    spec = ENV_BY_KEY.get(key)
+    if spec is None and not re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
+        raise DeployError("%r is not an environment variable name" % key)
+    if spec and spec.get("secret"):
+        raise DeployError("%s is a secret: store it with a Podman secret (%s), not in wyt.env" % (key, spec["secret"]))
+    if not isinstance(value, str) or re.search(r"[\r\n]", value):
+        raise DeployError("%s: the value must be one line" % key)
+    if spec:
+        kind = spec.get("kind", "str")
+        if value and kind == "bool" and value not in ("true", "false"):
+            raise DeployError("%s must be true or false" % key)
+        if value and kind == "int" and not re.fullmatch(r"\d{1,9}", value):
+            raise DeployError("%s must be a whole number" % key)
+        if value and kind == "choice" and value not in spec["choices"]:
+            raise DeployError("%s must be one of: %s" % (key, ", ".join(spec["choices"])))
+
+
+def env_set(text, key, value):
+    """Sets KEY=value keeping comments and order. value None comments the line out. Returns the new text."""
+    lines = text.splitlines()
+    active = next((i for i, ln in enumerate(lines) if re.fullmatch(r"%s=.*" % re.escape(key), ln.strip())), None)
+    commented = next((i for i, ln in enumerate(lines) if re.fullmatch(r"#\s*%s=.*" % re.escape(key), ln.strip())), None)
+    if value is None:
+        if active is not None:
+            lines[active] = "#" + lines[active].strip()
+    elif active is not None:
+        lines[active] = "%s=%s" % (key, value)
+    elif commented is not None:
+        lines[commented] = "%s=%s" % (key, value)
+    else:
+        lines.append("%s=%s" % (key, value))
+    return "\n".join(lines) + "\n"
+
+
+def env_apply(path, changes, now=None):
+    """changes: key -> value or None (unset). Validates everything first, backs the file up, writes atomically."""
+    for k, v in changes.items():
+        if v is not None:
+            env_check(k, v)
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        raise DeployError("%s does not exist yet: apply the files first (the tool creates it from the example)" % path)
+    for k, v in changes.items():
+        text = env_set(text, k, v)
+    p = Path(path)
+    backup = p.with_name(p.name + ".bak-" + time.strftime("%Y%m%d%H%M%S", time.localtime(now)))
+    shutil.copy2(p, backup)
+    mode = stat.S_IMODE(p.stat().st_mode)
+    tmp = p.with_name("." + p.name + ".part")
+    tmp.write_text(text, encoding="utf-8")
+    os.chmod(tmp, mode)
+    os.replace(tmp, p)
+    return backup
+
+
+def parse_set(pairs):
+    out = {}
+    for pair in pairs or []:
+        if "=" not in pair:
+            raise DeployError("--set wants KEY=VALUE, got %r" % pair)
+        k, v = pair.split("=", 1)
+        out[k.strip()] = v if v != "" else None
+    return out
+
+
+def env_remove(text, key):
+    kept = [ln for ln in text.splitlines() if not re.fullmatch(r"%s=.*" % re.escape(key), ln.strip())]
+    return "\n".join(kept) + "\n"
+
+
+def env_path(vars_, key):
+    return Path(vars_["APP"]) / vars_["ENV_FILES"][env_context(key)]
+
+
+def env_read(vars_):
+    """key -> (value, path) over every context file that exists."""
+    out = {}
+    for name in dict.fromkeys(vars_["ENV_FILES"].values()):
+        path = Path(vars_["APP"]) / name
+        try:
+            for k, v in env_parse(path.read_text(encoding="utf-8")).items():
+                out[k] = (v, path)
+        except OSError:
+            pass
+    return out
+
+
+def env_apply_multi(vars_, changes, now=None):
+    """Each key goes to the file of its context; missing files are created (0640). Returns [(path, backup|None)]."""
+    for k, v in changes.items():
+        if v is not None:
+            env_check(k, v)
+    by_file = {}
+    for k, v in changes.items():
+        by_file.setdefault(env_path(vars_, k), {})[k] = v
+    done = []
+    for path, ch in by_file.items():
+        if not path.exists():
+            if all(v is None for v in ch.values()):
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("# Wasted Youth Tracker settings, kept with wyt-deploy; edit freely.\n", encoding="utf-8")
+            os.chmod(path, 0o640)
+            done.append((path, None))
+            env_apply_in_place(path, ch, now, backup=False)
+        else:
+            done.append((path, env_apply(path, ch, now)))
+    return done
+
+
+def env_apply_in_place(path, changes, now, backup=True):
+    text = path.read_text(encoding="utf-8")
+    for k, v in changes.items():
+        text = env_set(text, k, v)
+    path.write_text(text, encoding="utf-8")
+
+
+def split_env(vars_, now=None):
+    """Moves every known setting to the file of its context (vars_['ENV_FILES']). Returns [(key, from, to)]."""
+    source = Path(vars_["APP"]) / vars_["ENV_FILES"]["app"]
+    try:
+        text = source.read_text(encoding="utf-8")
+    except OSError:
+        raise DeployError("%s does not exist yet" % source)
+    moves = []
+    for k, v in env_parse(text).items():
+        target = env_path(vars_, k)
+        if target != source and k in ENV_BY_KEY and not ENV_BY_KEY[k].get("secret"):
+            moves.append((k, v, target))
+    if moves:
+        env_apply_multi(vars_, {k: v for k, v, _ in moves}, now)  # one write per target file, one backup each
+        stamp = time.strftime("%Y%m%d%H%M%S", time.localtime(now))
+        shutil.copy2(source, source.with_name(source.name + ".bak-" + stamp))
+        for k, _, _ in moves:
+            text = env_remove(text, k)
+        source.write_text(text, encoding="utf-8")
+    return [(k, source, t) for k, _, t in moves]
+
+
+def create_secret(name, value):
+    run(["podman", "secret", "rm", name])
+    rc, out = run(["podman", "secret", "create", name, "-"], stdin=value)
+    if rc != 0:
+        raise DeployError("podman secret create failed: %s" % out.replace(value, "***") if value else out)
+
+
+# --- plain mode -------------------------------------------------------------------------------------
+
+def plain(items, state, state_file, ref, gh, args):
+    print("version %s\n%s" % (ref, table(items)))
+    if args.plan:
+        return 0
+    if not args.yes:
+        ans = input("\nApply the selected files? [y/N, or numbers to toggle, e.g. 3 5] ").strip().lower()
+        while re.fullmatch(r"[\d ]+", ans or "x"):
+            for n in ans.split():
+                if 1 <= int(n) <= len(items) and items[int(n) - 1].action != "keep":
+                    items[int(n) - 1].selected = not items[int(n) - 1].selected
+            print(table(items))
+            ans = input("Apply? [y/N, or more numbers] ").strip().lower()
+        if ans != "y":
+            print("nothing changed")
+            return 0
+    done = apply_items(items, state)
+    save_state(state_file, ref, state)
+    print(summary(done))
+    for desc, cmd in post_steps(done):
+        rc, out = run(cmd)
+        print("%s: %s" % (desc, "ok" if rc == 0 else "failed: " + out))
+    img = image_for(gh.repo, ref)
+    if img and (args.yes or input("Pull %s now? [y/N] " % img).strip().lower() == "y"):
+        rc, out = run(["podman", "pull", img])
+        print("podman pull: %s" % ("ok" if rc == 0 else "failed: " + out))
+    return 0
+
+
+# --- curses UI --------------------------------------------------------------------------------------
+
+def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
+    import curses
+
+    def main(scr):
+        curses.curs_set(0)
+        curses.use_default_colors()
+        for i, c in enumerate((curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_RED, curses.COLOR_CYAN), 1):
+            curses.init_pair(i, c, -1)
+        colour = {"new": 1, "update": 2, "conflict": 3, "same": 0, "keep": 4}
+        cur, top, status = 0, 0, "Space toggles, d diff, a all safe, n none, v version, Enter apply, q quit"
+        nonlocal items, ref
+        while True:
+            h, w = scr.getmaxyx()
+            scr.erase()
+            scr.addnstr(0, 0, "wyt-deploy  %s  version %s" % (gh.repo, ref), w - 1, curses.A_BOLD)
+            rows = max(1, h - 3)
+            cur = max(0, min(cur, len(items) - 1))
+            top = min(top, cur)
+            if cur >= top + rows:
+                top = cur - rows + 1
+            for r, it in enumerate(items[top:top + rows]):
+                line = "[%s] %s %-8s %s%s" % ("x" if it.selected else " ", MARK[it.action], it.entry.group, it.path, "  " + it.note if it.note else "")
+                attr = curses.color_pair(colour[it.action]) | (curses.A_REVERSE if top + r == cur else 0)
+                scr.addnstr(1 + r, 0, line, w - 1, attr)
+            scr.addnstr(h - 1, 0, status, w - 1, curses.A_DIM)
+            k = scr.getch()
+            if k in (ord("q"), 27):
+                return None
+            if k in (curses.KEY_UP, ord("k")):
+                cur -= 1
+            elif k in (curses.KEY_DOWN, ord("j")):
+                cur += 1
+            elif k == curses.KEY_NPAGE:
+                cur += rows
+            elif k == curses.KEY_PPAGE:
+                cur -= rows
+            elif k == ord(" ") and items[cur].action != "keep":
+                items[cur].selected = not items[cur].selected
+            elif k == ord("a"):
+                for it in items:
+                    it.selected = it.action in ("new", "update") and not it.entry.optional
+            elif k == ord("n"):
+                for it in items:
+                    it.selected = False
+            elif k == ord("d"):
+                pager(scr, diff_text(items[cur]), "%s" % items[cur].path)
+            elif k == ord("e"):
+                status = env_screen(scr) or "wyt.env closed"
+            elif k == ord("p"):
+                current = {key: ctx["vars"][name] for key, name in DIR_KEYS.items()}
+                chosen = dict(current)
+                for key, name in DIR_KEYS.items():
+                    v = ask(scr, "%s [%s]: " % (DIR_LABELS[name].split(" (")[0], current[key]))
+                    if v:
+                        chosen[key] = v
+                try:
+                    items = repath_fn(chosen)
+                    cur, top = 0, 0
+                    status = "; ".join(dir_warnings(ctx["vars"])) or "folders saved and plan updated"
+                except DeployError as e:
+                    status = str(e)
+            elif k == ord("v"):
+                new = choose(scr, releases + ["(type a ref)"], "Version")
+                if new == "(type a ref)":
+                    new = ask(scr, "Tag or branch: ")
+                if new:
+                    try:
+                        ctx["ref"] = new
+                        items = reload_fn(new)
+                        ref, cur, top = new, 0, 0
+                        status = "loaded %s" % new
+                    except DeployError as e:
+                        status = str(e)
+            elif k in (10, 13, curses.KEY_ENTER):
+                n = sum(1 for it in items if it.selected)
+                if n and ask(scr, "Write %d file(s)? (y/N) " % n).lower() == "y":
+                    return ("apply", items, ref)
+                status = "nothing selected" if not n else "cancelled"
+
+    def pager(scr, text, title):
+        lines, pos = text.splitlines() or [""], 0
+        while True:
+            h, w = scr.getmaxyx()
+            scr.erase()
+            scr.addnstr(0, 0, title, w - 1, curses.A_BOLD)
+            for r, ln in enumerate(lines[pos:pos + h - 2]):
+                col = curses.color_pair(1) if ln.startswith("+") else curses.color_pair(3) if ln.startswith("-") else 0
+                scr.addnstr(1 + r, 0, ln, w - 1, col)
+            scr.addnstr(h - 1, 0, "up/down scroll, q back", w - 1, curses.A_DIM)
+            k = scr.getch()
+            if k in (ord("q"), 27, 10):
+                return
+            pos = max(0, min(pos + (1 if k in (curses.KEY_DOWN, ord("j")) else -1 if k in (curses.KEY_UP, ord("k")) else 0), len(lines) - 1))
+
+    def choose(scr, options, title):
+        i = 0
+        while True:
+            scr.erase()
+            scr.addnstr(0, 0, title, 60, curses.A_BOLD)
+            for r, o in enumerate(options):
+                scr.addnstr(1 + r, 2, o, 60, curses.A_REVERSE if r == i else 0)
+            k = scr.getch()
+            if k in (curses.KEY_UP, ord("k")):
+                i = max(0, i - 1)
+            elif k in (curses.KEY_DOWN, ord("j")):
+                i = min(len(options) - 1, i + 1)
+            elif k in (10, 13):
+                return options[i]
+            elif k in (ord("q"), 27):
+                return None
+
+    def ask(scr, prompt):
+        h, w = scr.getmaxyx()
+        curses.curs_set(1)
+        curses.echo()
+        scr.addnstr(h - 1, 0, " " * (w - 1), w - 1)
+        scr.addnstr(h - 1, 0, prompt, w - 1, curses.A_BOLD)
+        s = scr.getstr(h - 1, len(prompt), 60).decode("utf-8", "replace").strip()
+        curses.noecho()
+        curses.curs_set(0)
+        return s
+
+    def ask_secret(scr, prompt):
+        h, w = scr.getmaxyx()
+        curses.noecho()  # nothing is shown while typing
+        scr.addnstr(h - 1, 0, " " * (w - 1), w - 1)
+        scr.addnstr(h - 1, 0, prompt, w - 1, curses.A_BOLD)
+        scr.refresh()
+        return scr.getstr(h - 1, len(prompt), 200).decode("utf-8", "replace")
+
+    def env_screen(scr):
+        """Edit wyt.env: Enter changes a value, - unsets, w writes, q leaves. Secrets go to Podman secrets."""
+        vars_ = ctx["vars"]
+        if not Path(vars_["APP"]).exists():
+            return "%s does not exist yet: apply the files first" % vars_["APP"]
+        current = {k: v for k, (v, _) in env_read(vars_).items()}
+        pending, cur, top, msg = {}, 0, 0, "Enter edit, - then Enter unsets, w write, q back"
+        rows = ENV_SCHEMA
+        while True:
+            h, w = scr.getmaxyx()
+            scr.erase()
+            scr.addnstr(0, 0, "settings in %s" % vars_["APP"], w - 1, curses.A_BOLD)
+            visible = max(1, h - 4)
+            top = min(top, cur)
+            if cur >= top + visible:
+                top = cur - visible + 1
+            for r, e in enumerate(rows[top:top + visible]):
+                k = e["key"]
+                if e.get("secret"):
+                    val = "(secret: podman secret %s)" % e["secret"]
+                elif k in pending:
+                    val = ("(unset)" if pending[k] is None else pending[k]) + "  *"
+                else:
+                    val = current.get(k, "(unset)")
+                line = "%-8s %-14s %-22s %s" % (e["group"], vars_["ENV_FILES"][env_context(k)], k, val)
+                scr.addnstr(1 + r, 0, line, w - 1, curses.A_REVERSE if top + r == cur else 0)
+            e = rows[cur]
+            hint = e["hint"] + ("  [%s]" % "/".join(e["choices"]) if e.get("choices") else "")
+            scr.addnstr(h - 2, 0, hint, w - 1, curses.A_DIM)
+            scr.addnstr(h - 1, 0, msg, w - 1, curses.A_DIM)
+            c = scr.getch()
+            if c in (ord("q"), 27):
+                if pending and ask(scr, "Discard %d change(s)? (y/N) " % len(pending)).lower() != "y":
+                    continue
+                return None
+            if c in (curses.KEY_UP, ord("k")):
+                cur = max(0, cur - 1)
+            elif c in (curses.KEY_DOWN, ord("j")):
+                cur = min(len(rows) - 1, cur + 1)
+            elif c in (10, 13, curses.KEY_ENTER):
+                if e.get("secret"):
+                    val = ask_secret(scr, "New value for secret %s (hidden, empty cancels): " % e["secret"])
+                    if val:
+                        try:
+                            create_secret(e["secret"], val)
+                            msg = "secret %s stored; restart the units that use it" % e["secret"]
+                        except DeployError as err:
+                            msg = str(err)
+                    continue
+                val = ask(scr, "%s [%s]: " % (e["key"], pending.get(e["key"], current.get(e["key"], ""))))
+                if val == "":
+                    continue
+                new = None if val == "-" else val
+                try:
+                    if new is not None:
+                        env_check(e["key"], new)
+                    pending[e["key"]] = new
+                    msg = "changed, w writes"
+                except DeployError as err:
+                    msg = str(err)
+            elif c == ord("w") and pending:
+                try:
+                    written = env_apply_multi(vars_, pending)
+                except DeployError as err:
+                    msg = str(err)
+                    continue
+                return "wrote %d setting(s) to %s; restart wyt-php and the units that use them" % (len(pending), ", ".join(p.name for p, _ in written))
+
+    return curses.wrapper(main)
+
+
+def env_command(args, settings, settings_path):
+    dirs = {k: getattr(args, k) or settings.get(k) for k in DIR_KEYS}
+    if args.split_env:
+        settings = dict(settings, env_files=dict(SPLIT_FILES, **(settings.get("env_files") or {})))
+        vars_ = variables(dirs, env_files(settings))
+        moved = split_env(vars_)
+        save_settings(settings_path, settings, {"env_files": settings["env_files"]})
+        for k, src, dst in moved:
+            print("moved %-22s %s -> %s" % (k, src.name, dst.name))
+        print("layout saved to %s. Run wyt-deploy again to point the units at the new files, then restart them." % settings_path)
+        return 0
+    vars_ = variables(dirs, env_files(settings))
+    if args.env_show:
+        cur = env_read(vars_)
+        if not cur and not Path(vars_["APP"]).exists():
+            raise DeployError("%s does not exist yet" % vars_["APP"])
+        for e in ENV_SCHEMA:
+            k = e["key"]
+            print("%-22s %-10s %-14s %s" % (k, e["group"], vars_["ENV_FILES"][env_context(k)], "(secret: podman secret %s)" % e["secret"] if e.get("secret") else cur.get(k, ("(unset)",))[0]))
+    if args.set:
+        for path, backup in env_apply_multi(vars_, parse_set(args.set)):
+            print("wrote %s%s" % (path, " (backup %s)" % backup.name if backup else " (new file)"))
+        print("restart the units that use it, e.g. systemctl --user restart wyt-php wyt-migrate")
+    return 0
+
+
+# --- main -------------------------------------------------------------------------------------------
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Fetch the Wasted Youth Tracker deployment files and place them.")
+    ap.add_argument("--repo")
+    ap.add_argument("--ref", help="release tag or branch (default: the latest release)")
+    ap.add_argument("--settings", default="~/.config/wyt/deploy.json")
+    ap.add_argument("--plain", action="store_true")
+    ap.add_argument("--plan", action="store_true", help="print the plan and change nothing")
+    ap.add_argument("--yes", action="store_true", help="apply new and updated files without asking")
+    for opt, key in (("units", "units_dir"), ("timers", "timers_dir"), ("config", "config_dir"), ("tool", "tool_dir"), ("client", "client_dir")):
+        ap.add_argument("--%s-dir" % opt, dest=key, help="folder for %s (saved with --save)" % DIR_LABELS[DIR_KEYS[key]])
+    ap.add_argument("--save", action="store_true", help="remember the folders given on the command line")
+    ap.add_argument("--set", action="append", metavar="KEY=VALUE", help="set a wyt.env value (empty VALUE unsets it); repeatable; no other file is touched")
+    ap.add_argument("--split-env", action="store_true", help="split wyt.env into db.env, email.env, ntfy.env and fetch-client.env by context and remember the layout")
+    ap.add_argument("--env-show", action="store_true", help="print the wyt.env settings the tool knows and their values")
+    args = ap.parse_args(argv)
+    try:
+        settings = load_settings(args.settings)
+        settings_path = Path(args.settings).expanduser()
+        if args.set or args.env_show or args.split_env:
+            return env_command(args, settings, settings_path)
+        repo = args.repo or settings.get("repo") or DEFAULT_REPO
+        interactive = sys.stdin.isatty() and not args.yes
+        gh = GitHub(repo, find_token(settings, interactive))
+        dirs = {k: getattr(args, k) or settings.get(k) for k in DIR_KEYS}
+        ctx = {"vars": variables(dirs, env_files(settings))}
+        if args.save:
+            save_settings(settings_path, settings, {k: v for k, v in dirs.items() if v})
+        state_file = settings_path.parent / ".deploy-state.json"
+        state = load_state(state_file)
+        releases = [] if args.ref else gh.releases()
+        ref = args.ref or settings.get("ref") or (releases[0] if releases else "master")
+        cache = {}
+
+        def load(r):
+            if r not in cache:
+                cache[r] = fetch(gh, r)
+            entries, contents = cache[r]
+            extra, extra_contents = local_entries(settings, entries)
+            return make_plan(entries + extra, dict(contents, **extra_contents), state, ctx["vars"])
+
+        def repath(new_dirs):
+            """The user changed folders in the UI: remember them and plan again."""
+            ctx["vars"] = variables(new_dirs, env_files(settings))
+            save_settings(settings_path, settings, new_dirs)
+            return load(ctx["ref"])
+
+        ctx["ref"] = ref
+        for w in dir_warnings(ctx["vars"]):
+            print("note: " + w, file=sys.stderr)
+        items = load(ref)
+        if not releases:
+            try:
+                releases = gh.releases()
+            except DeployError:
+                releases = []
+        use_tui = sys.stdin.isatty() and sys.stdout.isatty() and not (args.plain or args.plan or args.yes)
+        if not use_tui:
+            return plain(items, state, state_file, ref, gh, args)
+        result = tui(items, state, state_file, ref, gh, releases or [ref], load, ctx, repath)
+        if not result:
+            print("nothing changed")
+            return 0
+        _, items, ref = result
+        done = apply_items(items, state)
+        save_state(state_file, ref, state)
+        print(summary(done))
+        for desc, cmd in post_steps(done):
+            if input("%s? [Y/n] " % desc).strip().lower() in ("", "y"):
+                rc, out = run(cmd)
+                print("  %s" % ("ok" if rc == 0 else "failed: " + out))
+        img = image_for(repo, ref)
+        if img and input("Pull %s now? [y/N] " % img).strip().lower() == "y":
+            rc, out = run(["podman", "pull", img])
+            print("  %s" % ("ok" if rc == 0 else "failed: " + out))
+        return 0
+    except DeployError as e:
+        print("wyt-deploy: %s" % e, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

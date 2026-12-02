@@ -1,5 +1,6 @@
 # Device-offline alerts and the alert email digest, started by wyt-alerts.timer every 10 minutes.
-# Without SMTP settings it only raises the in-UI alerts.
+# Without SMTP settings it only raises the in-UI alerts and needs no SMTP secret. To email them, add
+# smtp.conf.example as a drop-in (README.md, "Email").
 [Unit]
 Description=Wasted Youth Tracker - evaluate alerts and email pending ones
 Requires=wyt-db.service wyt-migrate.service
@@ -11,8 +12,6 @@ ContainerName=wyt-alerts
 Network=wyt.network
 EnvironmentFile=%E/wyt/wyt.env
 Secret=wyt-db-password,type=env,target=DB_PASS
-Secret=wyt-smtp-password,type=mount,target=smtp_password
-Environment=SMTP_PASSWORD_FILE=/run/secrets/smtp_password
 Exec=php bin/evaluate-alerts.php
 ReadOnly=true
 Tmpfs=/tmp

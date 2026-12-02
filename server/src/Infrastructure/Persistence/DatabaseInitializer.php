@@ -278,6 +278,14 @@ class DatabaseInitializer
             . 'KEY alerts_created (created_at) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // ntfy channel marker, independent of emailed_at (NULL = still to be pushed). Existing rows
+        // get NULL, which is harmless: only alerts younger than 24 h are ever pushed.
+        if ($this->connection->queryFirstRow(
+            'SELECT 1 FROM information_schema.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'alerts\' AND COLUMN_NAME = \'pushed_at\''
+        ) === null) {
+            $this->connection->rawQuery('ALTER TABLE alerts ADD COLUMN pushed_at BIGINT DEFAULT NULL');
+        }
         // P5-1 metrics, shared by every replica (see MetricsStore). Bounded size, no personal data.
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS metrics_http ('

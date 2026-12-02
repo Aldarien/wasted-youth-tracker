@@ -9,6 +9,19 @@ ContainerName=wyt-web
 Network=wyt.network
 # Bound to loopback: put a TLS reverse proxy in front (see docs/tls-lan.md).
 PublishPort=127.0.0.1:8081:8080
+# --- Traefik (optional): instead of PublishPort, join Traefik's network and add labels. -------------
+# Edit the host name, the entry point, the certificate resolver and the network to your Traefik.
+# Remove PublishPort above when Traefik is the only way in. nginx listens on 8080 inside.
+#Network=traefik.network
+#Label=traefik.enable=true
+#Label=traefik.docker.network=traefik
+#Label=traefik.http.routers.wyt.rule=Host(`wyt.example.internal`)
+#Label=traefik.http.routers.wyt.entrypoints=websecure
+#Label=traefik.http.routers.wyt.tls=true
+## With an ACME resolver (a wildcard certificate in the static config needs no line here):
+##Label=traefik.http.routers.wyt.tls.certresolver=myresolver
+#Label=traefik.http.services.wyt.loadbalancer.server.port=8080
+#Label=traefik.http.services.wyt.loadbalancer.healthcheck.path=/health
 Environment=PHP_UPSTREAM=wyt-php:9000
 Volume=wyt-public.volume:/srv/public:ro
 Volume=%E/wyt/default.conf.template:/etc/nginx/templates/default.conf.template:ro,Z
@@ -18,7 +31,9 @@ HealthRetries=3
 ReadOnly=true
 Tmpfs=/tmp
 # The entrypoint (user 101) renders the template into conf.d at start, so the tmpfs must be owned by it.
-Tmpfs=/etc/nginx/conf.d:uid=101,gid=101
+# Podman has no uid=/gid= for tmpfs (Docker does): a world-writable tmpfs lets uid 101 write the
+# generated config; it only exists inside this container.
+Tmpfs=/etc/nginx/conf.d:mode=1777
 DropCapability=ALL
 NoNewPrivileges=true
 

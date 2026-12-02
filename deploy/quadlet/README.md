@@ -22,11 +22,132 @@ host reverse proxy (TLS, basic auth) -> 127.0.0.1:8081 wyt-web (nginx) -> wyt-ph
 | `wyt-assets.container` | one-shot copy of `public/` from the image into `wyt-public` |
 | `wyt-php.container`, `wyt-web.container` | the application |
 | `wyt-prune.container`, `wyt-prune.timer` | daily `php bin/prune.php` (03:10): expired sessions, retention pruning |
-| `wyt-report.container`, `wyt-report.timer` | weekly report email (Mondays 07:00); needs SMTP settings and the `wyt-smtp-password` secret |
+| `wyt-report.container`, `wyt-report.timer` | weekly report (Mondays 07:00) by email and/or ntfy; both optional, with neither it just logs and exits 0 |
 | `wyt-alerts.container`, `wyt-alerts.timer` | `php bin/evaluate-alerts.php` every 10 minutes: offline alerts, email digest |
 | `wyt-backup.container`, `wyt-backup.timer`, `backup.sh` | daily `mysqldump` (03:30), 14 days kept |
 | `wyt.env.example` | non-secret settings |
 | `../nginx/default.conf.template` | nginx config template (copied next to the units on install) |
+
+## Deploying with `wyt-deploy` (terminal UI)
+
+Instead of copying files by hand, `deploy/wyt-deploy.py` fetches the deployment files of a
+release from GitHub and puts each one where `deploy/manifest.json` says: the Quadlet units to
+`~/.config/containers/systemd`, the timers to `~/.config/systemd/user`, the nginx template,
+`backup.sh` and `fetch-client.py` to `~/.config/wyt`, and the tool itself to `~/.local/bin`. It
+needs only Python 3 (standard library), which Ubuntu Server has.
+
+First time (a private repository needs the read-only token of the "fetch client" section, in a
+file; a public one needs nothing):
+
+```sh
+mkdir -p ~/.config/wyt ~/.local/bin
+printf '%s' 'github_pat_...' > ~/.config/wyt/github_token && chmod 600 ~/.config/wyt/github_token
+echo '{"repo": "Aldarien/wasted-youth-tracker", "token_file": "~/.config/wyt/github_token"}' > ~/.config/wyt/deploy.json
+curl -fsSL -H "Authorization: Bearer $(cat ~/.config/wyt/github_token)" -H "Accept: application/vnd.github.raw" \
+  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.1" \
+  -o ~/.local/bin/wyt-deploy && chmod +x ~/.local/bin/wyt-deploy
+wyt-deploy
+```
+
+Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
+destination and a state: **new**, **update** (the repository changed, your copy did not),
+**EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**
+(your `wyt.env`, copied once and never touched again). Keys: up/down, Space toggles, `e` edits `wyt.env`, `p` the folders, `d` shows
+the diff, `a` selects the safe ones, `n` none, `v` picks another release or a branch, Enter
+writes, `q` quits. Optional files (the database unit, the report and fetch-client units, the
+email and ntfy drop-ins) are not selected by default.
+
+**Where the files go.** The defaults are the rootless standard folders; change any of them with
+`p` in the screen (saved to `~/.config/wyt/deploy.json`) or on the command line:
+
+| Setting (`deploy.json` / flag) | Default | What lives there |
+|---|---|---|
+| `units_dir` / `--units-dir` | `~/.config/containers/systemd` | `.container`, `.volume`, `.network` files and drop-in folders |
+| `timers_dir` / `--timers-dir` | `~/.config/systemd/user` | `.timer` files |
+| `config_dir` / `--config-dir` | `~/.config/wyt` | `wyt.env`, nginx template, `backup.sh`, `fetch-client.py` |
+| `client_dir` / `--client-dir` | `~/wyt/client` | the Windows client folder mounted into `wyt-php` |
+| `tool_dir` / `--tool-dir` | `~/.local/bin` | `wyt-deploy` itself |
+
+Add `--save` to a command line to remember what you passed (`wyt-deploy --config-dir /srv/wyt/config --save`).
+The units mention `%E/wyt` and `%h/wyt/client`; when you choose other folders the tool writes
+your folders into the units, so they keep working (with the defaults the units are copied
+unchanged). Folders must be absolute, without spaces, `:`, `,` or `%`. Quadlet and systemd read
+only fixed folders for units and timers: a custom `units_dir` or `timers_dir` must be one they
+scan or be linked into it (the tool warns when it is not). Use `--settings FILE` if the settings
+file itself should live elsewhere; the record of what was deployed sits next to it.
+
+**Your local changes: drop-ins.** The tool only ever writes the files in `manifest.json`; the
+drop-ins you made yourself (`wyt-web.container.d/labels.conf`, an SMTP `smtp.conf`, ...) are never
+read, changed or deleted, and systemd merges them over the base units. Two settings in
+`deploy.json` generate drop-ins for you, so the same lines are not typed per unit:
+
+```json
+{
+  "requires_mounts_for": ["/mnt/data"],
+  "overrides": {
+    "wyt-web.container": {
+      "Container": ["Network=traefik.network", "Label=traefik.enable=true",
+                    "Label=traefik.http.routers.wyt.rule=Host(`wyt.example.internal`)"]
+    }
+  }
+}
+```
+
+`requires_mounts_for` writes `<unit>.container.d/10-wyt-mounts.conf` with
+`RequiresMountsFor=` for every unit (use it when the data lives on another disk), and
+`overrides` writes `<unit>.d/50-local.conf` with the sections and `Key=Value` lines you give
+(one line per entry, any section such as `Unit`, `Container`, `Service`). These generated files
+show in the list as group `local`, are updated when the setting changes, and count as a conflict
+if you edit them by hand. If you already wrote the same lines yourself, delete your copy: lists
+such as `Label=` would otherwise be applied twice. Removing a setting does not delete the file it
+made: delete it by hand.
+
+**`wyt.env` in the screen.** Press `e` to edit `wyt.env` (in the config folder). The list covers
+the settings the application reads (database, web and login, logging, email, ntfy, the client
+folder), each with a one-line hint and validation (true/false, numbers, the allowed choices).
+Enter changes a value, `-` unsets it (the line is commented out, other lines and comments stay),
+`w` writes, with a backup. Passwords and tokens are not written to the file: on a secret row
+Enter asks for the value without showing it and stores it as a Podman secret (`wyt-db-password`,
+`wyt-smtp-password`, `wyt-ntfy-token`). Without a terminal: `wyt-deploy --env-show` and
+`wyt-deploy --set FORCE_HTTPS=true --set MAIL_TO=a@example.org` (an empty value unsets). Restart
+the units that read the file afterwards (`systemctl --user restart wyt-php wyt-migrate`).
+
+**One settings file per context.** By default every setting lives in `wyt.env`. You can keep
+them apart instead, one file per context:
+
+| Context | Default file | Settings | Read by |
+|---|---|---|---|
+| `app` | `wyt.env` | web, login, logging, client folder (and anything unknown) | every application unit |
+| `db` | `db.env` | `DB_HOST`, `DB_NAME`, `DB_USER` | php, migrate, prune, alerts, report |
+| `email` | `email.env` | `SMTP_*`, `MAIL_*` | alerts, report |
+| `ntfy` | `ntfy.env` | `NTFY_*` | alerts, report |
+| `fetch` | `fetch-client.env` | `GITHUB_REPO` | fetch-client |
+
+`wyt-deploy --split-env` moves the known settings of an existing `wyt.env` into those files
+(your comments and unknown lines stay, secrets are never moved, every changed file gets a backup,
+an existing `db.env` keeps its own lines) and saves the layout. Run `wyt-deploy` again afterwards:
+the units are rewritten with one `EnvironmentFile=` per context they read, and the optional
+contexts (email, ntfy, fetch) with a leading `-`, so a unit starts even before you create that
+file. To use other file names, set them in `deploy.json`; contexts you leave out stay in `wyt.env`:
+
+```json
+{"env_files": {"db": "db.env", "fetch": "client-fetch.env", "email": "mail.env"}}
+```
+
+The `e` screen and `--set` / `--env-show` follow the layout: each setting is read from and written
+to the file of its context (a missing file is created with mode 0640), and the screen shows the
+file name per row. With the single `wyt.env` the units are identical to the repository's.
+
+Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
+systemd, restart the changed units that are running, and pull the matching image
+(`ghcr.io/<owner>/wasted-youth-tracker:<version>`). Your local edits belong in drop-ins
+(`wyt-web.container.d/*.conf`) so updates do not conflict.
+
+Without a terminal: `wyt-deploy --plan` (print only), `--plain` (list and ask once), `--yes`
+(apply new and updated files, never conflicts), `--ref v0.1.1` (a release or branch). The tool
+never uses a path from the downloaded archive (only the manifest's), refuses world-writable
+modes and `..`, and sends the token only to the GitHub API. `deploy/test-wyt-deploy.py` tests it
+against a stub GitHub; it has not run against GitHub itself.
 
 ## Install (rootless)
 
@@ -42,14 +163,17 @@ cp deploy/nginx/default.conf.template ~/.config/wyt/default.conf.template
 cp deploy/quadlet/backup.sh ~/.config/wyt/backup.sh
 
 # 3. Units
-cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container \
-   deploy/quadlet/*.timer ~/.config/containers/systemd/
+cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container ~/.config/containers/systemd/
+# Timers are plain systemd units: Quadlet ignores them in that folder, systemd reads them here.
+mkdir -p ~/.config/systemd/user
+cp deploy/quadlet/*.timer ~/.config/systemd/user/
 
 # 4. Start (keep running after logout)
 loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user start wyt-web.service wyt-prune.timer wyt-backup.timer
-# Optional, after configuring SMTP_* / MAIL_* in wyt.env and creating the wyt-smtp-password secret:
+# Optional. The alerts timer works without email (alerts show in the UI). For email, configure
+# SMTP_* / MAIL_* in wyt.env and add the smtp.conf.example drop-in (see "Email" below):
 # systemctl --user start wyt-report.timer wyt-alerts.timer
 ```
 
@@ -65,6 +189,54 @@ systemctl --user status wyt-web wyt-php wyt-db
 ```
 
 Put the TLS reverse proxy in front as described in `docs/tls-lan.md` and keep `FORCE_HTTPS=true`.
+
+## Email (optional)
+
+SMTP is optional. Without it the alerts appear in the UI and the weekly report is at `/report`;
+`wyt-alerts` runs fine without any secret. To send email: set `SMTP_HOST`, `MAIL_FROM` and `MAIL_TO` in
+`wyt.env`, create the secret (`podman secret create wyt-smtp-password -`) and add the drop-in
+`smtp.conf.example` to the unit as `~/.config/containers/systemd/wyt-alerts.container.d/smtp.conf`
+(same for `wyt-report.container.d` when the weekly report should be emailed). Then `systemctl --user daemon-reload`.
+
+## Notifications: ntfy (optional)
+
+Besides email, new alerts can be pushed to an [ntfy](https://ntfy.sh) topic on your own server.
+Set `NTFY_URL` in `wyt.env` to the full topic URL (`https://ntfy.vm.internal/wyt-alerts`; no
+credentials in it). For a protected topic create an access token in ntfy and store it as a Podman
+secret, then add the drop-in `ntfy.conf.example` to `wyt-alerts` (and `wyt-report.container.d` for the weekly report summary):
+
+```sh
+printf '%s' "tk_yourtoken" | podman secret create wyt-ntfy-token -
+d=~/.config/containers/systemd/wyt-alerts.container.d; mkdir -p "$d"; cp ntfy.conf.example "$d/ntfy.conf"
+systemctl --user daemon-reload
+```
+
+The base unit does not require the secret (it is optional), so a public topic needs only
+`NTFY_URL`. `wyt-alerts` (every 10 minutes) publishes each new alert once; it sends at most 10
+messages per run (newest first) plus one "N more alerts" line, never alerts older than 24 h, and an
+unreachable ntfy server only logs a warning and is retried on the next run. Email and ntfy are
+independent. Test the settings with `podman exec <wyt-php container> php bin/test-notification.php`.
+
+## Behind Traefik
+
+Only `wyt-web` (nginx) is public-facing; `wyt-php` and `wyt-db` stay on the private `wyt` network.
+`wyt-web.container` has a commented block of Traefik labels; uncomment it and adjust:
+
+1. **Network:** `wyt-web` must share a network with the Traefik container. Add a second
+   `Network=` line for it (the name Traefik uses, or its `.network` Quadlet file) and keep
+   `traefik.docker.network` pointing at it. Remove `PublishPort=` if Traefik is the only way in.
+2. **Router:** a `Host(...)` rule for your name, the HTTPS entry point (`websecure` in most
+   setups) and `tls=true`. If the certificate comes from a wildcard in Traefik's static or file
+   configuration, no resolver label is needed; with an ACME resolver add `tls.certresolver`.
+3. **Service:** the port is `8080` (nginx-unprivileged), and `/health` is the health check path.
+4. **Labels need the Docker/Podman provider:** Traefik must read the Podman socket (the
+   rootless `podman.socket`) with `exposedByDefault=false`; this is how your existing services
+   already work. Reload with `systemctl --user daemon-reload` and restart `wyt-web`.
+5. **Headers:** Traefik sends `X-Forwarded-Proto: https`, which the app needs with
+   `FORCE_HTTPS=true`. Do not publish the app on any other address, so nobody can reach it
+   without going through Traefik.
+
+Nothing else is exposed: no label on `wyt-php`, `wyt-db` or the one-shot jobs.
 
 ## Offering the Windows client
 
@@ -103,7 +275,8 @@ never see it. Optional; nothing here changes the app.
    printf '%s' 'github_pat_...' | podman secret create wyt-github-token -
    echo 'GITHUB_REPO=Aldarien/wasted-youth-tracker' >> ~/.config/wyt/wyt.env
    cp deploy/quadlet/fetch-client.py ~/.config/wyt/
-   cp deploy/quadlet/wyt-fetch-client.container deploy/quadlet/wyt-fetch-client.timer ~/.config/containers/systemd/
+   cp deploy/quadlet/wyt-fetch-client.container ~/.config/containers/systemd/
+   cp deploy/quadlet/wyt-fetch-client.timer ~/.config/systemd/user/
    systemctl --user daemon-reload
    systemctl --user start wyt-fetch-client       # once, now
    journalctl --user -u wyt-fetch-client -n 20
@@ -146,7 +319,7 @@ Verified in Docker (not Podman) on 2026-12-01 with `server/scripts/verify-prod-i
 production image, migration, asset copy and nginx-unprivileged with the same env file, read-only
 root, `/tmp` tmpfs, dropped capabilities and `no-new-privileges`; `/health`, `/ready`, `/` and
 static assets answered and logs went to stderr (see `docs/operations.md`, "Production image").
-That run found that `/etc/nginx/conf.d` needs `uid=101,gid=101` on its tmpfs (fixed above).
+That run found that `/etc/nginx/conf.d` needs a tmpfs that uid 101 can write: Docker takes `uid=101,gid=101`, Podman only `mode=1777` (found on the real host).
 Still to be checked on a real rootless Podman host: Quadlet generation and unit ordering, Podman
 secrets (`wyt-db-password`), `%E` paths, volume copy-up ownership of `wyt-public`, SELinux
 labels, the backup and timer units, and `loginctl enable-linger` behaviour.

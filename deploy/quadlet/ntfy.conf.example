@@ -1,0 +1,9 @@
+# Drop-in that gives a unit the ntfy access token. Only needed when the topic is protected; set
+# NTFY_URL in wyt.env (the secret is optional, so the base unit does not require it). Install for
+# wyt-alerts and wyt-report (same steps for wyt-report.container.d):
+#   printf '%s' "tk_yourtoken" | podman secret create wyt-ntfy-token -
+#   d=~/.config/containers/systemd/wyt-alerts.container.d; mkdir -p "$d"; cp ntfy.conf.example "$d/ntfy.conf"
+#   systemctl --user daemon-reload
+[Container]
+Secret=wyt-ntfy-token,type=mount,target=ntfy_token
+Environment=NTFY_TOKEN_FILE=/run/secrets/ntfy_token
