@@ -211,6 +211,18 @@ static files are copied out of the app image into a shared volume at start (`wyt
 the app version. Assets are not fingerprinted, so they are cached for 7 days rather than a year.
 `/health` and `/ready` are both passed to PHP (`/health` does not touch the database).
 
+## Windows client download
+
+`CLIENT_MSI_DIR` (empty = off) names a directory with the client installer. Parents see the newest
+`*.msi` on the devices tab and can download it from `GET /downloads/windows-client` (parent session
+required in `AUTH_MODE=session`; devices and anonymous visitors cannot reach it; every download is
+audited as `DownloadWindowsClient`). The server only lists that directory: no file name comes from
+the request, symlinks leaving the directory and non-`.msi` files are ignored, the file is streamed,
+and its SHA-256 is cached by path, size and modification time (`$TWIG_CACHE_DIR/client-msi-hash.json`).
+Nothing is fetched, built or signed by the server; Authenticode is not checked, so the page says the
+build is unsigned. To publish a new build, copy it into the directory (Quadlet: `~/wyt/client`,
+see `deploy/quadlet/README.md`; Kubernetes: `deploy/k8s/components/client-msi`).
+
 ## Metrics (P5-1)
 
 `GET /metrics` returns Prometheus text format (0.0.4). It is **off by default**: with `METRICS_TOKEN`

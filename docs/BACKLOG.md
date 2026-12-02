@@ -266,6 +266,9 @@ database run only against a disposable test DB (never the dev DB).
 - [x] P4-6.1 Audit the dashboard at 375 px; list breakages.
 - [x] P4-6.2 Fix cards and tables; add a frontend test where practical.
 
+### P-new Windows client download from the app
+- [x] P-new.1 Parents download the MSI from the devices tab: `CLIENT_MSI_DIR` (off when empty), `GET /downloads/windows-client` (parent session, audited, streamed, listing-only so no traversal), newest version by file name, SHA-256 cached by path+mtime+size, "unsigned" hint; Quadlet read-only volume, optional Kustomize component `client-msi`; docs in `deploy/quadlet/README.md`, `docs/operations.md`, `docs/installing-client.md`. The server never fetches, builds or signs the installer.
+
 ---
 
 ## P5 - Operations

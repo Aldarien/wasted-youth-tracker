@@ -16,6 +16,10 @@ command line: the installer is a normal setup wizard.
   signed: right-click the file, **Properties**, **Digital Signatures** tab. If there is no
   signature or it is not valid, only install it if you built or received it from someone you
   trust directly (see "Signing the installer" below).
+* **Where to get the file.** If the server administrator has set it up, the dashboard's devices
+  tab has a **Windows client** card with a download link and the file's SHA-256 (check it with
+  `Get-FileHash` in PowerShell). The installer is currently **unsigned**: Windows shows an
+  "unknown publisher" warning, which is expected for this build.
 * The dashboard open in a browser (on any device), logged in as a parent. You will copy two
   things from it: the **server address** and a one-time **enrollment token**.
 
