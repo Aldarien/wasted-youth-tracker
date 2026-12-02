@@ -21,9 +21,12 @@
         {% include 'alerts-banner.twig' %}
         {% set status = dashboard.children[child.id] %}
 
-        <nav class="child-nav" aria-label="On this page">
-            <a href="#now">Right now</a> &middot; <a href="#limits">Time limits</a> &middot; <a href="#rules">Blocked and allowed</a>
-            &middot; <a href="#accounts">Windows accounts</a> &middot; <a href="#technical">Technical settings</a>
+        <nav class="section-tabs" aria-label="Sections of {{ child.id }}" role="tablist">
+            <button class="section-tab" id="tab-now" type="button" role="tab" aria-controls="now" aria-selected="true" data-tab="now">Right now</button>
+            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Time limits</button>
+            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">Blocked and allowed</button>
+            <button class="section-tab" id="tab-accounts" type="button" role="tab" aria-controls="accounts" aria-selected="false" data-tab="accounts">Windows accounts</button>
+            <button class="section-tab" id="tab-technical" type="button" role="tab" aria-controls="technical" aria-selected="false" data-tab="technical">Technical settings</button>
         </nav>
 
         <section class="workspace-panel" id="now">
@@ -75,7 +78,7 @@
         </div>
         </section>
 
-        <section class="workspace-panel" id="limits">
+        <section class="workspace-panel" id="limits" hidden>
         <div class="panel-content">
             <header class="panel-header"><strong>Time limits</strong><small>Daily or weekly allowances and one-off changes</small></header>
             <p class="help-text">Every child has a <strong>Total</strong> limit. Add more (for example <code>Games</code>) and choose
@@ -85,7 +88,7 @@
         </div>
         </section>
 
-        <section class="workspace-panel" id="rules">
+        <section class="workspace-panel" id="rules" hidden>
         <div class="panel-content">
             <header class="panel-header"><strong>Blocked and allowed</strong><small>Sites and programs, and what happens when the time is up</small></header>
             {% if scope %}{% include 'access-scope.twig' %}{% endif %}
@@ -93,7 +96,7 @@
         </div>
         </section>
 
-        <section class="workspace-panel" id="accounts">
+        <section class="workspace-panel" id="accounts" hidden>
         <div class="panel-content">
             <header class="panel-header"><strong>Windows accounts</strong><small>Where {{ child.id }} is counted</small></header>
             {% if childAccounts %}
@@ -110,7 +113,7 @@
         </div>
         </section>
 
-        <section class="workspace-panel" id="technical">
+        <section class="workspace-panel" id="technical" hidden>
         <div class="panel-content">
             <header class="panel-header"><strong>Technical settings</strong><small>Rarely needed</small></header>
             <details>
