@@ -174,6 +174,31 @@ items[3].selected = True
 wd.apply_items(items, state)
 check(env.read_bytes() == b"DB_HOST=mine\n", "create-only files are never overwritten, even if selected")
 
+# --- after the files are written: pull first, then restart ---
+real_entries2 = wd.parse_manifest((HERE / "manifest.json").read_text())
+rdir = Path(tempfile.mkdtemp())
+rvars = wd.variables({"units_dir": str(rdir / "u"), "timers_dir": str(rdir / "t")})
+rcontents = {e.src: (Path(HERE).parent / e.src).read_bytes() for e in real_entries2}
+rplan = wd.make_plan(real_entries2, rcontents, {}, rvars)
+check(wd.images_to_pull(rplan, "Aldarien/x", "v0.1.3") == ["ghcr.io/aldarien/wasted-youth-tracker:latest"],
+      "the image to pull is the one the units name (:latest), not the release tag the units do not use")
+check(wd.images_to_pull([], "Aldarien/x", "v0.1.3") == ["ghcr.io/aldarien/wasted-youth-tracker:0.1.3"] and wd.images_to_pull([], "o/r", "develop") == [],
+      "without units, a release tag's image; a branch has none")
+for it in rplan:  # pretend the units are installed
+    if it.path.suffix == ".container":
+        it.path.parent.mkdir(parents=True, exist_ok=True)
+        it.path.write_text("x")
+web_item = next(i for i in rplan if i.path.name == "wyt-web.container")
+db_item = next(i for i in rplan if i.path.name == "wyt-db.container")
+steps = [d for d, _ in wd.post_steps([(web_item, None)], rplan, pulled=False)]
+check(steps == ["reload systemd", "restart wyt-web.service if it runs"], "without a pull only the changed unit is restarted")
+steps = [d for d, _ in wd.post_steps([(db_item, None)], rplan, pulled=True)]
+check(steps == ["reload systemd", "restart wyt-db.service if it runs", "restart wyt-migrate.service if it runs", "restart wyt-assets.service if it runs",
+                "restart wyt-php.service if it runs", "restart wyt-web.service if it runs"],
+      "after a pull the application units restart in start order (migrate, assets, php, web), a changed database unit first")
+check(wd.post_steps([], rplan, pulled=True)[0][0] == "restart wyt-migrate.service if it runs" and not any("alerts" in d or "report" in d for d, _ in wd.post_steps([], rplan, pulled=True)),
+      "the timer jobs are not restarted: each run starts a new container")
+
 # --- GitHub ---
 gh = wd.GitHub("o/r", "tok")
 check(gh.releases() == ["v0.1.2", "v0.1.1"], "releases skip drafts, and the latest release comes first even when the list lags behind")
