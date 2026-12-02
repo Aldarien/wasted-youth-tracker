@@ -354,6 +354,8 @@ before the pull just starts the old one again. The units that run the applicatio
 `wyt-prune`, `wyt-fetch-client`) start a new container on every run, so they use the new image by
 themselves; the database (`wyt-db`) and `wyt-backup` use the MySQL image and are not restarted.
 `wyt-deploy` does this itself: it asks to pull the image the units name, then restarts those units.
+To do either without changing any file, press `u` (pull) or `r` (restart) in the wyt-deploy screen, or run
+`wyt-deploy --pull`, `wyt-deploy --restart` or both. They act on the image the installed units name.
 Note that `podman pull ...:0.1.3` does **not** update a local `:latest` tag: pull the tag the
 units use.
 

@@ -575,6 +575,46 @@ def images_to_pull(items, repo, ref):
     return [one] if one else []
 
 
+def installed_images(items, repo, ref):
+    """The image(s) the installed units name, read from the files on disk, so a pull or restart on
+    its own acts on what runs and not on what the chosen version would install. Falls back to the plan."""
+    found = []
+    for it in items:
+        if it.path.suffix == ".container" and it.path.exists():
+            for m in re.finditer(r"^Image=(ghcr\.io/[A-Za-z0-9_./:-]+)\s*$", it.path.read_text(encoding="utf-8", errors="replace"), re.M):
+                if m.group(1) not in found:
+                    found.append(m.group(1))
+    return found or images_to_pull(items, repo, ref)
+
+
+def pull_now(items, repo, ref, say=print):
+    """Pull the installed image(s) without writing any file. Returns True when all pulls worked."""
+    imgs = installed_images(items, repo, ref)
+    if not imgs:
+        say("no image to pull: no unit names one")
+        return False
+    ok = True
+    for img in imgs:
+        rc, out = run(["podman", "pull", img], timeout=900)
+        say("podman pull %s: %s" % (img, "ok" if rc == 0 else "failed: " + out))
+        ok = ok and rc == 0
+    return ok
+
+
+def restart_now(items, say=print):
+    """Restart the installed application units that run, without writing any file. Returns True when all worked."""
+    steps = post_steps([], items, pulled=True)
+    if not steps:
+        say("no application unit is installed")
+        return False
+    ok = True
+    for desc, cmd in steps:
+        rc, out = run(cmd)
+        say("%s: %s" % (desc, "ok" if rc == 0 else "failed: " + out))
+        ok = ok and rc == 0
+    return ok
+
+
 def image_for(repo, ref):
     m = re.fullmatch(r"v(\d+\.\d+\.\d+)", ref)
     if not m:
@@ -1392,7 +1432,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
         nonlocal items, ref
         cur = top = dpos = 0
         last_cur = -1
-        help_main = "Space toggle  d diff  [ ] scroll diff  m keep my edits  a safe  n none  v version  p folders  e settings  l local  Enter apply  q quit"
+        help_main = "Space toggle  d diff  [ ] scroll diff  m keep my edits  a safe  n none  v version  p folders  e settings  l local  u pull  r restart  Enter apply  q quit"
         status = ""
         while True:
             h, w = scr.getmaxyx()
@@ -1506,6 +1546,17 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                         status = "loaded %s" % new
                     except DeployError as e:
                         status = str(e)
+            elif k in (ord("u"), ord("r")):
+                pull = k == ord("u")
+                what = "Pull %s now" % ", ".join(installed_images(items, gh.repo, ref)) if pull else "Restart the application units now"
+                if ask(what + "? No file is written. (y/N) ").lower() == "y":
+                    footer(help_main, "working, this can take a while...")
+                    scr.refresh()
+                    lines = []
+                    ok = pull_now(items, gh.repo, ref, lines.append) if pull else restart_now(items, lines.append)
+                    status = ("pulled" if pull else "restarted") + " ok" if ok else "; ".join(lines)
+                else:
+                    status = "cancelled"
             elif k in (10, 13, curses.KEY_ENTER):
                 n = sum(1 for it in items if it.selected)
                 if n and ask("Write %d file(s)? (y/N) " % n).lower() == "y":
@@ -1556,6 +1607,8 @@ def main(argv=None):
     ap.add_argument("--yes", action="store_true", help="apply new and updated files without asking")
     for opt, key in (("units", "units_dir"), ("timers", "timers_dir"), ("config", "config_dir"), ("tool", "tool_dir"), ("client", "client_dir")):
         ap.add_argument("--%s-dir" % opt, dest=key, help="folder for %s (saved with --save)" % DIR_LABELS[DIR_KEYS[key]])
+    ap.add_argument("--pull", action="store_true", help="pull the image the installed units name and change no file; with --restart, pull first")
+    ap.add_argument("--restart", action="store_true", help="restart the installed application units and change no file")
     ap.add_argument("--save", action="store_true", help="remember the folders given on the command line")
     ap.add_argument("--set", action="append", metavar="KEY=VALUE", help="set a wyt.env value (empty VALUE unsets it); repeatable; no other file is touched")
     ap.add_argument("--split-env", action="store_true", help="split wyt.env into db.env, email.env, ntfy.env and fetch-client.env by context and remember the layout")
@@ -1651,6 +1704,9 @@ def main(argv=None):
             elif keep:
                 print("\nAdd --yes to keep all of these lines as overrides, or run it in a terminal to choose.")
             return 0
+        if args.pull or args.restart:
+            ok = (not args.pull or pull_now(items, repo, ref)) and (not args.restart or restart_now(items))
+            return 0 if ok else 1
         use_tui = sys.stdin.isatty() and sys.stdout.isatty() and not (args.plain or args.plan or args.yes)
         if not use_tui:
             return plain(items, state, state_file, ref, gh, args)
