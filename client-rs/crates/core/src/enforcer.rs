@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use crate::action::{Action, LimitTitle};
+use crate::action::{Action, LimitTitle, SessionEnd};
 use crate::clock::Clock;
 use crate::doom::{DoomTracker, WindowLookup};
 use crate::filter::{Config, Window};
@@ -28,22 +28,126 @@ pub struct LimitStatus {
     pub titles: Vec<String>,
 }
 
+/// How long a window of a blocked site or program stays open after it was found (the child gets
+/// a moment to see the message). Much shorter than `grace_period_seconds`: the block is not about
+/// running out of time.
+pub const BLOCKED_GRACE_SECONDS: i64 = 5;
+/// Warning before the PC is locked, signed out or shut down because the child came back after the
+/// time was up.
+pub const RETURN_WARNING_SECONDS: i64 = 30;
+/// Extra seconds, after the usual grace and kill period, before the session is ended at the end of
+/// the time (the windows are closed and the "time up" message was shown first).
+pub const TIME_UP_EXTRA_SECONDS: i64 = 10;
+
+/// What the enforcer does besides closing windows: the `enforcement` block of `/v1/config`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Policy {
+    pub time_up: SessionEnd,
+    pub on_return: SessionEnd,
+    /// The limit that means "no time left today"; without it neither action ever happens.
+    pub total_limit_id: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PendingEnd {
+    kind: SessionEnd,
+    due_at: i64,
+}
+
 #[derive(Debug)]
 pub struct Enforcer<C: Clock + Clone> {
     disable_enforcement: bool,
+    clock: C,
+    grace_seconds: i64,
+    kill_after_seconds: i64,
     doom: DoomTracker<C>,
     warn: WarnTracker,
     offline: OfflineTracker<C>,
+    policy: Policy,
+    /// The first answer after this enforcer was created is the child signing in: "return".
+    first_answer: bool,
+    pending_end: Option<PendingEnd>,
 }
 
 impl<C: Clock + Clone> Enforcer<C> {
     pub fn new(clock: C, config: &Config) -> Self {
         Self {
             disable_enforcement: config.disable_enforcement,
+            grace_seconds: config.grace_period_seconds,
+            kill_after_seconds: config.kill_after_seconds,
             doom: DoomTracker::new(clock.clone(), config.doom_settings()),
             warn: WarnTracker::new(config.warn_seconds),
-            offline: OfflineTracker::new(clock, config.offline_grace_period_seconds),
+            offline: OfflineTracker::new(clock.clone(), config.offline_grace_period_seconds),
+            clock,
+            policy: Policy::default(),
+            first_answer: true,
+            pending_end: None,
         }
+    }
+
+    /// The server's `enforcement` settings (applied when the config is read).
+    pub fn set_policy(&mut self, policy: Policy) {
+        self.policy = policy;
+    }
+
+    /// Windows of blocked sites or programs: doom them with the short blocked grace. Returns a
+    /// [`Action::Blocked`] for the titles that were not doomed yet.
+    pub fn block(&mut self, windows: &[Window]) -> Vec<Action> {
+        let mut titles = Vec::new();
+        for w in windows {
+            let mut newly = false;
+            for &id in &w.ids {
+                newly |= self
+                    .doom
+                    .doom_window_after(id, &w.title, BLOCKED_GRACE_SECONDS);
+            }
+            if let Some(pid) = w.pid {
+                newly |= self.doom.doom_process_after(pid, BLOCKED_GRACE_SECONDS);
+            }
+            if newly && !titles.contains(&w.title) {
+                titles.push(w.title.clone());
+            }
+        }
+        if titles.is_empty() {
+            Vec::new()
+        } else {
+            vec![Action::Blocked(titles)]
+        }
+    }
+
+    /// Looks at the total limit of a live (or cached) answer and schedules the end of the session.
+    fn plan_session_end(&mut self, limits: &[LimitStatus]) -> Vec<Action> {
+        let first = std::mem::replace(&mut self.first_answer, false);
+        let Some(total_id) = self.policy.total_limit_id else {
+            return Vec::new();
+        };
+        let Some(total) = limits.iter().find(|l| l.id == total_id) else {
+            return Vec::new();
+        };
+        if total.remaining > 0 {
+            // time was added (or it is a new day): whatever was planned no longer applies
+            self.pending_end = None;
+            return Vec::new();
+        }
+        if self.pending_end.is_some() {
+            return Vec::new();
+        }
+        let now = self.clock.now();
+        let (kind, seconds) = if first && self.policy.on_return != SessionEnd::None {
+            (self.policy.on_return, RETURN_WARNING_SECONDS)
+        } else if self.policy.time_up != SessionEnd::None && !total.titles.is_empty() {
+            (
+                self.policy.time_up,
+                self.grace_seconds + self.kill_after_seconds + TIME_UP_EXTRA_SECONDS,
+            )
+        } else {
+            return Vec::new();
+        };
+        self.pending_end = Some(PendingEnd {
+            kind,
+            due_at: now + seconds,
+        });
+        vec![Action::EndingSoon { kind, seconds }]
     }
 
     pub fn doom_tracker(&self) -> &DoomTracker<C> {
@@ -118,6 +222,7 @@ impl<C: Clock + Clone> Enforcer<C> {
         if newly_doomed {
             actions.push(Action::AskClose(time_up));
         }
+        actions.extend(self.plan_session_end(limits));
         actions
     }
 
@@ -153,7 +258,13 @@ impl<C: Clock + Clone> Enforcer<C> {
     /// Advance timers. With `disable_enforcement` nothing is closed or killed: the would-be
     /// action is reported as [`Action::Skipped`] instead (CB-014, CB-092, CB-093).
     pub fn tick(&mut self, windows: &dyn WindowLookup) -> Vec<Action> {
-        let due = self.doom.tick(windows);
+        let mut due = self.doom.tick(windows);
+        if let Some(end) = self.pending_end {
+            if self.clock.now() >= end.due_at {
+                self.pending_end = None;
+                due.push(Action::EndSession(end.kind));
+            }
+        }
         if !self.disable_enforcement {
             return due;
         }
@@ -163,6 +274,10 @@ impl<C: Clock + Clone> Enforcer<C> {
                     Action::Skipped(format!("enforcement disabled: close/kill '{title}' ({id})"))
                 }
                 Action::Kill { .. } => Action::Skipped("enforcement disabled: kill".to_owned()),
+                Action::EndSession(kind) => Action::Skipped(format!(
+                    "enforcement disabled: session would be {}",
+                    kind.describe()
+                )),
                 Action::KillProcess { pid } => {
                     Action::Skipped(format!("enforcement disabled: kill process {pid}"))
                 }
@@ -546,3 +661,7 @@ mod tests {
         assert!(e.doom_tracker().is_window_doomed(2));
     }
 }
+
+#[cfg(test)]
+#[path = "enforcer_policy_tests.rs"]
+mod policy_tests;
