@@ -48,7 +48,9 @@ docker run --rm --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" ph
 docker run --rm --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" php bin/prune.php
 
 echo "== DB_PASS_FILE instead of DB_PASS (secret mounted as a file)"
-SECF="$(mktemp)"; printf "%s\n" "$PW" > "$SECF"; SECF_ARG="$SECF"; command -v cygpath >/dev/null 2>&1 && SECF_ARG="$(cygpath -w "$SECF")"
+# mktemp makes the file 0600 and owned by the runner; the container user is a different uid, so
+# make it world-readable like a Podman/Kubernetes secret mount (0444) would be.
+SECF="$(mktemp)"; printf "%s\n" "$PW" > "$SECF"; chmod 644 "$SECF"; SECF_ARG="$SECF"; command -v cygpath >/dev/null 2>&1 && SECF_ARG="$(cygpath -w "$SECF")"
 grep -v "^DB_PASS=" "$ENVF" > "$ENVF.nopass"; ENVNP_ARG="$ENVF.nopass"; command -v cygpath >/dev/null 2>&1 && ENVNP_ARG="$(cygpath -w "$ENVF.nopass")"
 docker run --rm --network "$NET" --env-file "$ENVNP_ARG" -e DB_PASS_FILE=/run/secrets/db_pass -v "$SECF_ARG:/run/secrets/db_pass:ro" \
   "${HARDEN[@]}" "$IMG" php bin/migrate.php --check
