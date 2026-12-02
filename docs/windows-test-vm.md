@@ -2,7 +2,7 @@
 
 How to run the rows of [client-parity.md](client-parity.md) that the hosted CI runner cannot show
 (see "Automated checks" there for which those are). The recipe is written for a Windows 11 Pro
-host with Hyper-V and a Docker dev server on the same host.
+host with Hyper-V. The server is either one on your network (for example a Podman host behind Traefik) or a Docker dev server on the same PC; each step says which.
 
 > **Status:** written without a Hyper-V host at hand and **not run end to end**. The commands are
 > standard Hyper-V/Windows ones, but expect to adjust names (switch, VM, IP addresses) and tell
@@ -28,24 +28,50 @@ What each environment can show:
 2. Download the **Windows 11 Enterprise evaluation** ISO from the Microsoft Evaluation Center
    (90 days; rearm or rebuild the VM when it expires). The Hyper-V "Quick Create" gallery image
    also works but is large and has developer tools you do not want on the test PC.
-3. A private network for the VM, so the dev server is not reachable from outside and the host
-   address never changes (the *Default Switch* gets a new address after every host reboot):
+3. A virtual switch for the VM. Create the switch **before** the VM and pass its name to
+   `New-VM -SwitchName` in step 2 (a VM must exist before `Connect-VMNetworkAdapter` can move
+   it to another switch). Pick one:
+
+   **A. The server is on your network (Podman host, Traefik, a name such as `wyt.vm.internal`):
+   an External switch.** The VM gets an address from your DHCP, reaches the server like any other
+   PC, and uses your DNS (AdGuard) for the name. Use the name of your physical network card
+   (`Get-NetAdapter`):
+
+   ```powershell
+   New-VMSwitch -Name wyt-ext -NetAdapterName "Ethernet" -AllowManagementOS $true
+   ```
+
+   Then in step 2 use `-SwitchName wyt-ext`. The VM must also trust your local CA (section 4,
+   "A server on your network"). Windows Update and the evaluation activation work on this
+   switch too.
+
+   **B. A dev server on this PC (Docker Desktop): a private Internal switch,** so the dev server
+   is not reachable from outside and the host address never changes (the *Default Switch* gets
+   a new address after every host reboot):
 
    ```powershell
    New-VMSwitch -Name wyt-lab -SwitchType Internal
    New-NetIPAddress -InterfaceAlias "vEthernet (wyt-lab)" -IPAddress 192.168.77.1 -PrefixLength 24
    ```
 
-   No internet in this switch: that is fine for the checklist, but Windows Update and the
-   evaluation activation need a second adapter on the *Default Switch* while you prepare the
-   base image (add it, update, then remove it again, rows SV-12 and MI-29 want a controlled
-   network anyway).
+   Then in step 2 use `-SwitchName wyt-lab`. No internet in this switch: that is fine for the
+   checklist, but Windows Update and the evaluation activation need a second adapter on the
+   *Default Switch* while you prepare the base image (add it, update, then remove it again, rows
+   SV-12 and MI-29 want a controlled network anyway).
+
+   To remove a switch you no longer need (no VM may use it):
+   `Get-VMNetworkAdapter -VMName * | Where-Object SwitchName -eq 'wyt-lab'` lists the users, then
+   `Remove-VMSwitch -Name wyt-lab -Force`. For an Internal switch also check
+   `Get-NetAdapter | Where-Object Name -like '*wyt-lab*'`; if the adapter or its address is left,
+   `Remove-NetIPAddress -InterfaceAlias "vEthernet (wyt-lab)" -Confirm:$false` and remove the
+   switch again.
 
 ## 2. Create the VM
 
 ```powershell
 $vm = "wyt-test"
-New-VM -Name $vm -Generation 2 -MemoryStartupBytes 4GB -NewVHDPath "D:\VMs\$vm.vhdx" -NewVHDSizeBytes 64GB -SwitchName wyt-lab
+$switch = "wyt-ext"      # the switch from step 1.3: wyt-ext (server on your network) or wyt-lab (dev server here)
+New-VM -Name $vm -Generation 2 -MemoryStartupBytes 4GB -NewVHDPath "D:\VMs\$vm.vhdx" -NewVHDSizeBytes 64GB -SwitchName $switch
 Set-VMProcessor $vm -Count 2
 Set-VMMemory $vm -DynamicMemoryEnabled $false
 Set-VMFirmware $vm -EnableSecureBoot On
@@ -132,7 +158,30 @@ Disable-VMIntegrationService wyt-test -Name "Time Synchronization"
 Enable-VMIntegrationService wyt-test -Name "Time Synchronization"
 ```
 
-## 4. Reach the dev server from the VM
+## 4. Reach the server from the VM
+
+### A server on your network (Podman host behind Traefik)
+
+Use this with the External switch (section 1, option A). The server and its certificate already
+exist, so there is nothing to start on this PC.
+
+1. **Name:** the VM must resolve the server's name (for example `wyt.vm.internal`). With the
+   External switch it takes DHCP's DNS, normally your AdGuard. Check from the VM:
+   `Resolve-DnsName wyt.vm.internal`. If it fails, set the DNS server on the VM's adapter by hand
+   or add a line to `C:\Windows\System32\drivers\etc\hosts`.
+2. **Trust your local CA inside the VM** (step-ca root certificate), as an administrator:
+   `Import-Certificate -FilePath root_ca.crt -CertStoreLocation Cert:\LocalMachine\Root`. Without it the
+   client refuses the HTTPS connection (SV-11 untrusted: remove it again and check the log shows the
+   TLS error, SV-11 trusted: import it). A browser in the VM must show `https://wyt.vm.internal/health`
+   as `status: ok`.
+3. **Test data:** in the parent UI (`AUTH_MODE=session`) create a test child such as `vmtest`, the
+   mappings and one enrollment token per install, so the rows do not mix with real data. Revoke the
+   test devices afterwards. Do not put basic auth in front of `/v1/*` in Traefik: the client signs
+   its requests and sends no basic-auth credentials.
+4. Use `https://wyt.vm.internal` as `SERVER=` and `--server`. You can get the MSI from the app's own
+   download card (`deploy/quadlet/README.md`, "Offering the Windows client"), which tests that page too.
+
+### A dev server on this PC (Docker Desktop, Internal switch)
 
 1. Start the server so that it listens on all host interfaces. The compose file maps
    `"${UI_PORT:-8081}:80"`, which Docker Desktop binds on every interface; keep it that way (a
