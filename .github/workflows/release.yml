@@ -1,0 +1,73 @@
+name: Release
+
+# A `vX.Y.Z` tag on master (X.Y.Z must equal `version` in client-rs/Cargo.toml) does everything:
+#   image    docker-image.yml checks the production image and publishes it to GHCR
+#            (ghcr.io/<owner>/wasted-youth-tracker:X.Y.Z, X.Y, latest)
+#   msi      client-msi.yml builds the Windows installer (signed only if the secrets exist)
+#   release  a GitHub Release "X.Y.Z" with the MSI and its SHA-256 attached; the notes are the
+#            `## X.Y.Z` section of CHANGELOG.md plus the image to pull
+# See docs/releasing.md. Running it again for the same tag replaces the attached files and notes.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-image.yml
+
+  msi:
+    uses: ./.github/workflows/client-msi.yml
+    secrets: inherit
+
+  release:
+    needs: [image, msi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.msi.outputs.label }}
+          path: dist
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ needs.msi.outputs.label }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          version="${TAG#v}"
+          image="ghcr.io/$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]')/wasted-youth-tracker:${version}"
+          mv dist/wasted-youth-tracker.msi "dist/wasted-youth-tracker-${version}.msi"
+          (cd dist && sha256sum "wasted-youth-tracker-${version}.msi" > "wasted-youth-tracker-${version}.msi.sha256")
+          {
+            awk -v v="$version" '$0 ~ "^## " v "( |$)" {p=1; next} /^## / {p=0} p' CHANGELOG.md
+            echo
+            echo "### Install"
+            echo
+            echo "- **Server:** \`podman pull ${image}\`"
+            echo "- **Windows client:** \`wasted-youth-tracker-${version}.msi\` below; check it against the \`.sha256\` file."
+            if [ "$LABEL" = "wasted-youth-tracker-msi-UNSIGNED" ]; then
+              echo "  The installer is unsigned, so Windows may show an unknown-publisher warning."
+            fi
+            echo
+            echo '```'; cat "dist/wasted-youth-tracker-${version}.msi.sha256"; echo '```'
+          } > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "$version" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/* --title "$version" --notes-file notes.md --verify-tag
+          fi

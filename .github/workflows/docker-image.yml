@@ -1,8 +1,8 @@
 name: Docker image
 
 on:
-  push:
-    tags: ["v*"]
+  # Called by release.yml on a vX.Y.Z tag (then it also publishes to GHCR); checked on pull requests.
+  workflow_call:
   pull_request:
     paths:
       - "server/**"
