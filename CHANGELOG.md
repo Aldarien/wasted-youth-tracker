@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.2
+
+`wyt-deploy` grows into the way to manage a Quadlet host. Server and Windows client code are
+unchanged (the installer is rebuilt as 0.1.2 so the release tag matches the version).
+
+### Deployment
+- `wyt-deploy` screens: a diff pane beside the file list, paging, coloured bars, and key help that
+  always stays visible (messages show above it).
+- Choose the folders for units, timers, config files, the client folder and the tool with a folder
+  browser; menus for true/false and choice settings, a file picker for a settings context.
+- One settings file per context (`wyt.env`, `db.env`, `email.env`, `ntfy.env`, `fetch-client.env`)
+  with `--split-env`; units read the files their contexts need.
+- `l` edits generated drop-ins: required mounts (`RequiresMountsFor=`) and override lines per unit.
+- `m` on a unit you edited by hand lists your changed lines and lets you keep or ignore each one
+  as an override, then the unit is replaced by the repository version (`--adopt UNIT` without a
+  terminal).
+- Units keep their `%E` and `%h` references; the tool warns when a folder differs from them.
+- `wyt.env.example` sets `AUTH_MODE=session`; the e2e run pins `AUTH_MODE=proxy`.
+
 ## 0.1.1
 
 Server and deployment changes found while deploying 0.1.0 on a real Podman host. The Windows
