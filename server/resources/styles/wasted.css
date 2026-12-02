@@ -1386,17 +1386,47 @@ label,
 }
 
 /* Needs attention: each line can be dismissed. */
-.needs-attention li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-.needs-attention li form {
-  margin: 0;
-}
 .needs-attention li code {
   overflow-wrap: anywhere;
+}
+.attention-error,
+.client-error {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.attention-error > span,
+.client-error > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.attention-error form,
+.client-error {
+  margin: 0;
+}
+/* Dismiss: a small quiet button at the end of the line, not a primary action. */
+.attention-error input[type="submit"],
+.client-error input[type="submit"] {
+  flex: none;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid #cbd3df;
+  background: #fff;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.attention-error input[type="submit"]:hover,
+.client-error input[type="submit"]:hover {
+  background: #f1f3f8;
+  color: var(--ink);
+}
+@media (max-width: 640px) {
+  .attention-error,
+  .client-error { flex-wrap: wrap; }
 }
 
 /* Tooltips: a small ? that explains a setting on hover or keyboard focus. */
