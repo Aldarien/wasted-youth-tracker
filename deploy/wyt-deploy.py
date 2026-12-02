@@ -133,15 +133,17 @@ def variables(dirs=None, files=None):
 
 def render(entry, data, vars_):
     """Units keep their systemd specifiers (%E, %h) exactly as in the repository. The only change is
-    the EnvironmentFile= line, which becomes one line per settings file the unit reads."""
+    the EnvironmentFile= line, which becomes one line per settings file the unit reads. No `-` prefix:
+    that is systemd's [Service] syntax, Quadlet hands the [Container] value to `podman --env-file`
+    as a path, so every listed file has to exist (env_entries creates the missing ones, empty)."""
     if not entry.render:
         return data
     if entry.env:
-        files = {}
+        names = []
         for c in entry.env:
-            name = vars_["ENV_FILES"][c]
-            files[name] = files.get(name, False) or c in ENV_REQUIRED
-        lines = b"".join(b"EnvironmentFile=%s%%E/wyt/%s\n" % (b"" if req else b"-", n.encode()) for n, req in files.items())
+            if vars_["ENV_FILES"][c] not in names:
+                names.append(vars_["ENV_FILES"][c])
+        lines = b"".join(b"EnvironmentFile=%%E/wyt/%s\n" % n.encode() for n in names)
         data = data.replace(b"EnvironmentFile=%E/wyt/wyt.env\n", lines)
     return data
 
@@ -209,6 +211,23 @@ def local_entries(settings, entries):
                     raise DeployError("overrides %s: %r is not one Key=Value line" % (unit, ln))
                 body += ln + "\n"
         add(unit, "50-local.conf", body, unit in base and base[unit].optional)
+    return out, contents
+
+
+def env_entries(entries, vars_):
+    """Empty settings files for the contexts the units read (email.env, ntfy.env, ...): a unit lists
+    every file it reads and Quadlet cannot skip a missing one, so each must exist. Create-only: a
+    file that is there is never touched. Returns (entries, contents) like local_entries."""
+    have = {Path(e.dest).name for e in entries}
+    out, contents = [], {}
+    for e in entries:
+        for c in e.env:
+            name = vars_["ENV_FILES"][c]
+            src = "generated:env:" + name
+            if name in have or src in contents:
+                continue
+            out.append(Entry(src, "${APP}/" + name, "config", 0o640, "create-only", False))
+            contents[src] = ("# Settings of the %s part of Wasted Youth Tracker (KEY=value per line), read by the units that need it.\n" % c).encode()
     return out, contents
 
 
@@ -346,8 +365,19 @@ class GitHub:
             raise DeployError("cannot reach GitHub: %s" % e)
 
     def releases(self, n=10):
+        """Release tags, newest first. GitHub's list endpoint can lag behind (a release that exists and
+        is answered by /releases/latest was missing from the list for minutes), so the latest release is
+        asked for separately and put first."""
         with self._open(self._req("/repos/%s/releases?per_page=%d" % (self.repo, n), "application/vnd.github+json")) as r:
-            return [x["tag_name"] for x in json.load(r) if not x.get("draft")]
+            tags = [x["tag_name"] for x in json.load(r) if not x.get("draft")]
+        try:
+            with self._open(self._req("/repos/%s/releases/latest" % self.repo, "application/vnd.github+json")) as r:
+                latest = json.load(r).get("tag_name")
+        except DeployError:
+            latest = None  # no release yet (404): the list is all there is
+        if isinstance(latest, str) and latest:
+            tags = [latest] + [t for t in tags if t != latest]
+        return tags
 
     def tarball(self, ref):
         if not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", ref):
@@ -426,23 +456,38 @@ def find_token(settings, interactive):
 
 # --- systemd and podman helpers -------------------------------------------------------------------
 
-def run(cmd, stdin=None):
+def run(cmd, stdin=None, timeout=120):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, input=stdin)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=stdin)
         return r.returncode, (r.stdout + r.stderr).strip()
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
 
 
-def post_steps(done):
-    """What to run after files were written: [(description, command)]."""
+# The units that run the application image, in start order. The jobs that run from timers (alerts,
+# report, prune, fetch-client) start a new container each time, so they pick up a new image by themselves.
+APP_UNITS = ("wyt-migrate", "wyt-assets", "wyt-php", "wyt-web")
+
+
+def post_steps(done, items=(), pulled=False):
+    """What to run after files were written (and the image pulled): [(description, command)].
+    Units whose file changed are restarted; after a successful pull the application units are
+    restarted too, because a running container keeps the image it started with."""
     steps = []
     if any(it.entry.dest.startswith(("${UNITS}/", "${TIMERS}/")) for it, _ in done):
         steps.append(("reload systemd", ["systemctl", "--user", "daemon-reload"]))
+    names = []
     for it, _ in done:
-        if re.fullmatch(r"\$\{UNITS\}/[A-Za-z0-9_.@-]+\.container", it.entry.dest):
-            svc = it.path.stem + ".service"
-            steps.append(("restart %s if it runs" % svc, ["sh", "-c", "systemctl --user is-active --quiet %s && systemctl --user restart %s || true" % (svc, svc)]))
+        if re.fullmatch(r"\$\{UNITS\}/[A-Za-z0-9_.@-]+\.container", it.entry.dest) and it.path.stem not in APP_UNITS:
+            names.append(it.path.stem)
+    for n in APP_UNITS:
+        changed = any(it.path.stem == n for it, _ in done)
+        installed = any(it.path.name == n + ".container" and it.path.exists() for it in items)
+        if changed or (pulled and installed):
+            names.append(n)
+    for n in names:
+        svc = n + ".service"
+        steps.append(("restart %s if it runs" % svc, ["sh", "-c", "systemctl --user is-active --quiet %s && systemctl --user restart %s || true" % (svc, svc)]))
     return steps
 
 
@@ -466,6 +511,23 @@ def podman_names():
     """Names of the running containers, for picking DB_HOST. Empty when podman is not available."""
     rc, out = run(["podman", "ps", "--format", "{{.Names}}"])
     return sorted(n for n in out.split() if re.fullmatch(r"[A-Za-z0-9_.-]+", n)) if rc == 0 else []
+
+
+def images_to_pull(items, repo, ref):
+    """The image(s) the units will start: the ghcr.io `Image=` lines of the planned units (so `:latest`
+    is pulled when the units say `:latest`, and a pinned tag when they pin one). Without any, the
+    image of the release tag."""
+    found = []
+    for it in items:
+        if it.entry.dest.endswith(".container}") or it.path.suffix == ".container":
+            for m in re.finditer(rb"^Image=(ghcr\.io/[A-Za-z0-9_./:-]+)\s*$", it.content, re.M):
+                img = m.group(1).decode()
+                if img not in found:
+                    found.append(img)
+    if found:
+        return found
+    one = image_for(repo, ref)
+    return [one] if one else []
 
 
 def image_for(repo, ref):
@@ -811,13 +873,18 @@ def plain(items, state, state_file, ref, gh, args):
     done = apply_items(items, state)
     save_state(state_file, ref, state)
     print(summary(done))
-    for desc, cmd in post_steps(done):
+    # pull first: a restart before the pull would start the old image again
+    imgs = images_to_pull(items, gh.repo, ref)
+    pulled = False
+    if imgs and (args.yes or input("Pull %s now, before the units restart? [y/N] " % ", ".join(imgs)).strip().lower() == "y"):
+        pulled = True
+        for img in imgs:
+            rc, out = run(["podman", "pull", img], timeout=900)
+            print("podman pull %s: %s" % (img, "ok" if rc == 0 else "failed: " + out))
+            pulled = pulled and rc == 0
+    for desc, cmd in post_steps(done, items, pulled):
         rc, out = run(cmd)
         print("%s: %s" % (desc, "ok" if rc == 0 else "failed: " + out))
-    img = image_for(gh.repo, ref)
-    if img and (args.yes or input("Pull %s now? [y/N] " % img).strip().lower() == "y"):
-        rc, out = run(["podman", "pull", img])
-        print("podman pull: %s" % ("ok" if rc == 0 else "failed: " + out))
     return 0
 
 
@@ -1473,7 +1540,8 @@ def main(argv=None):
                 cache[r] = fetch(gh, r)
             entries, contents = cache[r]
             extra, extra_contents = local_entries(settings, entries)
-            plan = make_plan(entries + extra, dict(contents, **extra_contents), state, ctx["vars"])
+            envs, env_contents = env_entries(entries, ctx["vars"])
+            plan = make_plan(entries + envs + extra, dict(contents, **env_contents, **extra_contents), state, ctx["vars"])
             return plan + found_dropins(plan)
 
         def repath(new_dirs):
@@ -1510,8 +1578,9 @@ def main(argv=None):
         if not releases:
             try:
                 releases = gh.releases()
-            except DeployError:
+            except DeployError as err:
                 releases = []
+                print("note: could not list the releases (%s); type a tag with v" % err, file=sys.stderr)
         if args.adopt:
             it = next((i for i in items if i.path.name == args.adopt and i.entry.group == "units"), None)
             if it is None:
@@ -1542,14 +1611,19 @@ def main(argv=None):
         done = apply_items(items, state)
         save_state(state_file, ref, state)
         print(summary(done))
-        for desc, cmd in post_steps(done):
+        # pull first: a restart before the pull would start the old image again
+        imgs = images_to_pull(items, repo, ref)
+        pulled = False
+        if imgs and input("Pull %s now, before the units restart? [y/N] " % ", ".join(imgs)).strip().lower() == "y":
+            pulled = True
+            for img in imgs:
+                rc, out = run(["podman", "pull", img], timeout=900)
+                print("  %s: %s" % (img, "ok" if rc == 0 else "failed: " + out))
+                pulled = pulled and rc == 0
+        for desc, cmd in post_steps(done, items, pulled):
             if input("%s? [Y/n] " % desc).strip().lower() in ("", "y"):
                 rc, out = run(cmd)
                 print("  %s" % ("ok" if rc == 0 else "failed: " + out))
-        img = image_for(repo, ref)
-        if img and input("Pull %s now? [y/N] " % img).strip().lower() == "y":
-            rc, out = run(["podman", "pull", img])
-            print("  %s" % ("ok" if rc == 0 else "failed: " + out))
         return 0
     except DeployError as e:
         print("wyt-deploy: %s" % e, file=sys.stderr)

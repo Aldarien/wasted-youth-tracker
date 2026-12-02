@@ -44,7 +44,7 @@ mkdir -p ~/.config/wyt ~/.local/bin
 printf '%s' 'github_pat_...' > ~/.config/wyt/github_token && chmod 600 ~/.config/wyt/github_token
 echo '{"repo": "Aldarien/wasted-youth-tracker", "token_file": "~/.config/wyt/github_token"}' > ~/.config/wyt/deploy.json
 curl -fsSL -H "Authorization: Bearer $(cat ~/.config/wyt/github_token)" -H "Accept: application/vnd.github.raw" \
-  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.3" \
+  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.4" \
   -o ~/.local/bin/wyt-deploy && chmod +x ~/.local/bin/wyt-deploy
 wyt-deploy
 ```
@@ -135,9 +135,10 @@ them apart instead, one file per context:
 `wyt-deploy --split-env` moves the known settings of an existing `wyt.env` into those files
 (your comments and unknown lines stay, secrets are never moved, every changed file gets a backup,
 an existing `db.env` keeps its own lines) and saves the layout. Run `wyt-deploy` again afterwards:
-the units are rewritten with one `EnvironmentFile=` per context they read, and the optional
-contexts (email, ntfy, fetch) with a leading `-`, so a unit starts even before you create that
-file. To use other file names, set them in `deploy.json`; contexts you leave out stay in `wyt.env`:
+the units are rewritten with one `EnvironmentFile=` per context they read. Quadlet passes that
+value to `podman --env-file` as a path (the `-` prefix for "optional" is systemd `[Service]`
+syntax and breaks it), so every listed file must exist: the tool creates the missing ones empty
+(`email.env`, `ntfy.env`, `fetch-client.env`, `db.env`) and never overwrites an existing one. To use other file names, set them in `deploy.json`; contexts you leave out stay in `wyt.env`:
 
 ```json
 {"env_files": {"db": "db.env", "fetch": "client-fetch.env", "email": "mail.env"}}
@@ -162,7 +163,7 @@ systemd, restart the changed units that are running, and pull the matching image
 (`wyt-web.container.d/*.conf`) so updates do not conflict.
 
 Without a terminal: `wyt-deploy --plan` (print only), `--plain` (list and ask once), `--yes`
-(apply new and updated files, never conflicts), `--ref v0.1.3` (a release or branch). The tool
+(apply new and updated files, never conflicts), `--ref v0.1.4` (a release or branch). The tool
 never uses a path from the downloaded archive (only the manifest's), refuses world-writable
 modes and `..`, and sends the token only to the GitHub API. `deploy/test-wyt-deploy.py` tests it
 against a stub GitHub; it has not run against GitHub itself.
@@ -281,8 +282,8 @@ the devices tab, with its SHA-256 and an "unsigned installer" hint.
    `wasted-youth-tracker-msi-UNSIGNED` (a zip with `wasted-youth-tracker.msi` and
    `wasted-youth-tracker-setup.exe`); unzip it. A GitHub Release has both files, already named
    `wasted-youth-tracker-X.Y.Z.msi` and `wasted-youth-tracker-X.Y.Z-setup.exe`.
-2. Copy them to the host, named with the version: `scp wasted-youth-tracker-0.1.3.msi
-   wasted-youth-tracker-0.1.3-setup.exe host:wyt/client/`. They must be world-readable
+2. Copy them to the host, named with the version: `scp wasted-youth-tracker-0.1.4.msi
+   wasted-youth-tracker-0.1.4-setup.exe host:wyt/client/`. They must be world-readable
    (`chmod 644`); no restart is needed. The **setup `.exe`** is what a parent double-clicks (it asks
    Windows for administrator rights itself); the plain `.msi` needs an administrator PowerShell.
 3. Open the devices tab as a parent: the card shows file name, version, size and SHA-256. Compare
@@ -330,9 +331,20 @@ never see it. Optional; nothing here changes the app.
 ## Upgrade and rollback
 
 ```sh
-podman pull ghcr.io/aldarien/wasted-youth-tracker:<tag>   # or edit Image= in the units
+podman pull ghcr.io/aldarien/wasted-youth-tracker:<tag>   # the tag the Image= lines name (latest by default)
 systemctl --user restart wyt-migrate wyt-assets wyt-php wyt-web
 ```
+
+Pull first, restart after: a running container keeps the image it started with, and a restart
+before the pull just starts the old one again. The units that run the application image are
+`wyt-migrate` (applies database changes), `wyt-assets` (copies the new CSS/JS into the volume),
+`wyt-php` and `wyt-web` (nginx; restart it after php so it finds the new container), in that order
+(`wyt-php` and `wyt-web` also follow from `Requires=`). The timer jobs (`wyt-alerts`, `wyt-report`,
+`wyt-prune`, `wyt-fetch-client`) start a new container on every run, so they use the new image by
+themselves; the database (`wyt-db`) and `wyt-backup` use the MySQL image and are not restarted.
+`wyt-deploy` does this itself: it asks to pull the image the units name, then restarts those units.
+Note that `podman pull ...:0.1.3` does **not** update a local `:latest` tag: pull the tag the
+units use.
 
 Pin a version tag in the three `Image=` lines instead of `latest` for predictable rollbacks: set
 the previous tag and restart the same units. Take a backup first

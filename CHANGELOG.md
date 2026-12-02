@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.4
+
+Deployment fixes found while installing 0.1.3. Server and Windows client code are unchanged (the
+installer and the setup launcher are rebuilt as 0.1.4 so the release tag matches the version).
+
+### Deployment
+- Fix: `wyt-deploy` restarted the changed units before offering the image pull, so they started the
+  old image again, and it pulled the release tag (`:0.1.3`) while the units run `:latest`. It now
+  pulls the image the units name first, then restarts the changed units and, after a pull, the
+  application units in order (migrate, assets, php, web).
+- Fix: with one settings file per context `wyt-deploy` wrote `EnvironmentFile=-%E/wyt/email.env`
+  for the optional ones. Quadlet does not know the `-` prefix (it passes the path to
+  `podman --env-file`), so those units failed. The lines have no `-` now and the tool creates the
+  missing (empty) settings files instead. Run `wyt-deploy` again to rewrite the units.
+- Fix: `wyt-deploy` did not offer the newest release (v0.1.3) in the version list: GitHub's release
+  list endpoint lagged behind while `releases/latest` already answered it. The latest release is now
+  asked for separately and listed first, and a failed lookup prints a note instead of an empty list.
+
 ## 0.1.3
 
 ### Deployment
