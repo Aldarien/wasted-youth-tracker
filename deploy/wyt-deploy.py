@@ -9,7 +9,7 @@ deploy/manifest.json says, with a small terminal UI. Run it on the server as the
   wyt-deploy --ref v0.1.1     a release tag or branch (default: the latest release)
 
 Settings (~/.config/wyt/deploy.json, all optional):
-  {"repo": "owner/name", "token_file": "~/.config/wyt/github_token", "ref": "v0.1.1"}
+  {"repo": "owner/name", "token_file": "~/.config/wyt/github_token", "ref": "v0.1.1", "runtime": "podman"}
 The token (a fine-grained, read-only "Contents" token; not needed for a public repository) comes
 from `token_file`, or the environment variable GITHUB_TOKEN, or a prompt. It is only sent to the
 GitHub API, never to the download host, and never printed. Standard library only.
@@ -478,6 +478,35 @@ def run(cmd, stdin=None, timeout=120):
         return r.returncode, (r.stdout + r.stderr).strip()
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
+
+
+# --- container runtime ----------------------------------------------------------------------------
+
+RUNTIMES = {"podman": "podman", "docker": "docker", "k8s": "kubectl"}  # name -> the program that proves it is there
+SUPPORTED_RUNTIMES = ("podman",)  # the only target wyt-deploy installs for so far (Podman Quadlet units)
+
+
+def detect_runtime(configured=None, which=shutil.which):
+    """Which container runtime this host uses: (name, why). `configured` is the --runtime flag, the
+    WYT_RUNTIME variable or the "runtime" key of deploy.json; empty or "auto" means look for
+    podman, then docker, then kubectl. When nothing is found it stays podman, the supported one."""
+    configured = (configured or "auto").strip().lower()
+    if configured != "auto":
+        if configured not in RUNTIMES:
+            raise DeployError("unknown runtime %r: use one of auto, %s" % (configured, ", ".join(RUNTIMES)))
+        return configured, "set by you"
+    for name, program in RUNTIMES.items():
+        if which(program):
+            return name, "%s found" % program
+    return "podman", "none of %s found, assuming podman" % ", ".join(RUNTIMES.values())
+
+
+def ensure_supported(runtime):
+    if runtime not in SUPPORTED_RUNTIMES:
+        raise DeployError(
+            "%s is not supported by wyt-deploy yet: it installs Podman Quadlet units only. "
+            "The Kubernetes manifests are in deploy/k8s (kubectl apply -k). Use --runtime podman "
+            "on a Podman host." % runtime)
 
 
 # The units that run the application image, in start order. The jobs that run from timers (alerts,
@@ -1532,10 +1561,16 @@ def main(argv=None):
     ap.add_argument("--split-env", action="store_true", help="split wyt.env into db.env, email.env, ntfy.env and fetch-client.env by context and remember the layout")
     ap.add_argument("--adopt", metavar="UNIT", help="show your own edits of a unit (wyt-web.container) as override lines; with --yes save them as overrides")
     ap.add_argument("--env-show", action="store_true", help="print the wyt.env settings the tool knows and their values")
+    ap.add_argument("--runtime", choices=["auto"] + list(RUNTIMES), help="container runtime of this host (default: the \"runtime\" key of deploy.json, else detected); only podman is supported so far")
     args = ap.parse_args(argv)
     try:
         settings = load_settings(args.settings)
         settings_path = Path(args.settings).expanduser()
+        runtime, why = detect_runtime(args.runtime or os.environ.get("WYT_RUNTIME") or settings.get("runtime"))
+        print("note: runtime %s (%s)" % (runtime, why), file=sys.stderr)
+        ensure_supported(runtime)
+        if args.save and args.runtime:
+            save_settings(settings_path, settings, {"runtime": args.runtime})
         if args.set or args.env_show or args.split_env:
             return env_command(args, settings, settings_path)
         repo = args.repo or settings.get("repo") or DEFAULT_REPO
