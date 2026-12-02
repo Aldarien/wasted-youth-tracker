@@ -68,6 +68,27 @@ systemctl --user status wyt-web wyt-php wyt-db
 
 Put the TLS reverse proxy in front as described in `docs/tls-lan.md` and keep `FORCE_HTTPS=true`.
 
+## Behind Traefik
+
+Only `wyt-web` (nginx) is public-facing; `wyt-php` and `wyt-db` stay on the private `wyt` network.
+`wyt-web.container` has a commented block of Traefik labels; uncomment it and adjust:
+
+1. **Network:** `wyt-web` must share a network with the Traefik container. Add a second
+   `Network=` line for it (the name Traefik uses, or its `.network` Quadlet file) and keep
+   `traefik.docker.network` pointing at it. Remove `PublishPort=` if Traefik is the only way in.
+2. **Router:** a `Host(...)` rule for your name, the HTTPS entry point (`websecure` in most
+   setups) and `tls=true`. If the certificate comes from a wildcard in Traefik's static or file
+   configuration, no resolver label is needed; with an ACME resolver add `tls.certresolver`.
+3. **Service:** the port is `8080` (nginx-unprivileged), and `/health` is the health check path.
+4. **Labels need the Docker/Podman provider:** Traefik must read the Podman socket (the
+   rootless `podman.socket`) with `exposedByDefault=false`; this is how your existing services
+   already work. Reload with `systemctl --user daemon-reload` and restart `wyt-web`.
+5. **Headers:** Traefik sends `X-Forwarded-Proto: https`, which the app needs with
+   `FORCE_HTTPS=true`. Do not publish the app on any other address, so nobody can reach it
+   without going through Traefik.
+
+Nothing else is exposed: no label on `wyt-php`, `wyt-db` or the one-shot jobs.
+
 ## Offering the Windows client
 
 The server never downloads or builds the installer (the repository is private and CI artifacts need
