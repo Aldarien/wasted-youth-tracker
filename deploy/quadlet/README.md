@@ -42,8 +42,10 @@ cp deploy/nginx/default.conf.template ~/.config/wyt/default.conf.template
 cp deploy/quadlet/backup.sh ~/.config/wyt/backup.sh
 
 # 3. Units
-cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container \
-   deploy/quadlet/*.timer ~/.config/containers/systemd/
+cp deploy/quadlet/*.network deploy/quadlet/*.volume deploy/quadlet/*.container ~/.config/containers/systemd/
+# Timers are plain systemd units: Quadlet ignores them in that folder, systemd reads them here.
+mkdir -p ~/.config/systemd/user
+cp deploy/quadlet/*.timer ~/.config/systemd/user/
 
 # 4. Start (keep running after logout)
 loginctl enable-linger "$USER"
@@ -103,7 +105,8 @@ never see it. Optional; nothing here changes the app.
    printf '%s' 'github_pat_...' | podman secret create wyt-github-token -
    echo 'GITHUB_REPO=Aldarien/wasted-youth-tracker' >> ~/.config/wyt/wyt.env
    cp deploy/quadlet/fetch-client.py ~/.config/wyt/
-   cp deploy/quadlet/wyt-fetch-client.container deploy/quadlet/wyt-fetch-client.timer ~/.config/containers/systemd/
+   cp deploy/quadlet/wyt-fetch-client.container ~/.config/containers/systemd/
+   cp deploy/quadlet/wyt-fetch-client.timer ~/.config/systemd/user/
    systemctl --user daemon-reload
    systemctl --user start wyt-fetch-client       # once, now
    journalctl --user -u wyt-fetch-client -n 20
