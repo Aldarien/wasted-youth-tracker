@@ -139,13 +139,20 @@ class DashboardQueryService
                 ];
             }
 
-            foreach ($this->activityRepository->queryTopUnclassified($user->id, $from, $to, false, 5) as $row) {
-                $unclassified[] = [
-                    'user' => $user->id,
-                    'seconds' => $row[0],
-                    'title' => $row[1],
-                    'lastSeen' => $row[2],
-                ];
+            // Windows of one app (a browser with many tabs) are one line: grouped by the same
+            // app name the rule suggestions use, the biggest first.
+            $apps = [];
+            foreach ($this->activityRepository->queryTopUnclassified($user->id, $from, $to, false, 50) as $row) {
+                $app = RuleSuggestionService::keyFor((string) $row[1]) ?? (string) $row[1];
+                $id = mb_strtolower($app);
+                $apps[$id] ??= ['user' => $user->id, 'app' => $app, 'seconds' => 0, 'title' => (string) $row[1], 'titles' => [], 'lastSeen' => $row[2]];
+                $apps[$id]['seconds'] += $row[0];
+                $apps[$id]['titles'][] = (string) $row[1];
+                $apps[$id]['lastSeen'] = max($apps[$id]['lastSeen'], $row[2]);
+            }
+            uasort($apps, static fn (array $a, array $b): int => $b['seconds'] <=> $a['seconds']);
+            foreach (array_slice($apps, 0, 5) as $app) {
+                $unclassified[] = $app;
             }
         }
 

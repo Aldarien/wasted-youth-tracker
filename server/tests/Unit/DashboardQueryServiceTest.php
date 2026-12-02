@@ -149,6 +149,26 @@ class DashboardQueryServiceTest extends TestCase
         }
     }
 
+    /** Several windows of one app (a browser with many tabs) are one unsorted line, biggest app first. */
+    public function testUnclassifiedWindowsAreGroupedByApp(): void
+    {
+        $this->activity->topUnclassified['a'] = [
+            [61, 'Wasted Youth Tracker - Admin — LibreWolf', '2026-12-02 17:35:20'],
+            [15, 'LibreWolf', '2026-12-02 17:34:49'],
+            [1867, 'asdf at DuckDuckGo — LibreWolf', '2026-12-02 17:28:34'],
+            [120, 'Notes - Editor Pro', '2026-12-02 17:00:00'],
+        ];
+
+        $rows = $this->service->getView([new User('a')])->unclassified;
+
+        $this->assertCount(2, $rows);
+        $this->assertSame('LibreWolf', $rows[0]['app']);
+        $this->assertSame(61 + 15 + 1867, $rows[0]['seconds']);
+        $this->assertCount(3, $rows[0]['titles']);
+        $this->assertSame('2026-12-02 17:35:20', $rows[0]['lastSeen']);
+        $this->assertSame('Editor Pro', $rows[1]['app']);
+    }
+
     /** P0-2.6: recent activity feed is capped at 10 rows per child and formatted for humans. */
     public function testRecentActivityIsCappedAtTenRowsPerChild(): void
     {

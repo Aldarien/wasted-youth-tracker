@@ -98,7 +98,7 @@
                     {% endfor %}
                 {% endfor %}
                 {% for row in dashboard.unclassified|slice(0, 5) %}
-                    <li class="attention-rule"><strong>{{ row.user }}</strong> has an unclassified title: <code>{{ row.title }}</code> ({{ row.seconds // 60 }} min)</li>
+                    <li class="attention-rule"><strong>{{ row.user }}</strong> spent {{ row.seconds // 60 }} min in <strong>{{ row.app }}</strong>, which no activity covers yet</li>
                 {% endfor %}
             </ul>
         </section>
@@ -242,23 +242,24 @@
             {% endfor %}
         </div>
 
-        <h3>Top unclassified window titles</h3>
-        <p class="help-text">These titles were seen recently but currently fall into the "Everything else" activity. Create an activity for them so they can be counted against a time limit.</p>
+        <h3>Apps not sorted yet</h3>
+        <p class="help-text">Windows that no activity matches, grouped by app (a browser with many tabs is one line). They fall into "Everything else". Create an activity for an app so it can be counted against a time limit: use <em>Sort or block</em> on a window above, or the <a href="/suggestions">rule suggestions</a>.</p>
         <table class="config-table">
             <thead>
-                <tr><th>Child</th><th>Title</th><th>Total seconds</th><th>Last seen</th></tr>
+                <tr><th>Child</th><th>App</th><th>Windows</th><th>Time</th><th>Last seen</th></tr>
             </thead>
             <tbody>
             {% for row in dashboard.unclassified %}
                 <tr>
                     <td>{{ row.user }}</td>
-                    <td><code>{{ row.title }}</code></td>
-                    <td>{{ row.seconds }}</td>
+                    <td><strong>{{ row.app }}</strong></td>
+                    <td>{{ row.titles|length }} title{{ row.titles|length == 1 ? '' : 's' }}, e.g. <code>{{ row.title }}</code></td>
+                    <td>{{ row.seconds // 60 }} min</td>
                     <td>{{ row.lastSeen }}</td>
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="4">No unclassified titles in the last 24 hours.</td>
+                    <td colspan="5">Nothing unsorted in the last 24 hours.</td>
                 </tr>
             {% endfor %}
             </tbody>
