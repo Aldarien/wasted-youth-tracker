@@ -1,10 +1,11 @@
+{% import 'macros.twig' as ui %}
 {# The time limits of one child. Expects `user` and `limits`. #}
                 <div class="child-budgets-card">
                     <header>
                         <h4>{{ user.id }}</h4>
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
-                            <input type="text" name="limitName" required placeholder="New limit name">
+                            <input type="text" name="limitName" required placeholder="New limit name" aria-label="New limit name">{{ ui.tip("A limit is an allowance, for example Games. Choose which activities count against it in Activities.") }}
                             <input type="submit" name="addLimit" value="Add limit">
                         </form>
                     </header>
@@ -27,7 +28,7 @@
 
                                 <table class="config-table compact">
                                     <thead>
-                                        <tr><th>Setting</th><th>Value</th><th></th></tr>
+                                        <tr><th>Setting{{ ui.tip("The raw settings of this limit. minutes_day is the daily allowance; times are the allowed hours. The fields below edit them.") }}</th><th>Value</th><th></th></tr>
                                     </thead>
                                     <tbody>
                                     {% set hasSettings = false %}
@@ -61,7 +62,7 @@
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                     <input type="hidden" name="configKey" value="minutes_day">
-                                    <label>Daily minutes</label>
+                                    <label>Daily minutes{{ ui.tip("How many minutes a day this limit allows, counted over all activities that use it. Empty means unlimited.") }}</label>
                                     <input type="number" name="configValue" min="0" value="{{ limit.minutes_day ?? '' }}" placeholder="unlimited">
                                     <input type="submit" name="setLimitConfig" value="Set daily minutes">
                                 </form>
@@ -69,7 +70,7 @@
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                     <input type="hidden" name="configKey" value="times">
-                                    <label>Allowed time windows</label>
+                                    <label>Allowed time windows{{ ui.tip("Hours of the day when it is allowed, as from-to pairs separated by commas, for example 14:00-16:00, 19:00-20:00. Outside them the limit counts as used up.") }}</label>
                                     <input type="text" name="configValue" value="{{ limit.times ?? '' }}" placeholder="14:00-16:00, 19:00-20:00">
                                     <input type="submit" name="setLimitConfig" value="Set time windows">
                                 </form>
@@ -77,13 +78,13 @@
                                 <form method="post" class="inline-form override-form">{{ csrf_field() }}
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
-                                    <input type="date" name="overrideDate" required>
+                                    <input type="date" name="overrideDate" required aria-label="Date">{{ ui.tip("A one-off change for a single day: pick the date, then set minutes or time slots for it, unlock it, or clear the change.") }}
                                     <input type="number" name="minutes" min="0" placeholder="minutes">
                                     <input type="text" name="slots" placeholder="slots (e.g. 14:00-16:00)">
-                                    <input type="submit" name="setOverrideMinutes" value="Set minutes">
-                                    <input type="submit" name="setOverrideSlots" value="Set slots">
-                                    <input type="submit" name="unlockOverride" value="Unlock">
-                                    <input type="submit" name="clearOverrides" value="Clear">
+                                    <input type="submit" name="setOverrideMinutes" value="Set minutes" title="Use these minutes instead of the daily minutes on that date">
+                                    <input type="submit" name="setOverrideSlots" value="Set slots" title="Use these time slots instead of the allowed time windows on that date">
+                                    <input type="submit" name="unlockOverride" value="Unlock" title="Allow this limit all day on that date">
+                                    <input type="submit" name="clearOverrides" value="Clear" title="Remove every one-off change of this limit">
                                 </form>
                             </div>
                         {% endfor %}

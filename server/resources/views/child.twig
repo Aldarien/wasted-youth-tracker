@@ -1,10 +1,11 @@
+{% import 'macros.twig' as ui %}
 <!DOCTYPE html>
 <html lang="en">
     <head>
         <title>Wasted Youth Tracker - {{ child.id }}</title>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
-        <link rel="stylesheet" href="/assets/css/wasted.css">
+        <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
     </head>
     <body onload="setup()">
         <a class="skip-link" href="#main-content">Skip to content</a>
@@ -33,7 +34,11 @@
                 <p class="now-active">Now: <code>{{ status.nowTitle }}</code> ({{ status.nowClass }}){% if status.nowSite %} on <code>{{ status.nowSite }}</code>{% endif %}</p>
             {% endif %}
             {% if status.unackedError %}
-                <p class="client-error"><strong>Client error:</strong> {{ status.unackedError }}</p>
+                <form method="post" class="form-inline client-error">{{ csrf_field() }}
+                    <span><strong>Client error:</strong> {{ status.unackedError }}</span>
+                    <input type="hidden" name="userId" value="{{ child.id }}">
+                    <input type="submit" name="dismissClientError" value="Dismiss" aria-label="Dismiss the error">
+                </form>
             {% endif %}
             {% if status.budgets %}
                 <ul class="budget-list">
@@ -55,14 +60,14 @@
                         <option value="today">For today</option>
                         <option value="forever">Forever</option>
                     </select>
-                    <input type="submit" name="quickBlock" value="Block now"
+                    <input type="submit" name="quickBlock" value="Block now" title="Lock the Total limit for the chosen time"
                         onClick="submitWithUiState(this, 'Block now {{ child.id|e('js') }}?');">
                 </form>
                 <form method="post" class="child-actions form-inline">{{ csrf_field() }}
                     <input type="hidden" name="userId" value="{{ child.id }}">
                     <input type="hidden" name="limitId" value="{{ child.totalLimitId }}">
                     <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                    <input type="submit" name="unlockOverride" value="Allow today"
+                    <input type="submit" name="unlockOverride" value="Allow today" title="Lift the limits for the rest of today"
                         onClick="submitWithUiState(this, 'Allow {{ child.id|e('js') }} for today?');">
                 </form>
             </div>
@@ -113,7 +118,7 @@
                 <form method="post" class="settings-form">{{ csrf_field() }}
                     <input type="hidden" name="selectedUser" value="{{ child.id }}">
                     <input type="hidden" name="configKey" value="sample_interval_seconds">
-                    <label for="sampleIntervalSeconds">Check-in interval (seconds)</label>
+                    <label for="sampleIntervalSeconds">Check-in interval (seconds){{ ui.tip("How often the PC of this child reports what is open. Shorter is more exact but sends more data.") }}</label>
                     <input id="sampleIntervalSeconds" type="number" name="configValue" min="5" required value="{{ userConfig[child.id].sample_interval_seconds ?? 15 }}">
                     <input type="submit" name="setUserConfig" value="Save interval" onClick="submitWithUiState(this);">
                 </form>
@@ -146,6 +151,6 @@
         </div>
         </section>
         </main>
-        <script src="/assets/js/index.js"></script>
+        <script src="/assets/js/index.js?v={{ assetVersion }}"></script>
     </body>
 </html>

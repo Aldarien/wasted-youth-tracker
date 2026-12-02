@@ -56,6 +56,14 @@ class UserManagementService implements UserManagementServiceInterface
         $this->userRepository->updateAckedError($id, substr($error, 0, 15));
     }
 
+    public function dismissError(string $id): void
+    {
+        $user = $this->userRepository->findById($id);
+        if ($user && $user->lastError) {
+            $this->ackError($id, $user->lastError);
+        }
+    }
+
     /**
      * @return User[]
      */
