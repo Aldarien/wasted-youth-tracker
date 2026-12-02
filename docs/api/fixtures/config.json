@@ -63,7 +63,19 @@
                         "Wasted Youth Tracker.exe",
                         "LogiOverlay.exe"
                     ],
-                    "watch_processes": []
+                    "watch_processes": [],
+                    "access": {
+                        "block_sites": [],
+                        "allow_sites": [],
+                        "block_apps": [],
+                        "allow_apps": [],
+                        "only_allowed_sites": false,
+                        "only_allowed_apps": false
+                    },
+                    "enforcement": {
+                        "time_up": "none",
+                        "on_return": "none"
+                    }
                 }
             }
         },
@@ -115,7 +127,19 @@
                         "Wasted Youth Tracker.exe",
                         "LogiOverlay.exe"
                     ],
-                    "watch_processes": []
+                    "watch_processes": [],
+                    "access": {
+                        "block_sites": [],
+                        "allow_sites": [],
+                        "block_apps": [],
+                        "allow_apps": [],
+                        "only_allowed_sites": false,
+                        "only_allowed_apps": false
+                    },
+                    "enforcement": {
+                        "time_up": "none",
+                        "on_return": "none"
+                    }
                 }
             }
         },
@@ -171,7 +195,19 @@
                         "Wasted Youth Tracker.exe",
                         "LogiOverlay.exe"
                     ],
-                    "watch_processes": []
+                    "watch_processes": [],
+                    "access": {
+                        "block_sites": [],
+                        "allow_sites": [],
+                        "block_apps": [],
+                        "allow_apps": [],
+                        "only_allowed_sites": false,
+                        "only_allowed_apps": false
+                    },
+                    "enforcement": {
+                        "time_up": "none",
+                        "on_return": "none"
+                    }
                 }
             }
         },
@@ -229,7 +265,19 @@
                         "Wasted Youth Tracker.exe",
                         "LogiOverlay.exe"
                     ],
-                    "watch_processes": []
+                    "watch_processes": [],
+                    "access": {
+                        "block_sites": [],
+                        "allow_sites": [],
+                        "block_apps": [],
+                        "allow_apps": [],
+                        "only_allowed_sites": false,
+                        "only_allowed_apps": false
+                    },
+                    "enforcement": {
+                        "time_up": "none",
+                        "on_return": "none"
+                    }
                 }
             }
         },
@@ -276,7 +324,19 @@
                             "process": "spotify.exe",
                             "title": "Spotify (no window)"
                         }
-                    ]
+                    ],
+                    "access": {
+                        "block_sites": [],
+                        "allow_sites": [],
+                        "block_apps": [],
+                        "allow_apps": [],
+                        "only_allowed_sites": false,
+                        "only_allowed_apps": false
+                    },
+                    "enforcement": {
+                        "time_up": "none",
+                        "on_return": "none"
+                    }
                 }
             }
         },
@@ -496,7 +556,19 @@
                         "Wasted Youth Tracker.exe",
                         "LogiOverlay.exe"
                     ],
-                    "watch_processes": []
+                    "watch_processes": [],
+                    "access": {
+                        "block_sites": [],
+                        "allow_sites": [],
+                        "block_apps": [],
+                        "allow_apps": [],
+                        "only_allowed_sites": false,
+                        "only_allowed_apps": false
+                    },
+                    "enforcement": {
+                        "time_up": "none",
+                        "on_return": "none"
+                    }
                 }
             }
         },
