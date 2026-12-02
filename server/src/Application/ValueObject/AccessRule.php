@@ -20,21 +20,49 @@ final class AccessRule
     public const KIND_APP = 'app';
     public const MODE_BLOCK = 'block';
     public const MODE_ALLOW = 'allow';
+    /** A temporary exception: allowed (even when blocked) until a time. */
+    public const MODE_EXCEPT = 'except';
+    public const MAX_EXCEPTION_MINUTES = 1440;
 
     public readonly string $pattern;
 
+    /**
+     * @param ?int $until unix time an exception ends; required for `except`, not allowed otherwise
+     */
     public function __construct(
         public readonly string $kind,
         public readonly string $mode,
-        string $input
+        string $input,
+        public readonly ?int $until = null
     ) {
         if (!in_array($kind, [self::KIND_SITE, self::KIND_APP], true)) {
             throw new InvalidArgumentException('The kind of an access rule is site or app.');
         }
-        if (!in_array($mode, [self::MODE_BLOCK, self::MODE_ALLOW], true)) {
-            throw new InvalidArgumentException('The mode of an access rule is block or allow.');
+        if (!in_array($mode, [self::MODE_BLOCK, self::MODE_ALLOW, self::MODE_EXCEPT], true)) {
+            throw new InvalidArgumentException('The mode of an access rule is block, allow or except.');
+        }
+        if (($mode === self::MODE_EXCEPT) !== ($until !== null)) {
+            throw new InvalidArgumentException('Only a temporary exception has an end time, and it needs one.');
         }
         $this->pattern = $kind === self::KIND_SITE ? self::normalizeSite($input) : self::normalizeApp($input);
+    }
+
+    /** What is stored under the key: the pattern, and for an exception `pattern|until`. */
+    public function storedValue(): string
+    {
+        return $this->until === null ? $this->pattern : $this->pattern . '|' . $this->until;
+    }
+
+    /**
+     * Splits a stored value into its pattern and end time (null for the permanent kinds).
+     *
+     * @return array{pattern: string, until: ?int}
+     */
+    public static function parseStored(string $value): array
+    {
+        $parts = explode('|', trim($value), 2);
+        $until = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : null;
+        return ['pattern' => trim($parts[0]), 'until' => $until];
     }
 
     /** The config key this rule is stored under, for example `block_site_1a2b3c4d`. */
