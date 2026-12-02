@@ -1212,3 +1212,233 @@ summary { padding: 10px 0; cursor: pointer; }
 .page-note a { display: inline-block; padding: 12px 4px; }
 .app-header a { color: #d9e0ff; }
 .app-header a:hover { color: #fff; }
+
+/* ---- Layout pass: one control size, aligned forms, a clear header, tooltips. ---- */
+
+/* Every field and button has the same height and text size, wherever it sits. */
+button,
+input[type="submit"],
+select,
+input:not([type="checkbox"]):not([type="hidden"]),
+.inline-form input[type="text"],
+.inline-form input[type="number"],
+.inline-form input[type="date"],
+.settings-form input,
+.settings-form select {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+.section-tab,
+.toast-close,
+.tab-link {
+  height: auto;
+}
+label,
+.settings-form label {
+  font-size: 14px;
+}
+@media (max-width: 820px) {
+  button,
+  input[type="submit"],
+  select,
+  input:not([type="checkbox"]):not([type="hidden"]) {
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Header: the title on the left; links, status and sign-out on the right, one row, one height. */
+.app-header {
+  align-items: center;
+  border-bottom: 3px solid var(--primary);
+}
+.app-header > div:first-child {
+  flex: 1 1 18rem;
+}
+.app-header h1 {
+  margin: 0;
+}
+.header-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.header-links a,
+.header-links a:visited {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.header-links a:hover,
+.header-links a:focus {
+  background: rgba(255, 255, 255, .2);
+}
+.status-pill {
+  align-self: center;
+  margin: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+}
+.app-header > form {
+  margin: 0;
+}
+.app-header > form button {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .5);
+  color: #fff;
+}
+.app-header > form button:hover {
+  background: rgba(255, 255, 255, .15);
+}
+
+/* Settings rows: label, field and button line up in columns. */
+.budget-settings-form {
+  display: grid;
+  grid-template-columns: 14rem minmax(10rem, 22rem) auto;
+  justify-content: start;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.budget-settings-form label {
+  display: flex;
+  align-items: center;
+  font-weight: 650;
+}
+.override-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.override-form input[type="date"] { width: 11rem; }
+.override-form input[type="number"] { width: 7rem; min-width: 0; }
+.override-form input[type="text"] { flex: 1 1 14rem; min-width: 12rem; }
+.access-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 10px 24px;
+}
+.access-switches form {
+  justify-content: space-between;
+  margin: 0;
+}
+.access-switches label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+}
+.mapping-list form {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+@media (max-width: 640px) {
+  .budget-settings-form { grid-template-columns: 1fr; }
+  .mapping-list form { grid-template-columns: 1fr 1fr; }
+  .mapping-list form .mapping-target { grid-column: 1 / -1; }
+}
+
+/* Rule suggestions: one block per app, summary above its form. */
+.suggestions-panel {
+  display: block;
+  margin-bottom: 18px;
+}
+.suggestions-panel > div:first-child p {
+  max-width: 62rem;
+  color: var(--muted);
+}
+.suggestion {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.suggestion .activity-summary {
+  margin: 0 0 8px;
+}
+.suggestion .inline-form {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.suggestion .inline-form input[name="className"] { width: 14rem; flex: none; }
+.suggestion .inline-form input[name="pattern"] { flex: 1 1 auto; min-width: 8rem; }
+@media (max-width: 640px) {
+  .suggestion .inline-form { flex-wrap: wrap; }
+  .suggestion .inline-form input[name="className"],
+  .suggestion .inline-form input[name="pattern"] { width: 100%; flex: 1 1 100%; }
+}
+
+/* Needs attention: each line can be dismissed. */
+.needs-attention li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.needs-attention li form {
+  margin: 0;
+}
+.needs-attention li code {
+  overflow-wrap: anywhere;
+}
+
+/* Tooltips: a small ? that explains a setting on hover or keyboard focus. */
+.tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #e6eafc;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+}
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: -8px;
+  bottom: calc(100% + 8px);
+  z-index: 50;
+  width: max-content;
+  max-width: min(20rem, 80vw);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #1d2a52;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+}
+.tip:hover::after,
+.tip:focus::after {
+  opacity: 1;
+}

@@ -1,10 +1,11 @@
+{% import 'macros.twig' as ui %}
 <!DOCTYPE html>
 <html lang="en">
     <head>
         <title>Wasted Youth Tracker - Admin</title>
         <meta charset="iso-8859-1"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
-        <link rel="stylesheet" href="/assets/css/wasted.css">
+        <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
     </head>
     <body onload="setup()">
         <a class="skip-link" href="#main-content">Skip to content</a>
@@ -84,7 +85,11 @@
             <ul>
                 {% for user in users %}
                     {% if dashboard.children[user.id].unackedError %}
-                        <li class="attention-error"><strong>{{ user.id }}</strong> reported an error: <code>{{ dashboard.children[user.id].unackedError }}</code></li>
+                        <li class="attention-error"><span><strong>{{ user.id }}</strong> reported an error: <code>{{ dashboard.children[user.id].unackedError }}</code></span>
+                            <form method="post" class="form-inline">{{ csrf_field() }}
+                                <input type="hidden" name="userId" value="{{ user.id }}">
+                                <input type="submit" name="dismissClientError" value="Dismiss" aria-label="Dismiss the error of {{ user.id }}">
+                            </form></li>
                     {% endif %}
                     {% for budget in dashboard.children[user.id].budgets %}
                         {% if budget.locked %}
@@ -114,7 +119,11 @@
                         <p class="now-active">Now: <code>{{ dashboard.children[user.id].nowTitle }}</code> ({{ dashboard.children[user.id].nowClass }}){% if dashboard.children[user.id].nowSite %} on <code>{{ dashboard.children[user.id].nowSite }}</code>{% endif %}</p>
                     {% endif %}
                     {% if dashboard.children[user.id].unackedError %}
-                        <p class="client-error"><strong>Client error:</strong> {{ dashboard.children[user.id].unackedError }}</p>
+                        <form method="post" class="form-inline client-error">{{ csrf_field() }}
+                            <span><strong>Client error:</strong> {{ dashboard.children[user.id].unackedError }}</span>
+                            <input type="hidden" name="userId" value="{{ user.id }}">
+                            <input type="submit" name="dismissClientError" value="Dismiss" aria-label="Dismiss the error of {{ user.id }}">
+                        </form>
                     {% endif %}
                     {% if user.totalLimitId %}
                     <form method="post" class="child-actions quick-block-form form-inline">{{ csrf_field() }}
@@ -282,8 +291,8 @@
         <h3>Global configuration</h3>
         <p class="help-text">These values apply to every user unless a user-specific value overrides them.</p>
         <form method="post">{{ csrf_field() }}
-            <input type="text" name="configKey" placeholder="key" required>
-            <input type="text" name="configValue" placeholder="value" required>
+            <input type="text" name="configKey" placeholder="key" required aria-label="Setting name">{{ ui.tip("The setting name, for example sample_interval_seconds (how often the PC checks in) or theme. Only use names from the documentation.") }}
+            <input type="text" name="configValue" placeholder="value" required aria-label="Setting value">{{ ui.tip("The value for that setting. It applies to every child unless a child has its own value.") }}
             <input type="submit" name="setGlobalConfig" value="Set global config"
                 onClick="submitWithUiState(this);">
         </form>
@@ -358,7 +367,7 @@
         <h3>Activities and window-window-title patterns</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
-                <input type="text" name="className" required placeholder="New activity name">
+                <input type="text" name="className" required placeholder="New activity name" aria-label="New activity name">{{ ui.tip("An activity is a bucket such as Games. Add patterns to it, then choose which time limits it counts against.") }}
                 <input type="submit" name="addClass" value="Add activity">
             </form>
             {% if classes %}
@@ -381,7 +390,7 @@
                         </header>
 
                         {% if class.id == 1 %}
-                            <p class="help-text">The Default group catches every window title that does not match another pattern.</p>
+                            <p class="help-text"><strong>Everything else</strong> is not a list you fill in. It automatically holds every window that matches no activity pattern: a game or program you have not sorted yet, or a site nobody named. Under <em>Counts against which time limits</em> you choose whether that unsorted use still counts: <em>Count it</em> means it uses up that limit (the safe choice for the Total limit), <em>Stop counting</em> means it is free.{{ ui.tip("Windows you have not put into an activity are shown under Top unclassified window titles on the Dashboard. Create an activity for them to count them separately.") }}</p>
                         {% else %}
                             <table class="config-table compact">
                                 <thead>
@@ -411,14 +420,14 @@
                             </table>
                             <form method="post" class="inline-form">{{ csrf_field() }}
                                 <input type="hidden" name="classId" value="{{ class.id }}">
-                                <input type="number" name="priority" required placeholder="priority">
-                                <input type="text" name="regex" required placeholder="window-title pattern (regex)">
+                                <input type="number" name="priority" required placeholder="priority" aria-label="Priority">{{ ui.tip("Lower numbers are checked first. The first pattern that matches a window title decides its activity.") }}
+                                <input type="text" name="regex" required placeholder="window-title pattern (regex)" aria-label="Window-title pattern">{{ ui.tip("A regular expression matched against window titles, for example minecraft|steam|epic. Not case sensitive.") }}
                                 <input type="submit" name="addClassification" value="Add pattern">
                             </form>
                         {% endif %}
 
                         <div class="mapping-list">
-                            <strong>Counts against which time limits</strong>
+                            <strong>Counts against which time limits</strong>{{ ui.tip("Each line is one time limit of one child. Count it: time spent in this activity is taken from that limit. Stop counting: it is not.") }}
                             {% for mappingUser in users %}
                                 {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
                                     <form method="post" class="form-inline">{{ csrf_field() }}
@@ -442,7 +451,7 @@
         {% endif %}
 
         <form method="post" class="inline-form form-spaced">{{ csrf_field() }}
-            <label>Reclassify activity from
+            <label>Reclassify activity from {{ ui.tip("Re-sorts the history from this date into the current activities, after you changed a pattern.") }}
                 <input type="date" name="reclassifyFrom" required>
             </label>
             <input type="submit" name="reclassify" value="Reclassify">
@@ -456,7 +465,7 @@
         <p class="help-text">The prune tool permanently deletes old activity and server logs for everyone. Use it with care.</p>
         <h3>Retention</h3>
         <form method="post">{{ csrf_field() }}
-            Keep activity and server logs for
+            Keep activity and server logs for {{ ui.tip("How long window history and server logs are kept. Older data is only deleted when you run the prune tool below.") }}
             <input type="number" name="retentionDays" min="1" max="3650" placeholder="forever"
                 value="{{ retention ? retention.days : '' }}"> days
             <input type="submit" value="Save" name="setRetention" />
@@ -518,6 +527,6 @@
         </p>
         </main>
 
-        <script src="/assets/js/index.js"></script>
+        <script src="/assets/js/index.js?v={{ assetVersion }}"></script>
     </body>
 </html>
