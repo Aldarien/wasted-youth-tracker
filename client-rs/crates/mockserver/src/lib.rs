@@ -685,6 +685,22 @@ impl Mock {
                 },
                 "ignore_processes": ignore,
                 "watch_processes": watch,
+                "access": {
+                    "block_sites": [],
+                    "allow_sites": [],
+                    "block_apps": [],
+                    "allow_apps": [],
+                    "except_sites": [],
+                    "except_apps": [],
+                    "only_allowed_sites": false,
+                    "only_allowed_apps": false,
+                    "expires_at": null,
+                },
+                "enforcement": {
+                    "time_up": "none",
+                    "on_return": "none",
+                    "total_limit_id": null,
+                },
             }),
         )
     }

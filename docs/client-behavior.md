@@ -316,14 +316,14 @@ seconds; hours may exceed 24 (`100:00:00`). Floor division. E.g. `0 -> 0:00:00`,
 
 - `timeLow` empty => **destroy** the GUI (L354-L357).
 - `timeLow` non-empty but `newlyWarned == false` => leave as is (no re-show, no sound) (L358-L359).
-- Otherwise build `TimeLow` (title "Time Low", message `Time is low for:`, `AlwaysOnTop`), show at `X42 Y42`
+- Otherwise build `TimeLow` (title "Time is almost up", message `Your time is almost up for:`, one bullet per title, `AlwaysOnTop`; worded for a child, a deliberate change from the AHK table), show at `X42 Y42`
   without activating, play `SoundTimeLow` (L360-L362).
 
 ### 6.4 TimeUp (`ShowOrDestroyTimeUpGui`, L365-L375)
 
 - `timeUp` empty => destroy the GUI (L366-L369).
 - `timeUp` non-empty but `newlyDoomed == false` => leave as is (L370-L371).
-- Otherwise build `TimeUp` (title "Time Up", message `Time is up for:`, `AlwaysOnTop`), show at `xCenter Y42` without
+- Otherwise build `TimeUp` (title "Time is up", message `Your time is up for:`, one bullet per title, an "Ask for more time" button, `AlwaysOnTop`; worded for a child), show at `xCenter Y42` without
   activating, play `SoundTimeUp` (L372-L374).
 
 Quirk: when the doomed window closes, the TimeUp GUI persists until the next sample finds `timeUp` empty

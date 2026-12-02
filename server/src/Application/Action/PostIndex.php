@@ -28,6 +28,17 @@ class PostIndex
             return $response->withStatus(400);
         }
 
-        return $response->withHeader('Location', '/')->withStatus(303);
+        return $response->withHeader('Location', $this->backTo($request))->withStatus(303);
+    }
+
+    /** A form on a child's page returns to that page; everything else returns to the console. */
+    private function backTo(ServerRequestInterface $request): string
+    {
+        $body = $request->getParsedBody();
+        if (is_array($body) && isset($body['removeUser'])) {
+            return '/'; // the child's page is gone
+        }
+        $path = parse_url($request->getHeaderLine('Referer'), PHP_URL_PATH);
+        return is_string($path) && preg_match('#^/children/[^/?\#]+$#', $path) === 1 ? $path : '/';
     }
 }

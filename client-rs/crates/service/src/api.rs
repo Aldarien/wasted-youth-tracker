@@ -5,8 +5,8 @@ use std::fmt;
 
 use serde::de::DeserializeOwned;
 use wyt_core::protocol::{
-    ConfigResponse, EnrollRequest, EnrollResponse, ErrorResponse, RxBatchRequest, RxRequest,
-    RxResponse,
+    AccountRef, ConfigResponse, EnrollRequest, EnrollResponse, ErrorResponse, RxBatchRequest,
+    RxRequest, RxResponse,
 };
 use wyt_core::signing::{NonceSource, RequestSigner};
 use wyt_core::Clock;
@@ -237,6 +237,18 @@ impl<T: Transport, C: Clock, N: NonceSource> ApiClient<T, C, N> {
             .map_err(|e| ApiError::Malformed(e.to_string()))?;
         self.call("POST", "/v1/uninstall", self.device, body)?;
         Ok(())
+    }
+
+    /// `POST /v1/time-request` (signed): the child of `account` asks for more time. Returns the
+    /// server's `status` (`sent`, `already_sent`, `not_tracked`).
+    pub fn time_request(&mut self, account: &AccountRef) -> Result<String, ApiError> {
+        let body = serde_json::to_vec(&serde_json::json!({
+            "account": { "sid": account.sid, "name": account.name }
+        }))
+        .map_err(|e| ApiError::Malformed(e.to_string()))?;
+        let resp = self.call("POST", "/v1/time-request", self.device, body)?;
+        let value: serde_json::Value = Self::parse(&resp)?;
+        Ok(value["status"].as_str().unwrap_or("").to_owned())
     }
 
     /// `GET /v1/config?sid=...` (signed, empty body).

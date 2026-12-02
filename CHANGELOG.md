@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+## 0.1.5
+
+Block and allow lists, ending the session, temporary exceptions, asking for more time, a page for each
+child and friendlier wording. Server and Windows client change together: update the server first, then
+the PCs (an older client ignores the new settings and keeps working). The new Windows behaviour
+(sign-out, lock, shutdown, address-bar reading, the new dialogs) has only been type-checked for
+Windows; run the rows AL-01 to AL-10, UI-1 and UI-3 of `docs/client-parity.md` in the VM.
+
+### A page for each child, friendlier words
+- Each child has a page (`/children/<id>`): right now, time limits, blocked and allowed sites and
+  programs, Windows accounts and technical settings. Forms there return to the page. The console
+  lost the Time Budgets, Sites and Block & allow tabs: the lists for everyone are under Settings,
+  the sites report and its Block button are on the Dashboard.
+- Words: "time budget" is now "time limit", "app group" is "activity", the catch-all group is
+  "Everything else". Dashboard, alerts and the child page use the same ones.
+- The child's time-low and time-up dialogs are written for a child (a bullet per window, no table)
+  and the time-up one has the **Ask for more time** button. This replaces the AHK table of CB-138/139.
+
+### Access lists and ending the session
+- Server: per child, block and allow lists for sites (by URL: `youtube.com` or `youtube.com/shorts`)
+  and programs, optional "only allowed" modes, and what happens at the end of the time (nothing,
+  lock, sign out) and when the account signs in again after the time was used up (nothing, lock,
+  sign out, shut down). Served as `access` and `enforcement` in `GET /v1/config`.
+- Client: blocked windows are announced and closed after 5 seconds; allowed ones are counted but
+  never closed for a time limit; the session is locked, signed out or shut down through the helper.
+  A shutdown becomes a sign-out while other accounts are signed in.
+- Client: the helper reads the browser's address bar (UI Automation), so a site rule can name a part
+  of a site (`youtube.com/shorts`). The text is sent to the service in the window list; only the host
+  goes on to the server.
+- Temporary exceptions: "Allow for a while" lifts a block for 15 minutes to 8 hours and ends by itself
+  (`except_sites`, `except_apps`, `expires_at` in `GET /v1/config`; the client fetches the settings
+  again when the first one ends).
+- Ask for more time: the "you will be signed out" message has an **Ask for more time** button.
+  `POST /v1/time-request` raises a `time_request` alert (console, email, ntfy; one per child per ten
+  minutes); the parent answers *Give 15/30/60 min* or *Say no* in Alerts.
+
 ## 0.1.4
 
 Deployment fixes found while installing 0.1.3. Server and Windows client code are unchanged (the

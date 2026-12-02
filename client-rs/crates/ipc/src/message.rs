@@ -37,6 +37,9 @@ pub struct WindowInfo {
     pub id: u64,
     pub title: String,
     pub process: String,
+    /// Text of the address bar when the window is a browser and the helper could read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// Service to helper.
@@ -77,6 +80,17 @@ pub enum ServiceMessage {
     ListWindows {
         request: u64,
     },
+    /// Warn that the session will end soon (`message`); `can_ask` adds the button that asks the
+    /// parent for more time.
+    ShowEnding {
+        message: String,
+        can_ask: bool,
+    },
+    /// Lock the screen, sign the account out or shut the PC down (`kind` is `lock`, `logoff` or
+    /// `shutdown`). Done by the helper because it runs with the child's own token.
+    EndSession {
+        kind: String,
+    },
     /// The service accepted the helper's `Hello`.
     Ack,
     Error {
@@ -103,6 +117,9 @@ pub enum HelperMessage {
         foreground: Option<u64>,
         truncated: bool,
     },
+    /// The child pressed "ask for more time". Sent on a short-lived connection of its own (the
+    /// main one is busy reading), which the service identifies from the pipe client token.
+    RequestTime,
     /// The last message was executed.
     Ack,
     /// The last message could not be executed.

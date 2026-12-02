@@ -16,12 +16,12 @@ use wyt_core::protocol::{
 };
 use wyt_core::signing::NonceSource;
 use wyt_core::{
-    Action, CachedLimit, Clock, Config, Enforcer, LimitCache, LimitStatus, ProcessFilter,
-    RawWindow, Window, WindowLookup,
+    Access, Action, CachedLimit, Clock, Config, Enforcer, LimitCache, LimitStatus, Policy,
+    ProcessFilter, RawWindow, SessionEnd, Verdict, Window, WindowLookup,
 };
 use wyt_platform::{
-    hostname_for, sample_with_watch, AddressBarSource, CloseOutcome, ProcessKiller, ProcessLister,
-    WindowCloser, WindowEnumerator,
+    host_from_url_text, hostname_for, path_from_url_text, sample_with_watch, AddressBarSource,
+    CloseOutcome, ProcessKiller, ProcessLister, WindowCloser, WindowEnumerator,
 };
 
 use crate::api::{ApiClient, ApiError};
@@ -193,6 +193,20 @@ pub trait HelperUi {
     /// The service runs with `disable_enforcement` (P3-9.5): helpers show error windows only
     /// then. Called at startup; helpers that connect later are told by the hub.
     fn set_show_errors(&self, _enabled: bool) {}
+    /// Accounts whose child pressed "ask for more time" since the last call (verified accounts,
+    /// each at most once).
+    fn take_time_requests(&self) -> Vec<AccountRef> {
+        Vec::new()
+    }
+    /// The address-bar text of a browser window as its helper read it (the service cannot: the
+    /// window is in another session).
+    fn window_url(&self, _id: u64) -> Option<String> {
+        None
+    }
+    /// Show a message to the child of `sid`; false when it has no helper.
+    fn notify(&self, _sid: &str, _text: &str) -> bool {
+        false
+    }
     /// The helpers enumerate the windows (the service itself runs in session 0 and cannot see a
     /// user's desktop). When false, the loop enumerates through the [`Desktop`] (development,
     /// `--console`, tests).
@@ -251,6 +265,8 @@ struct AccountState<C: Clock + Clone> {
     last_error: String,
     /// The server has answered a `/v1/rx` for this account since the service started.
     reported: bool,
+    /// Block and allow lists of this account (`access` in `/v1/config`).
+    access: Access,
 }
 
 pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
@@ -457,6 +473,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     pub fn step_by_account(&mut self) -> Vec<(String, Vec<Action>)> {
         if let Some(ui) = self.ui {
             ui.poll();
+            self.send_time_requests(ui);
         }
         let now = self.clock.now();
         self.detect_resume(now);
@@ -511,6 +528,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             next_config_at: now,
             last_error: String::new(),
             reported: false,
+            access: Access::default(),
         }
     }
 
@@ -565,6 +583,20 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         }
     }
 
+    /// Pass on the children's "ask for more time" to the server and tell them what happened.
+    fn send_time_requests(&mut self, ui: &dyn HelperUi) {
+        for account in ui.take_time_requests() {
+            let text = match self.api.time_request(&account) {
+                Ok(status) => time_request_text(&status),
+                Err(e) => {
+                    log::warn!("time request of {} failed: {e}", account.sid);
+                    "Your request could not be sent right now. Please ask your parent.".to_owned()
+                }
+            };
+            ui.notify(&account.sid, &text);
+        }
+    }
+
     fn refresh_config(&mut self, sid: &str, now: i64) {
         match self.api.config(sid) {
             Ok(resp) => {
@@ -615,12 +647,23 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         );
         let interval_changed = fresh.sample_interval_seconds != st.config.sample_interval_seconds;
         st.config = fresh;
+        st.access = resp.access.clone();
+        if let Some(until) = resp.access.expires_at {
+            // Fetch again when the first temporary exception ends, so it stops on time.
+            st.next_config_at = st.next_config_at.min(until + 1);
+        }
+        let policy = Policy {
+            time_up: resp.enforcement.time_up,
+            on_return: resp.enforcement.on_return,
+            total_limit_id: resp.enforcement.total_limit_id,
+        };
         if timing_changed {
             // The state machine bakes these in; rebuilding it drops pending doom timers, which
             // restart with the next sample. Settings change rarely, so this is acceptable.
             log::info!("timing settings of {sid} changed, restarting its enforcement state");
             st.enforcer = Enforcer::new(clock, &st.config);
         }
+        st.enforcer.set_policy(policy);
         if interval_changed {
             log::info!(
                 "sample interval of {sid} is now {}s",
@@ -691,10 +734,20 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 return Vec::new();
             }
         };
+        // Block and allow lists: blocked windows are closed after a short grace and not reported
+        // as usage; allowed windows are reported but never enforced.
+        let (windows, enforce, blocked) = self.split_by_access(&st.access, windows);
         // A disconnected account is followed only while it has windows (CB-312).
-        if !st.connected && st.reported && windows.is_empty() {
+        if !st.connected && st.reported && windows.is_empty() && blocked.is_empty() {
             return Vec::new();
         }
+        let blocked_actions = match self.states.get_mut(sid) {
+            Some(st) => st.enforcer.block(&blocked),
+            None => Vec::new(),
+        };
+        let Some(st) = self.states.get(sid) else {
+            return Vec::new();
+        };
         let request = self.build_request(st, &windows);
         let result = match round_error {
             Some(e) => Err(e.clone()),
@@ -734,19 +787,64 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                         .collect(),
                     AccountStatus::Untracked => Vec::new(),
                 };
-                match self.states.get_mut(sid) {
-                    Some(st) => st.enforcer.on_sample(&windows, &limits),
-                    None => Vec::new(),
+                let mut actions = blocked_actions;
+                if let Some(st) = self.states.get_mut(sid) {
+                    actions.extend(st.enforcer.on_sample(&enforce, &limits));
                 }
+                actions
             }
             Err(e) => {
                 if matches!(e, ApiError::Network(_)) {
                     *round_error = Some(e.clone());
                 }
                 self.enqueue(&request, now);
-                self.on_rx_failure(sid, &e, &windows, now)
+                let mut actions = blocked_actions;
+                actions.extend(self.on_rx_failure(sid, &e, &enforce, now));
+                actions
             }
         }
+    }
+
+    /// Host and page path of a browser window: from the address bar the helper read when there is
+    /// one (exact, and the only source of a path), else the host from the service's own source or
+    /// the title.
+    fn site_of(&self, w: &Window) -> (Option<String>, Option<String>) {
+        let id = w.ids.first().copied();
+        let url = id.and_then(|id| self.ui.and_then(|ui| ui.window_url(id)));
+        if let Some(url) = url {
+            if let Some(host) = host_from_url_text(&url) {
+                return (Some(host), path_from_url_text(&url));
+            }
+        }
+        let host = id.and_then(|id| hostname_for(id, &w.title, &w.process, self.bars));
+        (host, None)
+    }
+
+    /// Split a sample by the block and allow lists: `(all that count, those the time limits may
+    /// close, blocked)`. The blocked windows are in neither of the first two.
+    fn split_by_access(
+        &self,
+        access: &Access,
+        windows: Vec<Window>,
+    ) -> (Vec<Window>, Vec<Window>, Vec<Window>) {
+        if access.is_empty() {
+            return (windows.clone(), windows, Vec::new());
+        }
+        let mut counted = Vec::new();
+        let mut enforce = Vec::new();
+        let mut blocked = Vec::new();
+        for w in windows {
+            let (host, path) = self.site_of(&w);
+            match access.verdict(&w.process, host.as_deref(), path.as_deref()) {
+                Verdict::Blocked => blocked.push(w),
+                Verdict::Allowed => counted.push(w),
+                Verdict::Neutral => {
+                    counted.push(w.clone());
+                    enforce.push(w);
+                }
+            }
+        }
+        (counted, enforce, blocked)
     }
 
     /// The default allowance of an `unassigned` account as a limit (CB-300), if the server told
@@ -865,10 +963,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 .iter()
                 .map(|w| RxWindow {
                     title: w.title.clone(),
-                    hostname: w
-                        .ids
-                        .first()
-                        .and_then(|&id| hostname_for(id, &w.title, &w.process, self.bars)),
+                    hostname: self.site_of(w).0,
                     process: w.process.clone(),
                 })
                 .collect(),
@@ -939,6 +1034,17 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
 
     fn execute(&self, sid: &str, actions: &[Action]) {
         for a in actions {
+            // A shutdown would end the session of every other signed-in account too: sign this
+            // account out instead.
+            let downgraded;
+            let a = match a {
+                Action::EndSession(SessionEnd::Shutdown) if self.states.len() > 1 => {
+                    log::info!("other accounts are signed in: signing {sid} out instead");
+                    downgraded = Action::EndSession(SessionEnd::Logoff);
+                    &downgraded
+                }
+                other => other,
+            };
             let by_helper = self.to_helper(sid, a);
             match a {
                 Action::Close { id, title } if by_helper => {
@@ -965,9 +1071,31 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 Action::OfflineNotice => {
                     log::warn!("server is unreachable, windows of {sid} will be closed");
                 }
+                Action::Blocked(titles) => {
+                    log::info!("blocked for {sid}: {}", titles.join(", "));
+                }
+                Action::EndingSoon { kind, seconds } => {
+                    log::info!("{sid} will be {} in {seconds}s", kind.describe());
+                }
+                Action::EndSession(kind) => {
+                    if by_helper {
+                        log::info!("asked the helper of {sid} to have it {}", kind.describe());
+                    } else {
+                        log::warn!("{sid} cannot be {}: it has no helper", kind.describe());
+                    }
+                }
                 Action::Skipped(msg) => log::info!("{msg}"),
             }
         }
+    }
+}
+
+/// What the child is told after asking for more time.
+pub fn time_request_text(status: &str) -> String {
+    match status {
+        "sent" => "Your parent was asked. If they agree, you get more time.".to_owned(),
+        "already_sent" => "You asked a moment ago. Please wait for your parent.".to_owned(),
+        _ => "This account has no one to ask. Please talk to your parent.".to_owned(),
     }
 }
 

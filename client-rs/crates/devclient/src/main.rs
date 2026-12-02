@@ -474,6 +474,11 @@ fn action_json(a: &Action) -> Value {
         Action::Kill { id } => json!({"kind": "kill", "id": id}),
         Action::KillProcess { pid } => json!({"kind": "kill_process", "pid": pid}),
         Action::Skipped(msg) => json!({"kind": "skipped", "message": msg}),
+        Action::Blocked(titles) => json!({"kind": "blocked", "titles": titles}),
+        Action::EndingSoon { kind, seconds } => {
+            json!({"kind": "ending_soon", "end": kind.describe(), "seconds": seconds})
+        }
+        Action::EndSession(kind) => json!({"kind": "end_session", "end": kind.describe()}),
     }
 }
 

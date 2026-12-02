@@ -245,6 +245,9 @@ mod tests {
                 .prop_map(|(hwnd, title)| ServiceMessage::CloseWindow { hwnd, title }),
             any::<bool>().prop_map(|enabled| ServiceMessage::ShowErrors { enabled }),
             any::<u64>().prop_map(|request| ServiceMessage::ListWindows { request }),
+            "[a-z]{0,10}".prop_map(|kind| ServiceMessage::EndSession { kind }),
+            (".{0,40}", any::<bool>())
+                .prop_map(|(message, can_ask)| ServiceMessage::ShowEnding { message, can_ask }),
             Just(ServiceMessage::Ack),
             ".{0,40}".prop_map(|message| ServiceMessage::Error { message }),
         ]
@@ -263,6 +266,7 @@ mod tests {
                     account: a.map(|(sid, name)| AccountClaim { sid, name }),
                 }),
             Just(HelperMessage::Ack),
+            Just(HelperMessage::RequestTime),
             (
                 any::<u64>(),
                 prop::collection::vec((any::<u64>(), ".{0,30}", ".{0,20}"), 0..6),
@@ -274,7 +278,12 @@ mod tests {
                         request,
                         windows: w
                             .into_iter()
-                            .map(|(id, title, process)| WindowInfo { id, title, process })
+                            .map(|(id, title, process)| WindowInfo {
+                                id,
+                                title,
+                                process,
+                                url: None,
+                            })
                             .collect(),
                         foreground,
                         truncated,
@@ -461,6 +470,7 @@ mod tests {
                 id: 1,
                 title: "t".into(),
                 process: "p.exe".into(),
+                url: None,
             }],
             foreground: Some(1),
             truncated: false,

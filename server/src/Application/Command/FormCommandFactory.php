@@ -4,6 +4,7 @@ namespace Zieren\WYT\Application\Command;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Application\ValueObject\BudgetName;
 use Zieren\WYT\Application\ValueObject\ClassName;
 use Zieren\WYT\Application\ValueObject\Minutes;
@@ -200,8 +201,38 @@ final class FormCommandFactory
         if (isset($body['prune'])) {
             return new PruneCommand($this->requiredDate($body, 'datePrune'));
         }
+        if (isset($body['addAccessRule'])) {
+            $mode = $this->requiredString($body, 'ruleMode');
+            $until = null;
+            if ($mode === AccessRule::MODE_EXCEPT) {
+                $minutes = filter_var($body['ruleMinutes'] ?? null, FILTER_VALIDATE_INT);
+                if ($minutes === false || $minutes < 1 || $minutes > AccessRule::MAX_EXCEPTION_MINUTES) {
+                    throw new InvalidArgumentException('Choose for how long, between 1 minute and 24 hours.');
+                }
+                $until = time() + $minutes * 60;
+            }
+            return new AddAccessRuleCommand(
+                $this->accessScope($body),
+                new AccessRule(
+                    $this->requiredString($body, 'ruleKind'),
+                    $mode,
+                    $this->requiredString($body, 'rulePattern'),
+                    $until
+                )
+            );
+        }
+        if (isset($body['removeAccessRule'])) {
+            return new RemoveAccessRuleCommand($this->accessScope($body), $this->requiredString($body, 'ruleKey'));
+        }
 
         throw new InvalidArgumentException('No recognized command in request body');
+    }
+
+    /** The list an access rule belongs to: a child's id, or null for everyone. */
+    private function accessScope(array $body): ?string
+    {
+        $scope = $body['accessScope'] ?? '';
+        return is_string($scope) && trim($scope) !== '' ? trim($scope) : null;
     }
 
     private function requiredString(array $body, string $key): string

@@ -14,33 +14,24 @@
                 <h1>Admin console</h1>
                 <p class="subtitle">Set up one user at a time, then add limits and rules as you need them.</p>
             </div>
-            <nav class="header-links" aria-label="Reports"><a href="/charts">Charts &amp; export</a> <a href="/suggestions">Rule suggestions</a></nav>
+            <nav class="header-links" aria-label="Reports"><a href="/alerts">Alerts{% if alertBanner is defined and alertBanner.alerts %} ({{ alertBanner.alerts|length }}){% endif %}</a> <a href="/report">Weekly report</a> <a href="/charts">Charts &amp; export</a> <a href="/suggestions">Rule suggestions</a></nav>
             <span class="status-pill"><span></span>System online</span>
             {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
         </header>
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
-        <p class="help-text"><a href="/report">Weekly report</a> &middot; <a href="/alerts">Alerts</a></p>
         <section class="welcome-panel">
             <div>
                 <p class="eyebrow eyebrow-dark">GETTING STARTED</p>
                 <h2>Manage screen time for your children</h2>
-                <p>The Dashboard shows live activity from your children's PCs. Start there, then set up a child, create time budgets, and group window titles into app groups so the right limits apply automatically.</p>
+                <p>The Dashboard shows live activity from your children's PCs. Set up a child, give them a daily time limit, then add activities and block or allow lists as you need them.</p>
             </div>
-            <ol class="setup-steps">
-                <li><span>1</span><strong>Add a child</strong><small>e.g. <code>alex</code></small></li>
-                <li><span>2</span><strong>Create a time budget</strong><small>e.g. <code>Games</code></small></li>
-                <li><span>3</span><strong>Add an app group + title pattern</strong><small>e.g. <code>Games: minecraft|steam</code></small></li>
-                <li><span>4</span><strong>Assign the app group to the budget</strong><small>so time counts against it</small></li>
-            </ol>
         </section>
         <nav class="section-tabs" aria-label="Admin sections" role="tablist">
             <button class="section-tab" id="tab-dashboard" type="button" role="tab" aria-controls="dashboard" aria-selected="true" data-tab="dashboard">Dashboard</button>
-            <button class="section-tab" id="tab-config" type="button" role="tab" aria-controls="config" aria-selected="false" data-tab="config">Settings</button>
             <button class="section-tab" id="tab-users" type="button" role="tab" aria-controls="users" aria-selected="false" data-tab="users">Children</button>
-            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">App Groups</button>
-            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Time Budgets</button>
-            <button class="section-tab" id="tab-sites" type="button" role="tab" aria-controls="sites" aria-selected="false" data-tab="sites">Sites</button>
+            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">Activities</button>
+            <button class="section-tab" id="tab-config" type="button" role="tab" aria-controls="config" aria-selected="false" data-tab="config">Settings</button>
             <button class="section-tab" id="tab-advanced" type="button" role="tab" aria-controls="advanced" aria-selected="false" data-tab="advanced">Advanced</button>
         </nav>
         <div class="workspace-panel compact-panel" id="dashboard">
@@ -67,7 +58,7 @@
                 </li>
                 <li class="{{ totalLimitSet ? 'done' : (firstChild ? 'active' : '') }}">
                     <span>2</span>
-                    <strong>Set a daily total budget</strong>
+                    <strong>Set a daily time limit</strong>
                     <small>How many minutes is the first child allowed overall each day?</small>
                     {% if firstChild and not totalLimitSet %}
                     <form method="post" class="settings-form">{{ csrf_field() }}
@@ -75,7 +66,7 @@
                         <input type="hidden" name="limitId" value="{{ firstChild.totalLimitId }}">
                         <input type="hidden" name="configKey" value="minutes_day">
                         <input type="number" name="configValue" min="0" placeholder="Daily minutes, e.g. 120" required>
-                        <input type="submit" name="setLimitConfig" value="Set daily total budget">
+                        <input type="submit" name="setLimitConfig" value="Set daily time limit">
                     </form>
                     {% endif %}
                 </li>
@@ -97,7 +88,7 @@
                     {% endif %}
                     {% for budget in dashboard.children[user.id].budgets %}
                         {% if budget.locked %}
-                            <li class="attention-locked"><strong>{{ user.id }}</strong>'s <em>{{ budget.name }}</em> budget is locked.</li>
+                            <li class="attention-locked"><strong>{{ user.id }}</strong>'s <em>{{ budget.name }}</em> limit is locked.</li>
                         {% endif %}
                     {% endfor %}
                 {% endfor %}
@@ -109,7 +100,7 @@
 
         {% include 'unassigned-accounts.twig' %}
 
-        <h3>Children</h3>
+        <h3>Right now</h3>
         {% if users %}
         <section class="child-cards">
             {% for user in users %}
@@ -134,17 +125,19 @@
                             <option value="today">For today</option>
                             <option value="forever">Forever</option>
                         </select>
-                        <input type="submit" name="quickBlock" value="Quick block"
-                            onClick="submitWithUiState(this, 'Quick block {{ user.id }}?');">
+                        <input type="submit" name="quickBlock" value="Block now"
+                            onClick="submitWithUiState(this, 'Block now {{ user.id }}?');">
                     </form>
                     <form method="post" class="child-actions form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                        <input type="submit" name="unlockOverride" value="Allow now"
+                        <input type="submit" name="unlockOverride" value="Allow today"
                             onClick="submitWithUiState(this, 'Allow {{ user.id }} for today?');">
                     </form>
                     {% endif %}
+                    <p class="child-links"><a class="touch-link" href="/children/{{ user.id|url_encode }}">Open {{ user.id }}'s page</a>
+                        <small>(time limits, blocked sites and programs, devices)</small></p>
                     {% if dashboard.children[user.id].budgets %}
                         <ul class="budget-list">
                         {% for budget in dashboard.children[user.id].budgets %}
@@ -163,7 +156,7 @@
                         {% endfor %}
                         </ul>
                     {% else %}
-                        <p class="empty">No budgets yet.</p>
+                        <p class="empty">No limits yet.</p>
                     {% endif %}
                 </div>
             {% endfor %}
@@ -213,7 +206,7 @@
                             {% endfor %}
                         </select>
                         <select name="limitId" required>
-                            <option value="">to budget</option>
+                            <option value="">to time limit</option>
                             {% for limitId, limit in limits[row.user] %}
                                 <option value="{{ limitId }}">{{ limit.name }}</option>
                             {% endfor %}
@@ -228,7 +221,7 @@
         </div>
 
         <h3>Top unclassified window titles</h3>
-        <p class="help-text">These titles were seen recently but currently fall into the Default group. Create an app group for them so they can be counted against a time budget.</p>
+        <p class="help-text">These titles were seen recently but currently fall into the "Everything else" activity. Create an activity for them so they can be counted against a time limit.</p>
         <table class="config-table">
             <thead>
                 <tr><th>Child</th><th>Title</th><th>Total seconds</th><th>Last seen</th></tr>
@@ -248,12 +241,42 @@
             {% endfor %}
             </tbody>
         </table>
+        <h3>Sites today</h3>
+        <p class="help-text">Sites are only known when a browser window is active. To stop a site, press <strong>Block</strong>: it is added to that child's block list.</p>
+        <table class="config-table">
+            <thead>
+                <tr><th>Child</th><th>Site</th><th>Time today</th><th>Last seen</th><th></th></tr>
+            </thead>
+            <tbody>
+            {% for site in dashboard.perSite %}
+                <tr>
+                    <td>{{ site.user }}</td>
+                    <td><code>{{ site.site }}</code></td>
+                    <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? 'less than 1 min' : minutes ~ ' min' }}</td>
+                    <td>{{ site.lastSeen ? site.lastSeen|date('H:i') : '—' }}</td>
+                    <td>
+                        <form method="post" class="form-inline">{{ csrf_field() }}
+                            <input type="hidden" name="accessScope" value="{{ site.user }}">
+                            <input type="hidden" name="ruleKind" value="site">
+                            <input type="hidden" name="ruleMode" value="block">
+                            <input type="hidden" name="rulePattern" value="{{ site.site }}">
+                            <input type="submit" name="addAccessRule" value="Block" aria-label="Block {{ site.site }} for {{ site.user }}"
+                                onclick="return submitWithUiState(this, 'Block {{ site.site|e('js') }} for {{ site.user|e('js') }}? Open windows of it close within seconds.');">
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr><td colspan="5" class="empty">No site data yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+
         </div>
         </div>
 
         <div class="workspace-panel compact-panel" id="config" hidden>
         <div class="panel-content">
-        <header class="panel-header"><strong>Configuration</strong><small>Global and per-user settings</small></header>
+        <header class="panel-header"><strong>Settings for everyone</strong><small>Defaults and lists that apply to every child</small></header>
         <p class="help-text">Only change keys you recognize from the documentation. Most setups work fine with the defaults. Examples: <code>sample_interval_seconds</code>, <code>theme</code>.</p>
 
         <h3>Global configuration</h3>
@@ -289,78 +312,17 @@
             </tbody>
         </table>
 
-        <h3>Child settings</h3>
-        <p class="help-text">Choose a child and set the most common settings without typing raw keys.</p>
-        <form method="post" class="settings-form">{{ csrf_field() }}
-            <select id="idUsers" name="selectedUser" required>
-                {% for user in users %}
-                    <option value="{{ user.id }}">{{ user.id }}</option>
-                {% else %}
-                    <option value="" disabled selected>No users configured</option>
-                {% endfor %}
-            </select>
-            <input type="hidden" name="configKey" value="sample_interval_seconds">
-            <label for="sampleIntervalSeconds">Check-in interval (seconds)</label>
-            <input id="sampleIntervalSeconds" type="number" name="configValue" min="5" required value="15">
-            <input type="submit" name="setUserConfig" value="Set check-in interval"
-                onClick="submitWithUiState(this);">
-        </form>
-        <form method="post" class="settings-form">{{ csrf_field() }}
-            <select name="selectedUser" required>
-                {% for user in users %}
-                    <option value="{{ user.id }}">{{ user.id }}</option>
-                {% else %}
-                    <option value="" disabled selected>No users configured</option>
-                {% endfor %}
-            </select>
-            <input type="hidden" name="configKey" value="theme">
-            <label for="theme">Theme</label>
-            <select id="theme" name="configValue">
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-            </select>
-            <input type="submit" name="setUserConfig" value="Set theme"
-                onClick="submitWithUiState(this);">
-        </form>
-        <table class="config-table">
-            <thead>
-                <tr><th>User</th><th>Key</th><th>Value</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-            {% set hasUserConfig = false %}
-            {% for userId, configs in userConfig %}
-                {% for key, value in configs %}
-                    {% set hasUserConfig = true %}
-                    <tr>
-                        <td>{{ userId }}</td>
-                        <td><code>{{ key }}</code></td>
-                        <td>{{ value }}</td>
-                        <td>
-                            <form method="post" class="form-inline">{{ csrf_field() }}
-                                <input type="hidden" name="selectedUser" value="{{ userId }}">
-                                <input type="hidden" name="configKey" value="{{ key }}">
-                                <input type="submit" name="clearUserConfig" value="Delete"
-                                    onclick="return submitWithUiState(this, 'Delete user config {{ key }} for {{ userId }}?');">
-                            </form>
-                        </td>
-                    </tr>
-                {% endfor %}
-            {% endfor %}
-            {% if not hasUserConfig %}
-                <tr>
-                    <td colspan="4">No per-user settings configured.</td>
-                </tr>
-            {% endif %}
-            </tbody>
-        </table>
+        <h3>Block and allow lists for everyone</h3>
+        <p class="help-text">These apply to every child, in addition to each child's own list (open the child's page for that).</p>
+        {% for scope in accessScopes %}{% if scope.id == '' %}{% include 'access-scope.twig' %}{% endif %}{% endfor %}
         </div>
         </div>
 
         <div class="workspace-panel" id="users" hidden>
         <div class="panel-content">
-        <header class="panel-header"><strong>Children</strong><small>Add or remove a child or device</small></header>
+        <header class="panel-header"><strong>Children and devices</strong><small>Add a child or a PC, open a child's page</small></header>
         <p class="help-text">Create one short, stable ID for each child or PC you want to manage,
-            e.g. <code>alex</code> or <code>gaming-pc</code>. Removing a child deletes all of their activity, budgets, and settings.</p>
+            e.g. <code>alex</code> or <code>gaming-pc</code>. Removing a child deletes all of their activity, limits, and settings.</p>
         <h3>Children</h3>
         <form method="post" enctype="multipart/form-data" class="inline-form">{{ csrf_field() }}
             <input type="text" name="userId" required placeholder="Short ID, e.g. alex">
@@ -371,6 +333,7 @@
                 {% for user in users %}
                     <div class="child-list-item">
                         <strong>{{ user.id }}</strong>
+                        <a class="touch-link" href="/children/{{ user.id|url_encode }}">Open page</a>
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
                             <input type="submit" name="removeUser" value="Remove"
@@ -380,7 +343,7 @@
                 {% endfor %}
             </section>
         {% else %}
-            <p class="empty-state">No children added yet. Add one above so you can create time budgets and app groups for them.</p>
+            <p class="empty-state">No children added yet. Add one above so you can create time limits and activities for them.</p>
         {% endif %}
         {% include 'devices.twig' %}
 
@@ -388,15 +351,15 @@
         </div>
         <div class="workspace-panel" id="rules" hidden>
         <div class="panel-content">
-        <header class="panel-header"><strong>App Groups</strong><small>Group window titles into buckets</small></header>
-        <p class="help-text">An <em>app group</em> is a bucket (e.g., <code>Games</code>). A <em>title pattern</em> is a regular expression that puts window titles into that bucket.
-            Lower priority numbers are checked first; the Default group catches everything else. Example pattern: <code>minecraft|steam|epic</code>.
-            After adding an app group, assign it to a child's time budget so its activity counts against the budget.</p>
-        <h3>App groups and title patterns</h3>
+        <header class="panel-header"><strong>Activities</strong><small>Group window titles into buckets</small></header>
+        <p class="help-text">An <em>activity</em> is a bucket (e.g., <code>Games</code>). A <em>window-title pattern</em> is a regular expression that puts window titles into that bucket.
+            Lower priority numbers are checked first; the "Everything else" activity catches everything else. Example pattern: <code>minecraft|steam|epic</code>.
+            After adding an activity, assign it to a child's time limit so its activity counts against the limit.</p>
+        <h3>Activities and window-window-title patterns</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
-                <input type="text" name="className" required placeholder="New app group name">
-                <input type="submit" name="addClass" value="Add app group">
+                <input type="text" name="className" required placeholder="New activity name">
+                <input type="submit" name="addClass" value="Add activity">
             </form>
             {% if classes %}
                 <section class="app-group-cards">
@@ -404,7 +367,7 @@
                     <div class="app-group-card {{ class.id == 1 ? 'default-group' : '' }}">
                         <header>
                             {% if class.id == 1 %}
-                                <h4>Default (catch-all)</h4>
+                                <h4>Everything else</h4>
                             {% else %}
                                 <h4>{{ class.name }}</h4>
                                 <form method="post" class="form-inline">{{ csrf_field() }}
@@ -412,7 +375,7 @@
                                     <input type="text" name="className" value="{{ class.name }}" required>
                                     <input type="submit" name="renameClass" value="Rename">
                                     <input type="submit" name="removeClass" value="Delete"
-                                        onclick="return submitWithUiState(this, 'Delete app group {{ class.name }}?');">
+                                        onclick="return submitWithUiState(this, 'Delete activity {{ class.name }}?');">
                                 </form>
                             {% endif %}
                         </header>
@@ -449,21 +412,21 @@
                             <form method="post" class="inline-form">{{ csrf_field() }}
                                 <input type="hidden" name="classId" value="{{ class.id }}">
                                 <input type="number" name="priority" required placeholder="priority">
-                                <input type="text" name="regex" required placeholder="title pattern (regex)">
+                                <input type="text" name="regex" required placeholder="window-title pattern (regex)">
                                 <input type="submit" name="addClassification" value="Add pattern">
                             </form>
                         {% endif %}
 
                         <div class="mapping-list">
-                            <strong>Assign to time budgets</strong>
+                            <strong>Counts against which time limits</strong>
                             {% for mappingUser in users %}
                                 {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
                                     <form method="post" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="classId" value="{{ class.id }}">
                                         <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
                                         <span class="mapping-target">{{ mappingUser.id }}: {{ mappingLimit.name }}</span>
-                                        <input type="submit" name="addMapping" value="Map">
-                                        <input type="submit" name="removeMapping" value="Unmap">
+                                        <input type="submit" name="addMapping" value="Count it">
+                                        <input type="submit" name="removeMapping" value="Stop counting">
                                     </form>
                                 {% endfor %}
                             {% endfor %}
@@ -472,10 +435,10 @@
                 {% endfor %}
                 </section>
             {% else %}
-                <p class="empty-state">No app groups yet. Create one above, or use the <em>Create rule</em> button on a recent window title in the Dashboard.</p>
+                <p class="empty-state">No activities yet. Create one above, or use the <em>Create rule</em> button on a recent window title in the Dashboard.</p>
             {% endif %}
         {% else %}
-            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating app groups.</p>
+            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating activities.</p>
         {% endif %}
 
         <form method="post" class="inline-form form-spaced">{{ csrf_field() }}
@@ -484,116 +447,6 @@
             </label>
             <input type="submit" name="reclassify" value="Reclassify">
         </form>
-
-        </div>
-        </div>
-        <div class="workspace-panel" id="limits" hidden>
-        <div class="panel-content">
-        <header class="panel-header"><strong>Time Budgets</strong><small>Daily/weekly allowances and one-off overrides</small></header>
-        <p class="help-text">Every child starts with a built-in <strong>Total</strong> time budget. Add extra budgets (e.g., <code>Games</code>, <code>Homework</code>) and configure them with settings like
-            <code>minutes_day</code> or <code>times</code>. Use overrides to temporarily allow or block access on a specific date.</p>
-        <h3>Time budgets</h3>
-        {% if users %}
-            <section class="child-budgets-list">
-            {% for user in users %}
-                <div class="child-budgets-card">
-                    <header>
-                        <h4>{{ user.id }}</h4>
-                        <form method="post" class="form-inline">{{ csrf_field() }}
-                            <input type="hidden" name="userId" value="{{ user.id }}">
-                            <input type="text" name="limitName" required placeholder="New budget name">
-                            <input type="submit" name="addLimit" value="Add budget">
-                        </form>
-                    </header>
-                    {% if limits[user.id] %}
-                        <div class="budget-card-list">
-                        {% for limitId, limit in limits[user.id] %}
-                            <div class="budget-card {{ limit.is_total ? 'total-budget' : '' }}">
-                                <form method="post" class="budget-title-form">{{ csrf_field() }}
-                                    <input type="hidden" name="userId" value="{{ user.id }}">
-                                    <input type="hidden" name="limitId" value="{{ limitId }}">
-                                    {% if limit.is_total %}
-                                        <strong class="budget-name">{{ limit.name }} (Total)</strong>
-                                    {% else %}
-                                        <input type="text" name="limitName" value="{{ limit.name }}" required>
-                                        <input type="submit" name="renameLimit" value="Rename">
-                                        <input type="submit" name="removeLimit" value="Delete"
-                                            onclick="return submitWithUiState(this, 'Delete budget {{ limit.name }}?');">
-                                    {% endif %}
-                                </form>
-
-                                <table class="config-table compact">
-                                    <thead>
-                                        <tr><th>Setting</th><th>Value</th><th></th></tr>
-                                    </thead>
-                                    <tbody>
-                                    {% set hasSettings = false %}
-                                    {% for key, value in limit %}
-                                        {% if key != 'name' and key != 'is_total' %}
-                                            {% set hasSettings = true %}
-                                            <tr>
-                                                <td><code>{{ key }}</code></td>
-                                                <td>{{ value }}</td>
-                                                <td>
-                                                    <form method="post" class="form-inline">{{ csrf_field() }}
-                                                        <input type="hidden" name="userId" value="{{ user.id }}">
-                                                        <input type="hidden" name="limitId" value="{{ limitId }}">
-                                                        <input type="hidden" name="configKey" value="{{ key }}">
-                                                        <input type="submit" name="clearLimitConfig" value="Delete"
-                                                            onclick="return submitWithUiState(this, 'Delete setting {{ key }}?');">
-                                                    </form>
-                                                </td>
-                                            </tr>
-                                        {% endif %}
-                                    {% endfor %}
-                                    {% if not hasSettings %}
-                                        <tr>
-                                            <td colspan="3">No settings yet. Add one below to control the budget.</td>
-                                        </tr>
-                                    {% endif %}
-                                    </tbody>
-                                </table>
-
-                                <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
-                                    <input type="hidden" name="userId" value="{{ user.id }}">
-                                    <input type="hidden" name="limitId" value="{{ limitId }}">
-                                    <input type="hidden" name="configKey" value="minutes_day">
-                                    <label>Daily minutes</label>
-                                    <input type="number" name="configValue" min="0" value="{{ limit.minutes_day ?? '' }}" placeholder="unlimited">
-                                    <input type="submit" name="setLimitConfig" value="Set daily minutes">
-                                </form>
-                                <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
-                                    <input type="hidden" name="userId" value="{{ user.id }}">
-                                    <input type="hidden" name="limitId" value="{{ limitId }}">
-                                    <input type="hidden" name="configKey" value="times">
-                                    <label>Allowed time windows</label>
-                                    <input type="text" name="configValue" value="{{ limit.times ?? '' }}" placeholder="14:00-16:00, 19:00-20:00">
-                                    <input type="submit" name="setLimitConfig" value="Set time windows">
-                                </form>
-
-                                <form method="post" class="inline-form override-form">{{ csrf_field() }}
-                                    <input type="hidden" name="userId" value="{{ user.id }}">
-                                    <input type="hidden" name="limitId" value="{{ limitId }}">
-                                    <input type="date" name="overrideDate" required>
-                                    <input type="number" name="minutes" min="0" placeholder="minutes">
-                                    <input type="text" name="slots" placeholder="slots (e.g. 14:00-16:00)">
-                                    <input type="submit" name="setOverrideMinutes" value="Set minutes">
-                                    <input type="submit" name="setOverrideSlots" value="Set slots">
-                                    <input type="submit" name="unlockOverride" value="Unlock">
-                                    <input type="submit" name="clearOverrides" value="Clear">
-                                </form>
-                            </div>
-                        {% endfor %}
-                        </div>
-                    {% else %}
-                        <p class="empty">No budgets yet. Add one above.</p>
-                    {% endif %}
-                </div>
-            {% endfor %}
-            </section>
-        {% else %}
-            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating time budgets.</p>
-        {% endif %}
 
         </div>
         </div>
@@ -653,29 +506,6 @@
             </tbody>
         </table>
         {% endif %}
-        </div>
-        </div>
-        <div class="workspace-panel compact-panel" id="sites" hidden>
-        <div class="panel-content">
-        <header class="panel-header"><strong>Sites</strong><small>Time spent on each website today</small></header>
-        <p class="help-text">Sites are only tracked when a browser window is active and reports a URL. Per-site budgets will be added next.</p>
-        <table class="config-table">
-            <thead>
-                <tr><th>Child</th><th>Site</th><th>Time today</th><th>Last seen</th></tr>
-            </thead>
-            <tbody>
-            {% for site in dashboard.perSite %}
-                <tr>
-                    <td>{{ site.user }}</td>
-                    <td><code>{{ site.site }}</code></td>
-                    <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? 'less than 1 min' : minutes ~ ' min' }}</td>
-                    <td>{{ site.lastSeen ? site.lastSeen|date('H:i') : '—' }}</td>
-                </tr>
-            {% else %}
-                <tr><td colspan="4" class="empty">No site data yet.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
         </div>
         </div>
         <p class="page-note">

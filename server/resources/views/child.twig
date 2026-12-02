@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Wasted Youth Tracker - {{ child.id }}</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css">
+    </head>
+    <body onload="setup()">
+        <a class="skip-link" href="#main-content">Skip to content</a>
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                <h1>{{ child.id }}</h1>
+                <p class="subtitle"><a href="/">&larr; All children</a></p>
+            </div>
+            <nav class="header-links" aria-label="Reports"><a href="/alerts">Alerts</a> <a href="/report">Weekly report</a> <a href="/charts">Charts &amp; export</a></nav>
+        </header>
+        <main id="main-content">
+        {% include 'alerts-banner.twig' %}
+        {% set status = dashboard.children[child.id] %}
+
+        <nav class="child-nav" aria-label="On this page">
+            <a href="#now">Right now</a> &middot; <a href="#limits">Time limits</a> &middot; <a href="#rules">Blocked and allowed</a>
+            &middot; <a href="#accounts">Windows accounts</a> &middot; <a href="#technical">Technical settings</a>
+        </nav>
+
+        <section class="workspace-panel" id="now">
+        <div class="panel-content">
+            <header class="panel-header"><strong>Right now</strong>
+                <small>{{ status.isLive ? 'Live' : 'Offline' }} &middot; last seen {{ status.lastSeen ?? 'never' }}</small></header>
+            {% if status.nowTitle %}
+                <p class="now-active">Now: <code>{{ status.nowTitle }}</code> ({{ status.nowClass }}){% if status.nowSite %} on <code>{{ status.nowSite }}</code>{% endif %}</p>
+            {% endif %}
+            {% if status.unackedError %}
+                <p class="client-error"><strong>Client error:</strong> {{ status.unackedError }}</p>
+            {% endif %}
+            {% if status.budgets %}
+                <ul class="budget-list">
+                {% for budget in status.budgets %}
+                    <li class="budget-status {{ budget.locked ? 'locked' : (budget.noLimit ? 'unlimited' : 'ok') }}">
+                        <span class="budget-name">{{ budget.name }}</span>
+                        <span class="budget-remaining">{{ budget.locked ? 'locked' : (budget.noLimit ? 'no limit' : ((budget.remainingSeconds / 60)|round(0, 'floor')) ~ ' min left') }}</span>
+                    </li>
+                {% endfor %}
+                </ul>
+            {% endif %}
+            {% if child.totalLimitId %}
+            <div class="child-actions-row">
+                <form method="post" class="child-actions quick-block-form form-inline">{{ csrf_field() }}
+                    <input type="hidden" name="userId" value="{{ child.id }}">
+                    <input type="hidden" name="limitId" value="{{ child.totalLimitId }}">
+                    <select name="duration" aria-label="Block duration">
+                        <option value="now">For now</option>
+                        <option value="today">For today</option>
+                        <option value="forever">Forever</option>
+                    </select>
+                    <input type="submit" name="quickBlock" value="Block now"
+                        onClick="submitWithUiState(this, 'Block now {{ child.id|e('js') }}?');">
+                </form>
+                <form method="post" class="child-actions form-inline">{{ csrf_field() }}
+                    <input type="hidden" name="userId" value="{{ child.id }}">
+                    <input type="hidden" name="limitId" value="{{ child.totalLimitId }}">
+                    <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
+                    <input type="submit" name="unlockOverride" value="Allow today"
+                        onClick="submitWithUiState(this, 'Allow {{ child.id|e('js') }} for today?');">
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        </section>
+
+        <section class="workspace-panel" id="limits">
+        <div class="panel-content">
+            <header class="panel-header"><strong>Time limits</strong><small>Daily or weekly allowances and one-off changes</small></header>
+            <p class="help-text">Every child has a <strong>Total</strong> limit. Add more (for example <code>Games</code>) and choose
+                which activities count against them in <a href="/#rules">Activities</a>.</p>
+            {% set user = child %}
+            {% include 'child-limits.twig' %}
+        </div>
+        </section>
+
+        <section class="workspace-panel" id="rules">
+        <div class="panel-content">
+            <header class="panel-header"><strong>Blocked and allowed</strong><small>Sites and programs, and what happens when the time is up</small></header>
+            {% if scope %}{% include 'access-scope.twig' %}{% endif %}
+            <p class="help-text">The lists for <a href="/#config">everyone</a> apply as well.</p>
+        </div>
+        </section>
+
+        <section class="workspace-panel" id="accounts">
+        <div class="panel-content">
+            <header class="panel-header"><strong>Windows accounts</strong><small>Where {{ child.id }} is counted</small></header>
+            {% if childAccounts %}
+                <table class="config-table">
+                    <tr><th>Windows account</th><th>PC</th><th>Last seen</th></tr>
+                    {% for account in childAccounts %}
+                        <tr><td>{{ account.name }}</td><td>{{ account.deviceName }}</td><td>{{ account.lastSeenAt|date('Y-m-d H:i') }}</td></tr>
+                    {% endfor %}
+                </table>
+            {% else %}
+                <p class="empty-state">No Windows account is counted for {{ child.id }} yet. Add a PC in <a href="/#users">Children and devices</a>
+                    and choose {{ child.id }} for its account.</p>
+            {% endif %}
+        </div>
+        </section>
+
+        <section class="workspace-panel" id="technical">
+        <div class="panel-content">
+            <header class="panel-header"><strong>Technical settings</strong><small>Rarely needed</small></header>
+            <details>
+                <summary>Check-in interval, theme and raw settings of {{ child.id }}</summary>
+                <form method="post" class="settings-form">{{ csrf_field() }}
+                    <input type="hidden" name="selectedUser" value="{{ child.id }}">
+                    <input type="hidden" name="configKey" value="sample_interval_seconds">
+                    <label for="sampleIntervalSeconds">Check-in interval (seconds)</label>
+                    <input id="sampleIntervalSeconds" type="number" name="configValue" min="5" required value="{{ userConfig[child.id].sample_interval_seconds ?? 15 }}">
+                    <input type="submit" name="setUserConfig" value="Save interval" onClick="submitWithUiState(this);">
+                </form>
+                <table class="config-table">
+                    <thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
+                    <tbody>
+                    {% for key, value in userConfig[child.id] ?? {} %}
+                        <tr>
+                            <td><code>{{ key }}</code></td><td>{{ value }}</td>
+                            <td>
+                                <form method="post" class="form-inline">{{ csrf_field() }}
+                                    <input type="hidden" name="selectedUser" value="{{ child.id }}">
+                                    <input type="hidden" name="configKey" value="{{ key }}">
+                                    <input type="submit" name="clearUserConfig" value="Delete"
+                                        onclick="return submitWithUiState(this, 'Delete setting {{ key|e('js') }} of {{ child.id|e('js') }}?');">
+                                </form>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="3">No special settings.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </details>
+            <form method="post" class="form-inline">{{ csrf_field() }}
+                <input type="hidden" name="userId" value="{{ child.id }}">
+                <input type="submit" name="removeUser" value="Remove {{ child.id }}"
+                    onclick="return submitWithUiState(this, 'Remove child {{ child.id|e('js') }} and all their data?');">
+            </form>
+        </div>
+        </section>
+        </main>
+        <script src="/assets/js/index.js"></script>
+    </body>
+</html>
