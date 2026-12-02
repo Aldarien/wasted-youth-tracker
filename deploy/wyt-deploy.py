@@ -60,6 +60,29 @@ class Entry:
     policy: str = "managed"
     optional: bool = False
     render: bool = False
+    env: tuple = ()
+
+
+ENV_CONTEXTS = ("app", "db", "email", "ntfy", "fetch")
+ENV_REQUIRED = ("app", "db")
+SPLIT_FILES = {"app": "wyt.env", "db": "db.env", "email": "email.env", "ntfy": "ntfy.env", "fetch": "fetch-client.env"}
+SINGLE_FILES = {c: "wyt.env" for c in ENV_CONTEXTS}
+
+
+def env_contexts(value, i):
+    if not isinstance(value, list) or any(v not in ENV_CONTEXTS for v in value):
+        raise DeployError("manifest entry %d: env must be a list of %s" % (i, ", ".join(ENV_CONTEXTS)))
+    return tuple(c for c in ENV_CONTEXTS if c in value)
+
+
+def env_files(settings):
+    """context -> file name in the config folder. Default: one wyt.env for everything."""
+    mapping = dict(SINGLE_FILES)
+    for c, name in (settings.get("env_files") or {}).items():
+        if c not in ENV_CONTEXTS or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.env", name):
+            raise DeployError("env_files: %r -> %r (contexts: %s; names like db.env)" % (c, name, ", ".join(ENV_CONTEXTS)))
+        mapping[c] = name
+    return mapping
 
 
 def parse_manifest(raw):
@@ -86,11 +109,11 @@ def parse_manifest(raw):
             raise DeployError("manifest entry %d: bad mode" % i)
         if mode & 0o002:
             raise DeployError("manifest entry %d: world-writable mode refused" % i)
-        entries.append(Entry(src, dest, f.get("group", ""), mode, policy, bool(f.get("optional")), bool(f.get("render"))))
+        entries.append(Entry(src, dest, f.get("group", ""), mode, policy, bool(f.get("optional")), bool(f.get("render")), env_contexts(f.get("env", []), i)))
     return entries
 
 
-def variables(dirs=None):
+def variables(dirs=None, files=None):
     """The folders the manifest refers to. dirs: settings/command-line overrides, e.g. {"units_dir": "/srv/q"}."""
     home = os.path.expanduser("~")
     config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
@@ -104,6 +127,7 @@ def variables(dirs=None):
             if not os.path.isabs(val) or re.search(r"[\s:,%\"']", val) or ".." in val.split(os.sep):
                 raise DeployError("%s must be an absolute path without spaces, : , %% or quotes: %r" % (key, val))
             v[name] = val.rstrip("/") or "/"
+    v["ENV_FILES"] = dict(files or SINGLE_FILES)
     return v
 
 
@@ -112,6 +136,13 @@ def render(entry, data, vars_):
     folders they stay exactly as in the repository; with chosen ones they are pointed there."""
     if not entry.render:
         return data
+    if entry.env:
+        files = {}
+        for c in entry.env:
+            name = vars_["ENV_FILES"][c]
+            files[name] = files.get(name, False) or c in ENV_REQUIRED
+        lines = b"".join(b"EnvironmentFile=%s%%E/wyt/%s\n" % (b"" if req else b"-", n.encode()) for n, req in files.items())
+        data = data.replace(b"EnvironmentFile=%E/wyt/wyt.env\n", lines)
     if vars_["APP"] != os.path.join(vars_["CONFIG"], "wyt"):
         data = data.replace(b"%E/wyt", vars_["APP"].encode())
     if vars_["CLIENT"] != os.path.join(vars_["HOME"], "wyt", "client"):
@@ -462,6 +493,18 @@ ENV_SCHEMA = [
 ENV_BY_KEY = {e["key"]: e for e in ENV_SCHEMA}
 
 
+def env_context(key):
+    if key.startswith("DB_"):
+        return "db"
+    if key.startswith(("SMTP_", "MAIL_")):
+        return "email"
+    if key.startswith("NTFY_"):
+        return "ntfy"
+    if key == "GITHUB_REPO":
+        return "fetch"
+    return "app"
+
+
 def env_parse(text):
     """Active KEY=VALUE lines (the last one wins), comments ignored."""
     out = {}
@@ -537,6 +580,80 @@ def parse_set(pairs):
         k, v = pair.split("=", 1)
         out[k.strip()] = v if v != "" else None
     return out
+
+
+def env_remove(text, key):
+    kept = [ln for ln in text.splitlines() if not re.fullmatch(r"%s=.*" % re.escape(key), ln.strip())]
+    return "\n".join(kept) + "\n"
+
+
+def env_path(vars_, key):
+    return Path(vars_["APP"]) / vars_["ENV_FILES"][env_context(key)]
+
+
+def env_read(vars_):
+    """key -> (value, path) over every context file that exists."""
+    out = {}
+    for name in dict.fromkeys(vars_["ENV_FILES"].values()):
+        path = Path(vars_["APP"]) / name
+        try:
+            for k, v in env_parse(path.read_text(encoding="utf-8")).items():
+                out[k] = (v, path)
+        except OSError:
+            pass
+    return out
+
+
+def env_apply_multi(vars_, changes, now=None):
+    """Each key goes to the file of its context; missing files are created (0640). Returns [(path, backup|None)]."""
+    for k, v in changes.items():
+        if v is not None:
+            env_check(k, v)
+    by_file = {}
+    for k, v in changes.items():
+        by_file.setdefault(env_path(vars_, k), {})[k] = v
+    done = []
+    for path, ch in by_file.items():
+        if not path.exists():
+            if all(v is None for v in ch.values()):
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("# Wasted Youth Tracker settings, kept with wyt-deploy; edit freely.\n", encoding="utf-8")
+            os.chmod(path, 0o640)
+            done.append((path, None))
+            env_apply_in_place(path, ch, now, backup=False)
+        else:
+            done.append((path, env_apply(path, ch, now)))
+    return done
+
+
+def env_apply_in_place(path, changes, now, backup=True):
+    text = path.read_text(encoding="utf-8")
+    for k, v in changes.items():
+        text = env_set(text, k, v)
+    path.write_text(text, encoding="utf-8")
+
+
+def split_env(vars_, now=None):
+    """Moves every known setting to the file of its context (vars_['ENV_FILES']). Returns [(key, from, to)]."""
+    source = Path(vars_["APP"]) / vars_["ENV_FILES"]["app"]
+    try:
+        text = source.read_text(encoding="utf-8")
+    except OSError:
+        raise DeployError("%s does not exist yet" % source)
+    moves = []
+    for k, v in env_parse(text).items():
+        target = env_path(vars_, k)
+        if target != source and k in ENV_BY_KEY and not ENV_BY_KEY[k].get("secret"):
+            moves.append((k, v, target))
+    if moves:
+        env_apply_multi(vars_, {k: v for k, v, _ in moves}, now)  # one write per target file, one backup each
+        stamp = time.strftime("%Y%m%d%H%M%S", time.localtime(now))
+        shutil.copy2(source, source.with_name(source.name + ".bak-" + stamp))
+        for k, _, _ in moves:
+            text = env_remove(text, k)
+        source.write_text(text, encoding="utf-8")
+    return [(k, source, t) for k, _, t in moves]
 
 
 def create_secret(name, value):
@@ -710,17 +827,16 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
 
     def env_screen(scr):
         """Edit wyt.env: Enter changes a value, - unsets, w writes, q leaves. Secrets go to Podman secrets."""
-        path = Path(ctx["vars"]["APP"]) / "wyt.env"
-        try:
-            current = env_parse(path.read_text(encoding="utf-8"))
-        except OSError:
-            return "%s does not exist yet: apply the files first" % path
+        vars_ = ctx["vars"]
+        if not Path(vars_["APP"]).exists():
+            return "%s does not exist yet: apply the files first" % vars_["APP"]
+        current = {k: v for k, (v, _) in env_read(vars_).items()}
         pending, cur, top, msg = {}, 0, 0, "Enter edit, - then Enter unsets, w write, q back"
         rows = ENV_SCHEMA
         while True:
             h, w = scr.getmaxyx()
             scr.erase()
-            scr.addnstr(0, 0, "wyt.env  %s" % path, w - 1, curses.A_BOLD)
+            scr.addnstr(0, 0, "settings in %s" % vars_["APP"], w - 1, curses.A_BOLD)
             visible = max(1, h - 4)
             top = min(top, cur)
             if cur >= top + visible:
@@ -733,7 +849,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
                     val = ("(unset)" if pending[k] is None else pending[k]) + "  *"
                 else:
                     val = current.get(k, "(unset)")
-                line = "%-9s %-22s %s" % (e["group"], k, val)
+                line = "%-8s %-14s %-22s %s" % (e["group"], vars_["ENV_FILES"][env_context(k)], k, val)
                 scr.addnstr(1 + r, 0, line, w - 1, curses.A_REVERSE if top + r == cur else 0)
             e = rows[cur]
             hint = e["hint"] + ("  [%s]" % "/".join(e["choices"]) if e.get("choices") else "")
@@ -771,28 +887,38 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
                     msg = str(err)
             elif c == ord("w") and pending:
                 try:
-                    backup = env_apply(path, pending)
+                    written = env_apply_multi(vars_, pending)
                 except DeployError as err:
                     msg = str(err)
                     continue
-                return "wrote %d setting(s) to %s (backup %s); restart wyt-php and the units that use it" % (len(pending), path.name, backup.name)
+                return "wrote %d setting(s) to %s; restart wyt-php and the units that use them" % (len(pending), ", ".join(p.name for p, _ in written))
 
     return curses.wrapper(main)
 
 
 def env_command(args, settings, settings_path):
     dirs = {k: getattr(args, k) or settings.get(k) for k in DIR_KEYS}
-    path = Path(variables(dirs)["APP"]) / "wyt.env"
+    if args.split_env:
+        settings = dict(settings, env_files=dict(SPLIT_FILES, **(settings.get("env_files") or {})))
+        vars_ = variables(dirs, env_files(settings))
+        moved = split_env(vars_)
+        save_settings(settings_path, settings, {"env_files": settings["env_files"]})
+        for k, src, dst in moved:
+            print("moved %-22s %s -> %s" % (k, src.name, dst.name))
+        print("layout saved to %s. Run wyt-deploy again to point the units at the new files, then restart them." % settings_path)
+        return 0
+    vars_ = variables(dirs, env_files(settings))
     if args.env_show:
-        try:
-            cur = env_parse(path.read_text(encoding="utf-8"))
-        except OSError:
-            raise DeployError("%s does not exist yet" % path)
+        cur = env_read(vars_)
+        if not cur and not Path(vars_["APP"]).exists():
+            raise DeployError("%s does not exist yet" % vars_["APP"])
         for e in ENV_SCHEMA:
-            print("%-22s %-10s %s" % (e["key"], e["group"], "(secret: podman secret %s)" % e["secret"] if e.get("secret") else cur.get(e["key"], "(unset)")))
+            k = e["key"]
+            print("%-22s %-10s %-14s %s" % (k, e["group"], vars_["ENV_FILES"][env_context(k)], "(secret: podman secret %s)" % e["secret"] if e.get("secret") else cur.get(k, ("(unset)",))[0]))
     if args.set:
-        backup = env_apply(path, parse_set(args.set))
-        print("wrote %s (backup %s); restart the units that use it, e.g. systemctl --user restart wyt-php wyt-migrate" % (path, backup.name))
+        for path, backup in env_apply_multi(vars_, parse_set(args.set)):
+            print("wrote %s%s" % (path, " (backup %s)" % backup.name if backup else " (new file)"))
+        print("restart the units that use it, e.g. systemctl --user restart wyt-php wyt-migrate")
     return 0
 
 
@@ -810,18 +936,19 @@ def main(argv=None):
         ap.add_argument("--%s-dir" % opt, dest=key, help="folder for %s (saved with --save)" % DIR_LABELS[DIR_KEYS[key]])
     ap.add_argument("--save", action="store_true", help="remember the folders given on the command line")
     ap.add_argument("--set", action="append", metavar="KEY=VALUE", help="set a wyt.env value (empty VALUE unsets it); repeatable; no other file is touched")
+    ap.add_argument("--split-env", action="store_true", help="split wyt.env into db.env, email.env, ntfy.env and fetch-client.env by context and remember the layout")
     ap.add_argument("--env-show", action="store_true", help="print the wyt.env settings the tool knows and their values")
     args = ap.parse_args(argv)
     try:
         settings = load_settings(args.settings)
         settings_path = Path(args.settings).expanduser()
-        if args.set or args.env_show:
+        if args.set or args.env_show or args.split_env:
             return env_command(args, settings, settings_path)
         repo = args.repo or settings.get("repo") or DEFAULT_REPO
         interactive = sys.stdin.isatty() and not args.yes
         gh = GitHub(repo, find_token(settings, interactive))
         dirs = {k: getattr(args, k) or settings.get(k) for k in DIR_KEYS}
-        ctx = {"vars": variables(dirs)}
+        ctx = {"vars": variables(dirs, env_files(settings))}
         if args.save:
             save_settings(settings_path, settings, {k: v for k, v in dirs.items() if v})
         state_file = settings_path.parent / ".deploy-state.json"
@@ -839,7 +966,7 @@ def main(argv=None):
 
         def repath(new_dirs):
             """The user changed folders in the UI: remember them and plan again."""
-            ctx["vars"] = variables(new_dirs)
+            ctx["vars"] = variables(new_dirs, env_files(settings))
             save_settings(settings_path, settings, new_dirs)
             return load(ctx["ref"])
 

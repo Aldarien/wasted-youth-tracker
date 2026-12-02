@@ -311,4 +311,63 @@ env_now = (custom / "app" / "wyt.env").read_text()
 check(rc == 0 and "FORCE_HTTPS=true" in env_now and "DB_HOST=newdb" in env_now, "--set edits wyt.env in the chosen config folder")
 rc, out = cli("--set", "DB_PASS=secretvalue")
 check(rc == 1 and "secretvalue" not in out and "secretvalue" not in (custom / "app" / "wyt.env").read_text(), "--set refuses a secret and never writes it")
+
+# --- env files per context ---
+raw_unit = b"[Container]\nEnvironmentFile=%E/wyt/wyt.env\nSecret=x\n"
+alerts = wd.Entry("deploy/quadlet/wyt-alerts.container", "${UNITS}/wyt-alerts.container", render=True, env=("app", "db", "email", "ntfy"))
+fetchu = wd.Entry("deploy/quadlet/wyt-fetch-client.container", "${UNITS}/wyt-fetch-client.container", render=True, env=("app", "fetch"))
+check(wd.render(alerts, raw_unit, wd.variables()) == raw_unit and wd.render(fetchu, raw_unit, wd.variables()) == raw_unit,
+      "with the single wyt.env a unit is identical to the repository")
+split_vars = wd.variables(None, wd.env_files({"env_files": wd.SPLIT_FILES}))
+check(wd.render(alerts, raw_unit, split_vars) == b"[Container]\nEnvironmentFile=%E/wyt/wyt.env\nEnvironmentFile=%E/wyt/db.env\n"
+      b"EnvironmentFile=-%E/wyt/email.env\nEnvironmentFile=-%E/wyt/ntfy.env\nSecret=x\n", "split layout: one EnvironmentFile per context, optional ones with -")
+check(wd.render(fetchu, raw_unit, split_vars) == b"[Container]\nEnvironmentFile=%E/wyt/wyt.env\nEnvironmentFile=-%E/wyt/fetch-client.env\nSecret=x\n",
+      "the fetch-client unit reads the app and fetch-client files")
+mine = wd.env_files({"env_files": {"fetch": "client-fetch.env", "db": "db.env"}})
+check(mine["fetch"] == "client-fetch.env" and mine["app"] == "wyt.env" and mine["email"] == "wyt.env", "own file names for some contexts, the rest stay together")
+check(raises(lambda: wd.env_files({"env_files": {"nope": "x.env"}}), "contexts") and raises(lambda: wd.env_files({"env_files": {"db": "../db.env"}}), "contexts"),
+      "unknown contexts and path-like names are refused")
+check(raises(lambda: wd.parse_manifest(json.dumps({"version": 1, "files": [dict(MANIFEST["files"][0], env=["nope"])]})), "env"), "unknown env contexts in the manifest are refused")
+
+sdir = ROOT / "splitapp"
+sdir.mkdir()
+(sdir / "wyt.env").write_text("# mine\nDB_HOST=db\nDB_NAME=wyt\nFORCE_HTTPS=true\nSMTP_HOST=smtp\nMAIL_TO=a@x\nNTFY_URL=https://n/t\nGITHUB_REPO=o/r\nUNKNOWN_THING=1\n")
+(sdir / "db.env").write_text("MYSQL_DATABASE=wyt\n")
+sv = wd.variables({"config_dir": str(sdir)}, wd.SPLIT_FILES)
+moved = wd.split_env(sv, now=1_700_000_000)
+check(sorted(k for k, _, _ in moved) == ["DB_HOST", "DB_NAME", "GITHUB_REPO", "MAIL_TO", "NTFY_URL", "SMTP_HOST"], "split moves exactly the known settings of other contexts")
+check((sdir / "wyt.env").read_text() == "# mine\nFORCE_HTTPS=true\nUNKNOWN_THING=1\n", "the app file keeps its own settings, comments and unknown lines")
+check((sdir / "db.env").read_text() == "MYSQL_DATABASE=wyt\nDB_HOST=db\nDB_NAME=wyt\n", "an existing db.env keeps its lines and gets the database ones")
+check("SMTP_HOST=smtp" in (sdir / "email.env").read_text() and "NTFY_URL=https://n/t" in (sdir / "ntfy.env").read_text()
+      and (sdir / "fetch-client.env").read_text().endswith("GITHUB_REPO=o/r\n") and stat.S_IMODE((sdir / "ntfy.env").stat().st_mode) == 0o640, "new context files are created with mode 0640")
+baks = sorted(p.name for p in sdir.glob("*.bak-*"))
+check(any(b.startswith("wyt.env.bak") for b in baks) and any(b.startswith("db.env.bak") for b in baks), "the changed files were backed up first")
+check(next(v for v, _ in [wd.env_read(sv)["DB_HOST"]]) == "db" and wd.env_read(sv)["MAIL_TO"][1].name == "email.env", "env_read finds each key in its file")
+done = wd.env_apply_multi(sv, {"NTFY_PRIORITY": "4", "SMTP_PORT": "587", "LOG_LEVEL": "DEBUG"})
+check(sorted(p.name for p, _ in done) == ["email.env", "ntfy.env", "wyt.env"] and "NTFY_PRIORITY=4" in (sdir / "ntfy.env").read_text(), "a change goes to the file of its context")
+
+split_settings = ROOT / "split.json"
+split_settings.write_text(json.dumps({"repo": "o/r", "token_file": str(tok), "config_dir": str(sdir)}))
+(sdir / "wyt.env").write_text("DB_HOST=db\nFORCE_HTTPS=true\n")
+for f in ("db.env", "email.env", "ntfy.env", "fetch-client.env"):
+    (sdir / f).unlink()
+
+
+def cli2(*a):
+    old = sys.stdout
+    sys.stdout = io.StringIO()
+    try:
+        rc = wd.main(["--settings", str(split_settings)] + list(a))
+        return rc, sys.stdout.getvalue()
+    finally:
+        sys.stdout = old
+
+
+rc, out = cli2("--split-env")
+check(rc == 0 and "DB_HOST" in out and (sdir / "db.env").read_text().strip().endswith("DB_HOST=db")
+      and json.loads(split_settings.read_text())["env_files"]["db"] == "db.env", "--split-env moves the keys and remembers the layout")
+rc, out = cli2("--set", "SMTP_HOST=mail.example")
+check(rc == 0 and "SMTP_HOST=mail.example" in (sdir / "email.env").read_text(), "--set uses the remembered layout")
+rc, out = cli2("--env-show")
+check("db.env" in out and "email.env" in out and "mail.example" in out, "--env-show names the file of each setting")
 print("all passed")
