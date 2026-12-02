@@ -887,6 +887,89 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                         continue
                     return new_items, "; ".join(dir_warnings(ctx["vars"])) or "folders saved and plan updated"
 
+        def local_screen():
+            """requires_mounts_for and overrides of the deploy settings: a (mount), o (override line), x remove, w save."""
+            st = ctx["settings"]
+            mounts = list(st.get("requires_mounts_for") or [])
+            overrides = {u: {sec: list(lines) for sec, lines in secs.items()} for u, secs in (st.get("overrides") or {}).items()}
+            units = sorted({m.group(1) for it in items for m in [re.fullmatch(r"\$\{UNITS\}/([A-Za-z0-9_.@-]+\.(?:container|volume|network))", it.entry.dest)] if m})
+            sections = {"container": ["Container", "Unit", "Service"], "volume": ["Volume", "Unit", "Service"], "network": ["Network", "Unit", "Service"]}
+            i, top, dirty = 0, 0, False
+            msg = "a add a required mount, o add an override line, x remove, w save, q back"
+
+            def rows():
+                out = [("mount", m, None, None) for m in mounts]
+                for u in sorted(overrides):
+                    for sec, lines in overrides[u].items():
+                        out += [("override", u, sec, ln) for ln in lines]
+                return out
+
+            while True:
+                h, w = scr.getmaxyx()
+                lst = rows()
+                i = max(0, min(i, len(lst) - 1))
+                visible = max(1, h - 4)
+                top = min(top, i)
+                if i >= top + visible:
+                    top = i - visible + 1
+                scr.erase()
+                bar(0, "local settings  (requires_mounts_for and overrides in the deploy settings)%s" % ("  *" if dirty else ""))
+                if not lst:
+                    scr.addnstr(2, 2, "nothing yet: a adds a required mount (RequiresMountsFor=), o adds a line to a unit", w - 3, curses.A_DIM)
+                for r, (kind, a, sec, ln) in enumerate(lst[top:top + visible]):
+                    text = "mount     %s" % a if kind == "mount" else "override  %-26s [%s] %s" % (a, sec, ln)
+                    scr.addnstr(1 + r, 0, text, w - 1, curses.A_REVERSE if top + r == i else 0)
+                scr.addnstr(h - 2, 0, "every unit waits for the mounts; override lines go to <unit>.d/50-local.conf", w - 1, curses.A_DIM)
+                bar(h - 1, msg)
+                k = scr.getch()
+                if k in (ord("q"), 27):
+                    if dirty and ask("Discard the changes? (y/N) ").lower() != "y":
+                        continue
+                    return None
+                if k in (curses.KEY_UP, ord("k")):
+                    i -= 1
+                elif k in (curses.KEY_DOWN, ord("j")):
+                    i += 1
+                elif k == ord("a"):
+                    got = browse("/mnt" if os.path.isdir("/mnt") else "/", "Required mount: the folder or disk a unit must wait for")
+                    if got and got not in mounts:
+                        mounts.append(got)
+                        dirty, msg = True, "added %s" % got
+                elif k == ord("o"):
+                    unit = choose(units + ["(type a unit name)"], "Which unit gets the line?")
+                    if unit == "(type a unit name)":
+                        unit = ask("Unit file name (wyt-web.container): ")
+                    if not unit:
+                        continue
+                    kinds = sections.get(unit.rsplit(".", 1)[-1], sections["container"])
+                    sec = choose(kinds, "Section in %s" % unit)
+                    if not sec:
+                        continue
+                    ln = ask("%s Key=Value: " % sec)
+                    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*=.*", ln or ""):
+                        msg = "one Key=Value line, for example Label=traefik.enable=true"
+                        continue
+                    overrides.setdefault(unit, {}).setdefault(sec, []).append(ln)
+                    dirty, msg = True, "added to %s" % unit
+                elif k in (ord("x"), curses.KEY_DC) and lst:
+                    kind, a, sec, ln = lst[i]
+                    if kind == "mount":
+                        mounts.remove(a)
+                    else:
+                        overrides[a][sec].remove(ln)
+                        if not overrides[a][sec]:
+                            del overrides[a][sec]
+                        if not overrides[a]:
+                            del overrides[a]
+                    dirty, msg = True, "removed; w saves"
+                elif k == ord("w") and dirty:
+                    try:
+                        ctx["local_fn"](mounts, overrides)
+                    except DeployError as err:
+                        msg = str(err)
+                        continue
+                    return "local settings saved; the generated drop-ins are in the list (group local)"
+
         def pager(text, title):
             lines, pos = text.splitlines() or [""], 0
             while True:
@@ -1033,7 +1116,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
         nonlocal items, ref
         cur = top = dpos = 0
         last_cur = -1
-        status = "Space toggle  d diff  [ ] scroll diff  a safe  n none  v version  p folders  e settings  Enter apply  q quit"
+        status = "Space toggle  d diff  [ ] scroll diff  a safe  n none  v version  p folders  e settings  l local  Enter apply  q quit"
         while True:
             h, w = scr.getmaxyx()
             scr.erase()
@@ -1088,6 +1171,10 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     it.selected = False
             elif k == ord("d"):
                 pager(diff_text(items[cur]), "%s" % items[cur].path)
+            elif k == ord("l"):
+                status = local_screen() or "local settings closed"
+                if "items" in ctx:
+                    items = ctx.pop("items")
             elif k == ord("e"):
                 status = env_screen() or "settings closed"
                 if "items" in ctx:
@@ -1207,6 +1294,15 @@ def main(argv=None):
             ctx["items"] = load(ctx["ref"])
             return len(moved)
 
+        def localset(mounts, overrides):
+            """The user edited requires_mounts_for / overrides: validate, remember, plan the drop-ins again."""
+            candidate = dict(settings, requires_mounts_for=mounts, overrides=overrides)
+            local_entries(candidate, cache[ctx["ref"]][0])
+            settings["requires_mounts_for"], settings["overrides"] = mounts, overrides
+            save_settings(settings_path, settings, {"requires_mounts_for": mounts, "overrides": overrides})
+            ctx["items"] = load(ctx["ref"])
+
+        ctx["settings"], ctx["local_fn"] = settings, localset
         ctx["ref"] = ref
         for w in dir_warnings(ctx["vars"]):
             print("note: " + w, file=sys.stderr)

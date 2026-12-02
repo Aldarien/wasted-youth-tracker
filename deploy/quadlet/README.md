@@ -56,7 +56,7 @@ destination and a state: **new**, **update** (the repository changed, your copy 
 cursor, and it changes as you move. Keys: up/down, PgUp/PgDn and Home/End move through the
 files, `[` and `]` scroll the diff page by page, `d` opens the diff full screen (up/down, PgUp/PgDn
 or `b`/Space, Home/End), Space toggles a file, `a` selects the safe ones, `n` none, `v` picks
-another release or a branch, `p` the folders, `e` the settings files, Enter writes, `q` quits.
+another release or a branch, `p` the folders, `e` the settings files, `l` the local settings (required mounts and unit override lines), Enter writes, `q` quits.
 The top and bottom lines are coloured bars. Optional files (the database unit, the report and fetch-client units, the
 email and ntfy drop-ins) are not selected by default.
 
@@ -103,7 +103,7 @@ read, changed or deleted, and systemd merges them over the base units. Two setti
 `RequiresMountsFor=` for every unit (use it when the data lives on another disk), and
 `overrides` writes `<unit>.d/50-local.conf` with the sections and `Key=Value` lines you give
 (one line per entry, any section such as `Unit`, `Container`, `Service`). These generated files
-show in the list as group `local`, are updated when the setting changes, and count as a conflict
+show in the list as group `local` (press `l` in the screen to edit both settings: `a` picks a mount with the folder browser, `o` picks a unit and a section from menus and takes a `Key=Value` line, `x` removes a row, `w` saves and plans the drop-ins), are updated when the setting changes, and count as a conflict
 if you edit them by hand. If you already wrote the same lines yourself, delete your copy: lists
 such as `Label=` would otherwise be applied twice. Removing a setting does not delete the file it
 made: delete it by hand.
