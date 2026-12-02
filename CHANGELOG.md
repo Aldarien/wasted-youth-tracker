@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.1
+
+Server and deployment changes found while deploying 0.1.0 on a real Podman host. The Windows
+client code is unchanged (the installer is rebuilt as 0.1.1 so the release tag matches the version).
+
+### Server
+- ntfy push notifications for alerts and the weekly report (`NTFY_URL`, optional token), next to
+  email. Each channel is independent and an alert is sent once per channel; a failing ntfy server
+  never breaks the job. `php bin/test-notification.php` sends a test message through every
+  configured channel.
+- The weekly report job exits 0 with a log line when no channel is configured (the report is
+  always at `/report`) instead of failing.
+
+### Deployment
+- Podman Quadlet fixes: the nginx `conf.d` tmpfs uses `mode=1777` (Podman rejects `uid=`), timers
+  go to `~/.config/systemd/user` (Quadlet ignores them), and `wyt-alerts` no longer needs the SMTP
+  secret (`smtp.conf.example` drop-in for email, `ntfy.conf.example` for the ntfy token).
+- Traefik label example in `wyt-web.container`, `AUTH_MODE=session` in `wyt.env.example`.
+- Optional `wyt-fetch-client` unit that downloads the MSI from a private GitHub release into the
+  client download folder.
+- One `vX.Y.Z` tag now builds and publishes the image and creates the GitHub Release with the MSI
+  and its SHA-256 (`release.yml`).
+
+### Documentation
+- Hyper-V test VM recipe: switch before VM, Default Switch for a server on the network,
+  removing switches; the unsigned-installer and signing options in `docs/installing-client.md`.
+
 ## 0.1.0 (first release of the Rust client and the v1 server)
 
 Fork of zieren/wasted-youth-tracker, rebuilt as a Windows parental-control system: PHP 8.4 server
