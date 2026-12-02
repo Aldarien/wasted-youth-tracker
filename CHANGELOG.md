@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Deployment
+- Fix: `wyt-deploy` restarted the changed units before offering the image pull, so they started the
+  old image again, and it pulled the release tag (`:0.1.3`) while the units run `:latest`. It now
+  pulls the image the units name first, then restarts the changed units and, after a pull, the
+  application units in order (migrate, assets, php, web).
 - Fix: with one settings file per context `wyt-deploy` wrote `EnvironmentFile=-%E/wyt/email.env`
   for the optional ones. Quadlet does not know the `-` prefix (it passes the path to
   `podman --env-file`), so those units failed. The lines have no `-` now and the tool creates the

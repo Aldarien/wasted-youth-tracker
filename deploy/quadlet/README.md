@@ -331,9 +331,20 @@ never see it. Optional; nothing here changes the app.
 ## Upgrade and rollback
 
 ```sh
-podman pull ghcr.io/aldarien/wasted-youth-tracker:<tag>   # or edit Image= in the units
+podman pull ghcr.io/aldarien/wasted-youth-tracker:<tag>   # the tag the Image= lines name (latest by default)
 systemctl --user restart wyt-migrate wyt-assets wyt-php wyt-web
 ```
+
+Pull first, restart after: a running container keeps the image it started with, and a restart
+before the pull just starts the old one again. The units that run the application image are
+`wyt-migrate` (applies database changes), `wyt-assets` (copies the new CSS/JS into the volume),
+`wyt-php` and `wyt-web` (nginx; restart it after php so it finds the new container), in that order
+(`wyt-php` and `wyt-web` also follow from `Requires=`). The timer jobs (`wyt-alerts`, `wyt-report`,
+`wyt-prune`, `wyt-fetch-client`) start a new container on every run, so they use the new image by
+themselves; the database (`wyt-db`) and `wyt-backup` use the MySQL image and are not restarted.
+`wyt-deploy` does this itself: it asks to pull the image the units name, then restarts those units.
+Note that `podman pull ...:0.1.3` does **not** update a local `:latest` tag: pull the tag the
+units use.
 
 Pin a version tag in the three `Image=` lines instead of `latest` for predictable rollbacks: set
 the previous tag and restart the same units. Take a backup first
