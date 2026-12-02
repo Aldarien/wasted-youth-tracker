@@ -22,11 +22,11 @@ os.environ.pop("GITHUB_TOKEN", None)
 MANIFEST = {
     "version": 1,
     "files": [
-        {"src": "deploy/quadlet/wyt-web.container", "dest": "${CONFIG}/containers/systemd/wyt-web.container", "group": "units"},
-        {"src": "deploy/quadlet/wyt-prune.timer", "dest": "${CONFIG}/systemd/user/wyt-prune.timer", "group": "timers"},
-        {"src": "deploy/quadlet/backup.sh", "dest": "${CONFIG}/wyt/backup.sh", "group": "config", "mode": "0755"},
-        {"src": "deploy/quadlet/wyt.env.example", "dest": "${CONFIG}/wyt/wyt.env", "group": "config", "policy": "create-only", "mode": "0640"},
-        {"src": "deploy/quadlet/wyt-report.container", "dest": "${CONFIG}/containers/systemd/wyt-report.container", "group": "units", "optional": True},
+        {"src": "deploy/quadlet/wyt-web.container", "dest": "${UNITS}/wyt-web.container", "group": "units", "render": True},
+        {"src": "deploy/quadlet/wyt-prune.timer", "dest": "${TIMERS}/wyt-prune.timer", "group": "timers"},
+        {"src": "deploy/quadlet/backup.sh", "dest": "${APP}/backup.sh", "group": "config", "mode": "0755"},
+        {"src": "deploy/quadlet/wyt.env.example", "dest": "${APP}/wyt.env", "group": "config", "policy": "create-only", "mode": "0640"},
+        {"src": "deploy/quadlet/wyt-report.container", "dest": "${UNITS}/wyt-report.container", "group": "units", "optional": True},
     ],
 }
 FILES = {
@@ -214,10 +214,40 @@ check(rc == 0 and "new" in out and not (fresh / "containers").exists(), "--plan 
 rc, out = cli("--yes", "--ref", "v0.1.1")
 check(rc == 0 and (fresh / "containers/systemd/wyt-web.container").exists() and (fresh / "wyt/wyt.env").exists()
       and not (fresh / "containers/systemd/wyt-report.container").exists(), "--yes writes the default selection")
-check((fresh / "wyt/.deploy-state.json").exists(), "the deployed hashes are remembered")
+check((ROOT / ".deploy-state.json").exists(), "the deployed hashes are remembered")
 (fresh / "containers/systemd/wyt-web.container").write_text("local edit\n")
 current["tar"] = tarball(dict(FILES, **{"deploy/quadlet/wyt-web.container": b"[Container]\nImage=web:9\n"}))
 rc, out = cli("--yes", "--ref", "v0.1.1")
 check((fresh / "containers/systemd/wyt-web.container").read_text() == "local edit\n" and "EDITED" in out,
       "--yes does not overwrite a locally edited file")
+
+# --- chosen folders ---
+webunit = {"deploy/quadlet/wyt-web.container": b"[Container]\nEnvironmentFile=%E/wyt/wyt.env\nVolume=%h/wyt/client:/srv/client:ro\n"}
+current["tar"] = tarball(dict(FILES, **webunit))
+custom = ROOT / "custom"
+settings.write_text(json.dumps({"repo": "o/r", "token_file": str(tok)}))
+os.environ["XDG_CONFIG_HOME"] = str(custom / "xdg")
+os.environ["HOME"] = str(custom / "home")
+rc, out = cli("--yes", "--ref", "v0.1.1", "--units-dir", str(custom / "q"), "--timers-dir", str(custom / "t"),
+              "--config-dir", str(custom / "app"), "--client-dir", str(custom / "msi"), "--tool-dir", str(custom / "bin"), "--save")
+unit = custom / "q" / "wyt-web.container"
+check(rc == 0 and unit.exists() and (custom / "t" / "wyt-prune.timer").exists() and (custom / "app" / "backup.sh").exists()
+      and (custom / "app" / "wyt.env").exists(), "files go to the chosen folders")
+check(unit.read_text() == "[Container]\nEnvironmentFile=%s/wyt.env\nVolume=%s:/srv/client:ro\n" % (custom / "app", custom / "msi"),
+      "the unit points at the chosen config and client folders")
+check(not (custom / "xdg").exists() or not list((custom / "xdg").rglob("wyt-web.container")), "nothing is written to the default folders")
+saved = json.loads(settings.read_text())
+check(saved["units_dir"] == str(custom / "q") and saved["token_file"] == str(tok) and saved["repo"] == "o/r", "--save keeps the folders and the other settings")
+rc, out = cli("--plan", "--ref", "v0.1.1")
+check(rc == 0 and str(custom / "q" / "wyt-web.container") in out, "the saved folders are used next time")
+
+default_vars = wd.variables()
+unit_entry = wd.Entry("deploy/quadlet/wyt-web.container", "${UNITS}/wyt-web.container", render=True)
+raw = webunit["deploy/quadlet/wyt-web.container"]
+check(wd.render(unit_entry, raw, default_vars) == raw, "with the default folders a unit is identical to the repository")
+check(raises(lambda: wd.variables({"units_dir": "relative/path"}), "absolute"), "a relative folder is refused")
+check(raises(lambda: wd.variables({"config_dir": "/srv/my app"}), "absolute"), "a folder with a space is refused (it would break Volume= lines)")
+check(raises(lambda: wd.variables({"config_dir": "/srv/%h/x"}), "absolute"), "a systemd specifier in a folder is refused")
+check(wd.dir_warnings(default_vars) == [] and len(wd.dir_warnings(wd.variables({"units_dir": "/srv/quadlets"}))) == 1,
+      "a units folder Quadlet does not read is flagged")
 print("all passed")
