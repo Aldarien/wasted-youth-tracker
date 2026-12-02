@@ -9,6 +9,14 @@ await build({
 });
 
 await build({
+  entryPoints: ['resources/scripts/copy.js'],
+  outfile: 'public/assets/js/copy.js',
+  bundle: true,
+  minify: true,
+  legalComments: 'none',
+});
+
+await build({
   entryPoints: ['resources/styles/wasted.css'],
   outfile: 'public/assets/css/wasted.css',
   minify: true,

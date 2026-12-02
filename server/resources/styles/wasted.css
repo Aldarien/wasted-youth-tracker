@@ -1139,6 +1139,8 @@ form.form-inline { display: inline; }
 form.form-spaced { margin-top: 24px; }
 .alerts-panel { border-left: 6px solid #c0392b; }
 .token-code { font-size: 1.2em; word-break: break-all; }
+.copy-button { margin-left: 0.5rem; vertical-align: middle; }
+.copy-button[hidden] { display: none; }
 .client-download { margin: 16px 0; }
 .client-download .token-code { font-size: 0.9em; }
 .touch-link { display: inline-flex; align-items: center; min-height: 44px; }
