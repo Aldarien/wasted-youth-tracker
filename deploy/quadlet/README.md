@@ -135,9 +135,10 @@ them apart instead, one file per context:
 `wyt-deploy --split-env` moves the known settings of an existing `wyt.env` into those files
 (your comments and unknown lines stay, secrets are never moved, every changed file gets a backup,
 an existing `db.env` keeps its own lines) and saves the layout. Run `wyt-deploy` again afterwards:
-the units are rewritten with one `EnvironmentFile=` per context they read, and the optional
-contexts (email, ntfy, fetch) with a leading `-`, so a unit starts even before you create that
-file. To use other file names, set them in `deploy.json`; contexts you leave out stay in `wyt.env`:
+the units are rewritten with one `EnvironmentFile=` per context they read. Quadlet passes that
+value to `podman --env-file` as a path (the `-` prefix for "optional" is systemd `[Service]`
+syntax and breaks it), so every listed file must exist: the tool creates the missing ones empty
+(`email.env`, `ntfy.env`, `fetch-client.env`, `db.env`) and never overwrites an existing one. To use other file names, set them in `deploy.json`; contexts you leave out stay in `wyt.env`:
 
 ```json
 {"env_files": {"db": "db.env", "fetch": "client-fetch.env", "email": "mail.env"}}

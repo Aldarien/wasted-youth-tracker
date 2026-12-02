@@ -336,9 +336,24 @@ check(wd.render(alerts, raw_unit, wd.variables()) == raw_unit and wd.render(fetc
       "with the single wyt.env a unit is identical to the repository")
 split_vars = wd.variables(None, wd.env_files({"env_files": wd.SPLIT_FILES}))
 check(wd.render(alerts, raw_unit, split_vars) == b"[Container]\nEnvironmentFile=%E/wyt/wyt.env\nEnvironmentFile=%E/wyt/db.env\n"
-      b"EnvironmentFile=-%E/wyt/email.env\nEnvironmentFile=-%E/wyt/ntfy.env\nSecret=x\n", "split layout: one EnvironmentFile per context, optional ones with -")
-check(wd.render(fetchu, raw_unit, split_vars) == b"[Container]\nEnvironmentFile=%E/wyt/wyt.env\nEnvironmentFile=-%E/wyt/fetch-client.env\nSecret=x\n",
+      b"EnvironmentFile=%E/wyt/email.env\nEnvironmentFile=%E/wyt/ntfy.env\nSecret=x\n", "split layout: one EnvironmentFile per context, never with a - (Quadlet has no optional files)")
+check(wd.render(fetchu, raw_unit, split_vars) == b"[Container]\nEnvironmentFile=%E/wyt/wyt.env\nEnvironmentFile=%E/wyt/fetch-client.env\nSecret=x\n",
       "the fetch-client unit reads the app and fetch-client files")
+check(b"EnvironmentFile=-" not in wd.render(alerts, raw_unit, split_vars), "no unit line starts the path with a dash")
+# every listed file exists: the missing ones are created empty, create-only, and never overwritten
+real_entries = wd.parse_manifest((HERE / "manifest.json").read_text())
+env_extra, env_contents = wd.env_entries(real_entries, split_vars)
+check(sorted(Path(e.dest).name for e in env_extra) == ["db.env", "email.env", "fetch-client.env", "ntfy.env"] and all(e.policy == "create-only" for e in env_extra),
+      "the settings files the units list are created when missing (wyt.env has its own entry)")
+check(wd.env_entries(real_entries, wd.variables())[0] == [], "with the single wyt.env nothing extra is needed")
+edir = Path(tempfile.mkdtemp())
+eplan = wd.make_plan(env_extra, env_contents, {}, wd.variables({"config_dir": str(edir)}))
+email_item = next(i for i in eplan if i.path.name == "email.env")
+check(email_item.action == "new" and email_item.selected, "a missing settings file is planned as new and selected")
+email_item.path.parent.mkdir(parents=True, exist_ok=True)
+email_item.path.write_text("SMTP_HOST=mine\\n")
+eplan = wd.make_plan(env_extra, env_contents, {}, wd.variables({"config_dir": str(edir)}))
+check(next(i for i in eplan if i.path.name == "email.env").action == "keep", "an existing settings file is kept, never overwritten")
 mine = wd.env_files({"env_files": {"fetch": "client-fetch.env", "db": "db.env"}})
 check(mine["fetch"] == "client-fetch.env" and mine["app"] == "wyt.env" and mine["email"] == "wyt.env", "own file names for some contexts, the rest stay together")
 check(raises(lambda: wd.env_files({"env_files": {"nope": "x.env"}}), "contexts") and raises(lambda: wd.env_files({"env_files": {"db": "../db.env"}}), "contexts"),

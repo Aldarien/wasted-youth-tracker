@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Deployment
+- Fix: with one settings file per context `wyt-deploy` wrote `EnvironmentFile=-%E/wyt/email.env`
+  for the optional ones. Quadlet does not know the `-` prefix (it passes the path to
+  `podman --env-file`), so those units failed. The lines have no `-` now and the tool creates the
+  missing (empty) settings files instead. Run `wyt-deploy` again to rewrite the units.
+
 ## 0.1.3
 
 ### Deployment
