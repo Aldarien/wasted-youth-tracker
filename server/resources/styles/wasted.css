@@ -1472,3 +1472,8 @@ label,
 .tip:focus::after {
   opacity: 1;
 }
+
+/* The "how long" choice only applies to "Allow for a while": hide it for Block and Always allow. */
+.access-add:not(:has(select[name="ruleMode"] option[value="except"]:checked)) select[name="ruleMinutes"] {
+  display: none;
+}
