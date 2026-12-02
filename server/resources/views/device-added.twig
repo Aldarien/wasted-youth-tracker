@@ -8,13 +8,7 @@
         <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
     </head>
     <body>
-        <header class="app-header">
-            <div>
-                <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                <h1>Device added</h1>
-                <p class="subtitle">{{ deviceName ?: '(unnamed device)' }}{% if child %} - tracking {{ child }}{% endif %}</p>
-            </div>
-        </header>
+        {% include 'app-header.twig' with {title: 'Device added', subtitle: (deviceName ?: '(unnamed device)') ~ (child ? ' - tracking ' ~ child : ''), current: 'console'} %}
         <main id="main-content">
             <section class="welcome-panel">
                 <h2>Enrollment token</h2>

@@ -9,14 +9,7 @@
     </head>
     <body onload="setup()">
         <a class="skip-link" href="#main-content">Skip to content</a>
-        <header class="app-header">
-            <div>
-                <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                <h1>{{ child.id }}</h1>
-                <p class="subtitle"><a href="/">&larr; All children</a></p>
-            </div>
-            <nav class="header-links" aria-label="Reports"><a href="/alerts">Alerts</a> <a href="/report">Weekly report</a> <a href="/charts">Charts &amp; export</a></nav>
-        </header>
+        {% include 'app-header.twig' with {title: child.id, subtitle: 'Time limits, rules and settings', current: 'console'} %}
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
         {% set status = dashboard.children[child.id] %}
