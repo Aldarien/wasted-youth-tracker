@@ -30,5 +30,5 @@ Copy-Item -LiteralPath $exe -Destination $outFull -Force
 if ((Get-Item -LiteralPath $outFull).Length -le (Get-Item -LiteralPath $Msi).Length) {
     throw 'the launcher is not larger than the MSI: the MSI was not embedded'
 }
-& "$here\sign.ps1" $outFull
+& (Join-Path $here '..\..\installer\scripts\sign.ps1') $outFull
 Write-Host "Built $Output"
