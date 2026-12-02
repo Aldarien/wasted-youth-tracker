@@ -38,6 +38,9 @@ class PostIndex
         if (is_array($body) && isset($body['removeUser'])) {
             return '/'; // the child's page is gone
         }
+        if (is_array($body) && isset($body['renameUser']) && is_string($body['newName'] ?? null)) {
+            return '/children/' . rawurlencode(trim($body['newName'])); // the page moved with the name
+        }
         $path = parse_url($request->getHeaderLine('Referer'), PHP_URL_PATH);
         return is_string($path) && preg_match('#^/children/[^/?\#]+$#', $path) === 1 ? $path : '/';
     }

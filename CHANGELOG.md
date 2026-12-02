@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Server console
+- A child can be renamed (Technical settings on their page). History, limits, block and allow lists,
+  settings and Windows accounts move with the name; a name in use is refused.
+- The header folds into a Menu button on a narrower screen; the parent activity and recent window
+  feeds scroll and offer 10, 25 or 50 rows (the feed now returns up to 50 per child); the "Needs
+  attention" lines about unsorted apps can be dismissed for the day; the ignore and watch process
+  settings are explained next to the client settings.
+
 ### Deployment
 - `wyt-deploy` detects the container runtime (podman, docker or kubectl; or `--runtime`,
   `WYT_RUNTIME`, `"runtime"` in `deploy.json`) and says which it uses. Only podman is installed for;

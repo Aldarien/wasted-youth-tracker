@@ -23,4 +23,9 @@ interface UserRepositoryInterface
 
     public function updateAckedError(string $id, string $ackedError): void;
 
+    /**
+     * Moves a child, and every row that belongs to them, to another id. Run it inside a transaction.
+     */
+    public function rename(string $id, string $newId): void;
+
 }
