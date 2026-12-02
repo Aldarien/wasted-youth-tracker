@@ -288,6 +288,7 @@ database run only against a disposable test DB (never the dev DB).
 ### P5-4 Release process
 - P5-4.1 Docs for `release/<version>`: squash, tag, merge back (per the gitflow notes).
 - P5-4.2 CI job to build and publish a Docker image on tags.
+- [x] P5-4.4 Host unit that fetches the MSI from the private release into `CLIENT_MSI_DIR` (`deploy/quadlet/wyt-fetch-client.*`, `fetch-client.py`, token as a Podman secret, checksum verified; tested against a stub, never against GitHub).
 - [x] P5-4.3 CI job to attach the MSI to the release: `release` job of `client-msi.yml` on `client-vX.Y.Z` tags (MSI + sha256, notes from CHANGELOG.md; unsigned labelled). Never run yet.
 
 

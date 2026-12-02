@@ -1,0 +1,11 @@
+[Unit]
+Description=Wasted Youth Tracker - daily check for a new Windows client release
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+RandomizedDelaySec=15m
+Persistent=true
+Unit=wyt-fetch-client.service
+
+[Install]
+WantedBy=timers.target
