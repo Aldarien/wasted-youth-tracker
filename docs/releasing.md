@@ -32,29 +32,27 @@ as a single squashed commit on `master`, tagged `vX.Y.Z`.
    merged into `master` because of the squash; it is merged into `develop`).
 7. Push `master`, `develop` and the tag: `git push origin master develop v0.2.0`.
 
-## Docker image (CI)
+## What the tag does (CI)
 
-Pushing a tag matching `v*` triggers `.github/workflows/docker-image.yml`. It builds
-`server/Dockerfile` (context `server/`) and pushes to GHCR using the workflow's `GITHUB_TOKEN`
-(`packages: write`):
+Pushing the tag `vX.Y.Z` (step 7) runs `.github/workflows/release.yml`, one run for the whole
+release. `X.Y.Z` must equal `version` in `client-rs/Cargo.toml`, or the MSI build fails.
 
-- `ghcr.io/<owner>/wasted-youth-tracker:0.2.0`
-- `ghcr.io/<owner>/wasted-youth-tracker:0.2`
-- `ghcr.io/<owner>/wasted-youth-tracker:latest`
+1. **image** (`docker-image.yml`): builds `server/Dockerfile` (target `production`), checks it
+   with `server/scripts/verify-prod-image.sh` and publishes it to GHCR with the workflow's
+   `GITHUB_TOKEN`: `ghcr.io/<owner>/wasted-youth-tracker:X.Y.Z`, `:X.Y` and `:latest`.
+2. **msi** (`client-msi.yml`): builds the Windows installer; it is signed only if the secrets
+   `WINDOWS_SIGN_PFX_BASE64` and `WINDOWS_SIGN_PFX_PASSWORD` exist, otherwise it is UNSIGNED.
+3. **release**: creates the GitHub Release "X.Y.Z" with `wasted-youth-tracker-X.Y.Z.msi` and its
+   `.sha256` attached. The notes are the `## X.Y.Z` section of `CHANGELOG.md` (keep that
+   heading), the image to pull, and an "unsigned" notice when applicable. Running the workflow
+   again for the same tag replaces the files and notes.
 
-Note: the current `server/Dockerfile` only provides the PHP runtime (the compose setup mounts the
-source at `/app`); it does not copy application code. Extend it with `COPY` and
-`composer install --no-dev` before relying on the published image to run standalone.
-
-## Windows client release (MSI)
-
-The client has its own tag, `client-vX.Y.Z`, and its version must equal `version` in
-`client-rs/Cargo.toml` (the workflow fails otherwise). Pushing it runs `client-release.yml` (which calls `client-msi.yml`): build the
-MSI, then create a GitHub Release "Windows client X.Y.Z" with `wasted-youth-tracker-X.Y.Z.msi` and
-its `.sha256` attached; the notes are the `## X.Y.Z` section of `CHANGELOG.md` (keep that
-heading), plus an "unsigned" notice when no signing secrets are set. Copy the `.msi` into the
-server's `CLIENT_MSI_DIR` folder so parents can download it from the app. The release is only
-verified by running it once: push `client-v0.1.0` and check the Releases page.
+After it is green: make the GHCR package public the first time (or `podman login ghcr.io` on the
+host), pull the image and restart the Quadlet units (`deploy/quadlet/README.md`), and put the
+`.msi` in the server's `CLIENT_MSI_DIR` folder, by hand or with the `wyt-fetch-client` unit, so
+parents can download it from the app. If a step fails after the tag was pushed, fix it, merge the
+fix to `master` as a follow-up commit, move the tag (`git tag -fa vX.Y.Z`, `git push --force
+origin vX.Y.Z`) and the workflow runs again; nothing consumed the failed run.
 
 ## Dependency audit policy
 
