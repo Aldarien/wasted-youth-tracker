@@ -1509,3 +1509,23 @@ label,
   .access-switches { grid-template-columns: 1fr auto; }
   .access-switches .switch-label { grid-column: 1 / -1; }
 }
+
+/* A panel with a single block of content (alerts, report, device pages) uses the whole width
+   instead of leaving the second grid column empty. */
+.welcome-panel:has(> :only-child) {
+  display: block;
+}
+.welcome-panel:has(> :only-child) p:not(.eyebrow) {
+  max-width: none;
+}
+.welcome-panel:has(> :only-child) .config-table td:first-child {
+  white-space: nowrap;
+}
+.welcome-panel:has(> :only-child) .config-table td:last-child {
+  white-space: nowrap;
+  text-align: right;
+}
+.welcome-panel:has(> :only-child) .config-table td:last-child form {
+  display: inline-flex;
+  margin: 0 0 0 6px;
+}
