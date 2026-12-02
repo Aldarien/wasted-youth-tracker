@@ -497,4 +497,15 @@ rc, out = cli2("--set", "SMTP_HOST=mail.example")
 check(rc == 0 and "SMTP_HOST=mail.example" in (sdir / "email.env").read_text(), "--set uses the remembered layout")
 rc, out = cli2("--env-show")
 check("db.env" in out and "email.env" in out and "mail.example" in out, "--env-show names the file of each setting")
+# the units run the version that was deployed: Image= :latest becomes :X.Y.Z for a release
+app_unit = b"[Container]\nImage=ghcr.io/aldarien/wasted-youth-tracker:latest\nExec=x\n"
+other_unit = b"[Container]\nImage=docker.io/library/mysql:8.0\n"
+mig = wd.Entry("deploy/quadlet/wyt-migrate.container", "${UNITS}/wyt-migrate.container", render=True)
+check(wd.render(mig, app_unit, default_vars, "v0.1.5") == b"[Container]\nImage=ghcr.io/aldarien/wasted-youth-tracker:0.1.5\nExec=x\n", "a release pins the image tag")
+check(wd.render(mig, app_unit, default_vars, "master") == app_unit and wd.render(mig, app_unit, default_vars) == app_unit, "a branch or no ref keeps :latest")
+check(wd.render(mig, other_unit, default_vars, "v0.1.5") == other_unit, "other images are not touched")
+plain_entry = wd.Entry("deploy/quadlet/wyt-migrate.container", "${UNITS}/wyt-migrate.container")
+check(b":0.1.5" in wd.render(plain_entry, app_unit, default_vars, "v0.1.5"), "pinned even when the entry has nothing else to render")
+check(wd.images_to_pull(wd.make_plan([mig], {mig.src: app_unit}, {}, default_vars, "v0.1.5"), "Aldarien/wasted-youth-tracker", "v0.1.5") == ["ghcr.io/aldarien/wasted-youth-tracker:0.1.5"], "the pull asks for the pinned tag")
+
 print("all passed")

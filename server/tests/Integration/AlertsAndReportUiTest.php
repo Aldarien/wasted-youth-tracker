@@ -53,7 +53,7 @@ final class AlertsAndReportUiTest extends WebTestCase
         $this->assertStringContainsString('class="toast"', $html);
         $this->assertStringContainsString('class="toast-close"', $html);
         $this->assertStringContainsString('href="/alerts"', $html);
-        $this->assertStringContainsString('<script src="/assets/js/toasts.js"></script>', $html);
+        $this->assertStringContainsString('/assets/js/toasts.js?v=', $html);
     }
 
     public function testBannerEscapesMessages(): void

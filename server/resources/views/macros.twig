@@ -1,0 +1,2 @@
+{# A small "?" that explains a setting on hover or keyboard focus (no script). #}
+{% macro tip(text) %}<span class="tip" tabindex="0" role="note" aria-label="{{ text }}" data-tip="{{ text }}">?</span>{% endmacro %}

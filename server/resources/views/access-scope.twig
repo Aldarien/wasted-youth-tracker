@@ -1,15 +1,16 @@
+{% import 'macros.twig' as ui %}
 {# One block and allow list. Expects `scope` (see GetIndex::accessScopes). #}
             <section class="access-scope" aria-labelledby="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">
                 <h3 id="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">{{ scope.id == '' ? 'Everyone' : scope.label }}</h3>
                 {% if scope.id == '' %}<p class="help-text">These apply to every child, in addition to the child's own entries.</p>{% endif %}
 
                 <div class="access-switches">
-                    {% for flag in [{key: 'only_allowed_sites', on: scope.only_allowed_sites, label: 'Only allow sites on the allowed list'}, {key: 'only_allowed_apps', on: scope.only_allowed_apps, label: 'Only allow programs on the allowed list'}] %}
+                    {% for flag in [{key: 'only_allowed_sites', on: scope.only_allowed_sites, label: 'Only allow sites on the allowed list', help: 'When on, every site that is not on the allowed list is closed, even if it is not blocked.'}, {key: 'only_allowed_apps', on: scope.only_allowed_apps, label: 'Only allow programs on the allowed list', help: 'When on, every program that is not on the allowed list is closed, even if it is not blocked.'}] %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ flag.key }}">
                             <input type="hidden" name="configValue" value="true">
-                            <span>{{ flag.label }}: <strong>{{ flag.on ? 'on' : 'off' }}</strong></span>
+                            <span>{{ flag.label }}: <strong>{{ flag.on ? 'on' : 'off' }}</strong>{{ ui.tip(flag.help) }}</span>
                             {% if flag.on %}
                                 <input type="submit" name="{{ scope.id == '' ? 'clearGlobalConfig' : 'clearUserConfig' }}" value="Turn off"
                                     onclick="return submitWithUiState(this);">
@@ -22,11 +23,11 @@
                 </div>
 
                 <div class="access-switches">
-                    {% for act in [{key: 'time_up_action', now: scope.time_up, label: 'When the time is up', options: {none: 'close windows only', lock: 'lock the PC', logoff: 'log the child off'}}, {key: 'return_action', now: scope.on_return, label: 'When the child signs in again after that', options: {none: 'nothing special', lock: 'lock the PC', logoff: 'log off again', shutdown: 'shut the PC down'}}] %}
+                    {% for act in [{key: 'time_up_action', now: scope.time_up, label: 'When the time is up', help: 'What happens to the session when the time of the day is used up. Windows are always closed.', options: {none: 'close windows only', lock: 'lock the PC', logoff: 'log the child off'}}, {key: 'return_action', now: scope.on_return, label: 'When the child signs in again after that', help: 'What happens when the account signs in again after the time was already used up.', options: {none: 'nothing special', lock: 'lock the PC', logoff: 'log off again', shutdown: 'shut the PC down'}}] %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ act.key }}">
-                            <label>{{ act.label }}:
+                            <label>{{ act.label }}:{{ ui.tip(act.help) }}
                                 <select name="configValue">
                                     {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
                                 </select>
@@ -38,7 +39,7 @@
                 </div>
 
                 <table class="config-table">
-                    <thead><tr><th>List</th><th>Entry</th><th></th></tr></thead>
+                    <thead><tr><th>List{{ ui.tip("Blocked: closed after 5 seconds. Always allowed: never closed and never counted against a limit. Allowed for now: lifts a block until the time shown.") }}</th><th>Entry</th><th></th></tr></thead>
                     <tbody>
                     {% set labels = {block_site: 'Blocked site', allow_site: 'Always allowed site', block_app: 'Blocked program', allow_app: 'Always allowed program', except_site: 'Allowed for now: site', except_app: 'Allowed for now: program'} %}
                     {% set shown = 0 %}
@@ -65,12 +66,12 @@
 
                 <form method="post" class="form-inline">{{ csrf_field() }}
                     <input type="hidden" name="accessScope" value="{{ scope.id }}">
-                    <select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
+                    {{ ui.tip("Block closes it. Always allow never closes it. Allow for a while lifts a block for the time chosen next to it.") }}<select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
                     <select name="ruleMinutes" aria-label="How long (only for 'Allow for a while')">
                         {% for m, text in {15: '15 minutes', 30: '30 minutes', 60: '1 hour', 120: '2 hours', 480: '8 hours'} %}<option value="{{ m }}">{{ text }}</option>{% endfor %}
                     </select>
                     <select name="ruleKind" aria-label="Site or program"><option value="site">site</option><option value="app">program</option></select>
-                    <input type="text" name="rulePattern" placeholder="youtube.com or spotify.exe" aria-label="Site address or program name" required>
+                    <input type="text" name="rulePattern" placeholder="youtube.com or spotify.exe" aria-label="Site address or program name" required>{{ ui.tip("A site (youtube.com, or part of one: youtube.com/shorts) or a program file name (spotify.exe).") }}
                     <input type="submit" name="addAccessRule" value="Add" onclick="return submitWithUiState(this);">
                 </form>
             </section>
