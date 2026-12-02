@@ -131,11 +131,27 @@ def variables(dirs=None, files=None):
     return v
 
 
-def render(entry, data, vars_):
+PIN = re.compile(rb"^(Image=ghcr\.io/[A-Za-z0-9_./-]+/wasted-youth-tracker):latest[ \t]*$", re.M)
+
+
+def pin_image(data, ref):
+    """`Image=ghcr.io/<owner>/wasted-youth-tracker:latest` becomes `:X.Y.Z` for a release `vX.Y.Z`, so
+    the units run exactly the version that was deployed (and `podman pull` of that tag is what they
+    start). Quadlet does not expand variables in Image=, so the tag is written into the unit. Any
+    other ref (a branch) and any other image line is left as it is."""
+    m = re.fullmatch(r"v(\d+\.\d+\.\d+)", ref or "")
+    if not m:
+        return data
+    return PIN.sub(lambda g: g.group(1) + b":" + m.group(1).encode(), data)
+
+
+def render(entry, data, vars_, ref=None):
     """Units keep their systemd specifiers (%E, %h) exactly as in the repository. The only change is
     the EnvironmentFile= line, which becomes one line per settings file the unit reads. No `-` prefix:
     that is systemd's [Service] syntax, Quadlet hands the [Container] value to `podman --env-file`
     as a path, so every listed file has to exist (env_entries creates the missing ones, empty)."""
+    if entry.dest.endswith(".container"):
+        data = pin_image(data, ref)
     if not entry.render:
         return data
     if entry.env:
@@ -231,13 +247,13 @@ def env_entries(entries, vars_):
     return out, contents
 
 
-def make_plan(entries, contents, state, vars_):
+def make_plan(entries, contents, state, vars_, ref=None):
     """contents: src -> bytes from the archive. state: dest -> sha256 of what we installed last."""
     items = []
     for e in entries:
         if e.src not in contents:
             raise DeployError("%s is listed in the manifest but not in this version" % e.src)
-        path, data = expand(e.dest, vars_), render(e, contents[e.src], vars_)
+        path, data = expand(e.dest, vars_), render(e, contents[e.src], vars_, ref)
         if not path.exists():
             action, note = "new", ""
         else:
@@ -1541,7 +1557,7 @@ def main(argv=None):
             entries, contents = cache[r]
             extra, extra_contents = local_entries(settings, entries)
             envs, env_contents = env_entries(entries, ctx["vars"])
-            plan = make_plan(entries + envs + extra, dict(contents, **env_contents, **extra_contents), state, ctx["vars"])
+            plan = make_plan(entries + envs + extra, dict(contents, **env_contents, **extra_contents), state, ctx["vars"], r)
             return plan + found_dropins(plan)
 
         def repath(new_dirs):
