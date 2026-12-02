@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "Read by deploy/wyt-deploy.py on the server: which repository file goes where. dest starts with ${UNITS}, ${TIMERS}, ${APP} (config files) or ${TOOL}; the user sets those folders (deploy.json or the command line). render: replace the default folders inside the unit (%E/wyt, %h/wyt/client) by the chosen ones. policy: managed = keep in step with the repository (a locally edited file is a conflict, never overwritten silently); create-only = copy once, never touch again (your settings). optional = not selected by default. group is only a label in the list.",
+  "comment": "Read by deploy/wyt-deploy.py on the server: which repository file goes where. dest starts with ${UNITS}, ${TIMERS}, ${APP} (config files) or ${TOOL}; the user sets those folders (deploy.json or the command line). env: the settings contexts (app, db, email, ntfy, fetch) a unit reads, rendered as EnvironmentFile lines for the chosen env_files layout. render: replace the default folders inside the unit (%E/wyt, %h/wyt/client) by the chosen ones. policy: managed = keep in step with the repository (a locally edited file is a conflict, never overwritten silently); create-only = copy once, never touch again (your settings). optional = not selected by default. group is only a label in the list.",
   "files": [
     {"src": "deploy/wyt-deploy.py", "dest": "${TOOL}/wyt-deploy", "group": "tool", "mode": "0755", "policy": "managed"},
 
@@ -9,15 +9,15 @@
     {"src": "deploy/quadlet/wyt-public.volume", "dest": "${UNITS}/wyt-public.volume", "group": "units", "policy": "managed", "render": true},
     {"src": "deploy/quadlet/wyt-backup.volume", "dest": "${UNITS}/wyt-backup.volume", "group": "units", "policy": "managed", "render": true},
     {"src": "deploy/quadlet/wyt-db.container", "dest": "${UNITS}/wyt-db.container", "group": "units", "policy": "managed", "render": true, "optional": true},
-    {"src": "deploy/quadlet/wyt-migrate.container", "dest": "${UNITS}/wyt-migrate.container", "group": "units", "policy": "managed", "render": true},
+    {"src": "deploy/quadlet/wyt-migrate.container", "dest": "${UNITS}/wyt-migrate.container", "group": "units", "policy": "managed", "render": true, "env": ["app", "db"]},
     {"src": "deploy/quadlet/wyt-assets.container", "dest": "${UNITS}/wyt-assets.container", "group": "units", "policy": "managed", "render": true},
-    {"src": "deploy/quadlet/wyt-php.container", "dest": "${UNITS}/wyt-php.container", "group": "units", "policy": "managed", "render": true},
+    {"src": "deploy/quadlet/wyt-php.container", "dest": "${UNITS}/wyt-php.container", "group": "units", "policy": "managed", "render": true, "env": ["app", "db"]},
     {"src": "deploy/quadlet/wyt-web.container", "dest": "${UNITS}/wyt-web.container", "group": "units", "policy": "managed", "render": true},
-    {"src": "deploy/quadlet/wyt-prune.container", "dest": "${UNITS}/wyt-prune.container", "group": "units", "policy": "managed", "render": true},
+    {"src": "deploy/quadlet/wyt-prune.container", "dest": "${UNITS}/wyt-prune.container", "group": "units", "policy": "managed", "render": true, "env": ["app", "db"]},
     {"src": "deploy/quadlet/wyt-backup.container", "dest": "${UNITS}/wyt-backup.container", "group": "units", "policy": "managed", "render": true},
-    {"src": "deploy/quadlet/wyt-alerts.container", "dest": "${UNITS}/wyt-alerts.container", "group": "units", "policy": "managed", "render": true},
-    {"src": "deploy/quadlet/wyt-report.container", "dest": "${UNITS}/wyt-report.container", "group": "units", "policy": "managed", "render": true, "optional": true},
-    {"src": "deploy/quadlet/wyt-fetch-client.container", "dest": "${UNITS}/wyt-fetch-client.container", "group": "units", "policy": "managed", "render": true, "optional": true},
+    {"src": "deploy/quadlet/wyt-alerts.container", "dest": "${UNITS}/wyt-alerts.container", "group": "units", "policy": "managed", "render": true, "env": ["app", "db", "email", "ntfy"]},
+    {"src": "deploy/quadlet/wyt-report.container", "dest": "${UNITS}/wyt-report.container", "group": "units", "policy": "managed", "render": true, "env": ["app", "db", "email", "ntfy"], "optional": true},
+    {"src": "deploy/quadlet/wyt-fetch-client.container", "dest": "${UNITS}/wyt-fetch-client.container", "group": "units", "policy": "managed", "render": true, "env": ["app", "fetch"], "optional": true},
 
     {"src": "deploy/quadlet/wyt-prune.timer", "dest": "${TIMERS}/wyt-prune.timer", "group": "timers", "policy": "managed"},
     {"src": "deploy/quadlet/wyt-backup.timer", "dest": "${TIMERS}/wyt-backup.timer", "group": "timers", "policy": "managed"},

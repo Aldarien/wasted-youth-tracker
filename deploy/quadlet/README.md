@@ -112,6 +112,32 @@ Enter asks for the value without showing it and stores it as a Podman secret (`w
 `wyt-deploy --set FORCE_HTTPS=true --set MAIL_TO=a@example.org` (an empty value unsets). Restart
 the units that read the file afterwards (`systemctl --user restart wyt-php wyt-migrate`).
 
+**One settings file per context.** By default every setting lives in `wyt.env`. You can keep
+them apart instead, one file per context:
+
+| Context | Default file | Settings | Read by |
+|---|---|---|---|
+| `app` | `wyt.env` | web, login, logging, client folder (and anything unknown) | every application unit |
+| `db` | `db.env` | `DB_HOST`, `DB_NAME`, `DB_USER` | php, migrate, prune, alerts, report |
+| `email` | `email.env` | `SMTP_*`, `MAIL_*` | alerts, report |
+| `ntfy` | `ntfy.env` | `NTFY_*` | alerts, report |
+| `fetch` | `fetch-client.env` | `GITHUB_REPO` | fetch-client |
+
+`wyt-deploy --split-env` moves the known settings of an existing `wyt.env` into those files
+(your comments and unknown lines stay, secrets are never moved, every changed file gets a backup,
+an existing `db.env` keeps its own lines) and saves the layout. Run `wyt-deploy` again afterwards:
+the units are rewritten with one `EnvironmentFile=` per context they read, and the optional
+contexts (email, ntfy, fetch) with a leading `-`, so a unit starts even before you create that
+file. To use other file names, set them in `deploy.json`; contexts you leave out stay in `wyt.env`:
+
+```json
+{"env_files": {"db": "db.env", "fetch": "client-fetch.env", "email": "mail.env"}}
+```
+
+The `e` screen and `--set` / `--env-show` follow the layout: each setting is read from and written
+to the file of its context (a missing file is created with mode 0640), and the screen shows the
+file name per row. With the single `wyt.env` the units are identical to the repository's.
+
 Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
 systemd, restart the changed units that are running, and pull the matching image
 (`ghcr.io/<owner>/wasted-youth-tracker:<version>`). Your local edits belong in drop-ins
