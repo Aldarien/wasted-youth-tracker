@@ -1642,3 +1642,33 @@ label,
   border-color: #fff;
   color: #1d2a52;
 }
+
+/* Time range: a row of joined buttons (they are links: each loads the page for that range). */
+.chart-ranges {
+  display: inline-flex;
+  gap: 0;
+  margin: 0 0 12px;
+  border: 1px solid #cbd3df;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.chart-ranges a {
+  min-height: 40px;
+  padding: 0 16px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  border-right: 1px solid #cbd3df;
+}
+.chart-ranges a:last-child {
+  border-right: 0;
+}
+.chart-ranges a:hover {
+  background: #f1f3f8;
+}
+.chart-ranges a[aria-current="true"] {
+  background: var(--primary);
+  color: #fff;
+}
