@@ -62,6 +62,22 @@ you want to use it instead of port-forward.)
 The web UI has no login of its own yet: protect the Ingress (for example with ingress-nginx
 basic-auth annotations) until the parent login (P1-1) is available and enabled.
 
+## Windows client download (optional, off by default)
+
+Enable the component from your overlay to let parents download the installer from the app:
+
+```yaml
+components:
+  - ../../components/client-msi   # PVC wyt-client mounted read-only at /srv/client, CLIENT_MSI_DIR set
+```
+
+The server never fetches the installer. Copy the file from the CI artifact
+`wasted-youth-tracker-msi-UNSIGNED` into the PVC with a throwaway pod, e.g.
+`kubectl -n wyt run msi-copy --image=busybox --overrides='<pod mounting claim wyt-client>' -- sleep 600`
+then `kubectl -n wyt cp wasted-youth-tracker-X.Y.Z.msi msi-copy:/client/` and delete the pod
+(the PVC is `ReadWriteOnce`: scale `wyt` to 0 first if it is scheduled on another node). Rendered
+with `kubectl kustomize`, not applied on a cluster.
+
 ## Limits and follow-ups
 
 - **Replicas.** Sessions are in the database (`SESSION_DRIVER=database`), so `replicas` can be raised;
