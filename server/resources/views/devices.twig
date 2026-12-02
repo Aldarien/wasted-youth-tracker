@@ -11,6 +11,19 @@
     </select>
     <input type="submit" value="Add device">
 </form>
+{% if clientPackage %}
+    <section class="client-download" aria-labelledby="client-download-title">
+        <h4 id="client-download-title">Windows client</h4>
+        <p><a class="touch-link" id="client-download-link" href="/downloads/windows-client" download>Download {{ clientPackage.fileName }}</a>
+            ({% if clientPackage.version %}version {{ clientPackage.version }}, {% endif %}{{ clientPackage.sizeMb }} MB,
+            {{ clientPackage.modifiedAt|date('Y-m-d') }})</p>
+        <p class="help-text">On the child's PC run it as administrator, then enter this server's address and the
+            enrollment token shown after you add the device. This installer is <strong>unsigned</strong>: Windows
+            shows an unknown-publisher warning, which is expected.</p>
+        <p class="help-text">SHA-256, to verify your copy (<code>Get-FileHash &lt;file&gt;</code> in PowerShell):
+            <code id="client-sha256" class="token-code">{{ clientPackage.sha256 }}</code></p>
+    </section>
+{% endif %}
 {% if devices %}
     <table class="config-table">
         <tr><th>Name</th><th>Status</th><th>Last seen</th><th></th></tr>

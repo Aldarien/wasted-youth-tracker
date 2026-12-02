@@ -52,6 +52,8 @@ return static function (App $app) {
     $adminRoute($app->get('/report', \Zieren\WYT\Application\Action\GetReportAction::class));
     $adminRoute($csrf($app->get('/alerts', \Zieren\WYT\Application\Action\GetAlertsAction::class)));
     $adminRoute($csrf($app->post('/alerts', \Zieren\WYT\Application\Action\PostAlertsAction::class)));
+    // Windows installer from CLIENT_MSI_DIR (no CSRF: a read-only GET that changes nothing).
+    $adminRoute($app->get('/downloads/windows-client', \Zieren\WYT\Application\Action\GetClientDownloadAction::class));
     $app->get('/config', GetConfigAction::class);
     $app->post('/rx', PostRxAction::class);
     if ($sessionAuth) {

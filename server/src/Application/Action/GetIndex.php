@@ -6,6 +6,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\Service\ClientConfigService;
+use Zieren\WYT\Application\Service\ClientPackageService;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
 use Zieren\WYT\Domain\Audit\AuditLogQuery;
 use Zieren\WYT\Application\ViewModel\DeviceView;
@@ -27,7 +28,8 @@ class GetIndex
         private readonly ?AuditLogQuery $auditLog = null,
         private readonly ?DeviceRepositoryInterface $devices = null,
         private readonly ?DeviceAccountRepositoryInterface $deviceAccounts = null,
-        private readonly ?UninstallCodeRepositoryInterface $uninstallCodes = null
+        private readonly ?UninstallCodeRepositoryInterface $uninstallCodes = null,
+        private readonly ?ClientPackageService $clientPackages = null
     ) {
     }
 
@@ -41,6 +43,7 @@ class GetIndex
                 'clientSettings' => $this->clientConfigService?->getClientSettings(),
                 'auditEntries' => $this->auditLog?->latest(50) ?? [],
                 'devices' => $devices = $this->deviceViews(),
+                'clientPackage' => $this->clientPackages?->latest()?->toArray(),
                 'unassignedAccounts' => $this->unassignedAccounts($devices),
                 'unassignedDailyMinutes' => $this->clientConfigService === null
                     ? null

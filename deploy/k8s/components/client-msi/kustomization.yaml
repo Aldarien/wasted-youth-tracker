@@ -1,0 +1,31 @@
+# Optional component (off by default): offer the Windows client for download in the parent UI.
+# Enable it from an overlay with
+#   components:
+#     - ../../components/client-msi
+# then copy the installer into the PVC (deploy/k8s/README.md, "Windows client download").
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - pvc-client.yaml
+
+configMapGenerator:
+  - name: wyt-config
+    behavior: merge
+    literals:
+      - CLIENT_MSI_DIR=/srv/client
+
+patches:
+  - target:
+      kind: Deployment
+      name: wyt
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: client-msi
+          persistentVolumeClaim: { claimName: wyt-client, readOnly: true }
+      # php is the first container in the base Deployment.
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: { name: client-msi, mountPath: /srv/client, readOnly: true }

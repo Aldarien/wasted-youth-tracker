@@ -66,6 +66,27 @@ systemctl --user status wyt-web wyt-php wyt-db
 
 Put the TLS reverse proxy in front as described in `docs/tls-lan.md` and keep `FORCE_HTTPS=true`.
 
+## Offering the Windows client
+
+The server never downloads or builds the installer (the repository is private and CI artifacts need
+a token); you put the file on the host and the app offers the newest one to logged-in parents, on
+the devices tab, with its SHA-256 and an "unsigned installer" hint.
+
+`wyt-php.container` mounts `~/wyt/client` read-only at `/srv/client` and `wyt.env.example` sets
+`CLIENT_MSI_DIR=/srv/client` (the unit creates the folder on start). To publish a build:
+
+1. In GitHub Actions open the run that built the client and download the artifact
+   `wasted-youth-tracker-msi-UNSIGNED` (a zip with `wasted-youth-tracker-X.Y.Z.msi`); unzip it.
+2. Copy the `.msi` to the host: `scp wasted-youth-tracker-0.1.1.msi host:wyt/client/`.
+   It must be world-readable (`chmod 644`); no restart is needed.
+3. Open the devices tab as a parent: the card shows file name, version, size and SHA-256. Compare
+   the hash with `sha256sum` on the host.
+
+The version is read from the file name (`...-X.Y.Z.msi`); with several files the highest version
+wins (file date if names carry no version). Remove old files when you like. Without a file, or
+without `CLIENT_MSI_DIR`, no card is shown and the download URL answers 404. To switch the feature
+off delete `CLIENT_MSI_DIR` from the env file and the `Volume=` line from `wyt-php.container`.
+
 ## Upgrade and rollback
 
 ```sh
