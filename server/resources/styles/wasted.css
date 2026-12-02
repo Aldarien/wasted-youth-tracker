@@ -1635,3 +1635,10 @@ label,
   .feed-row { grid-template-columns: 3.5rem minmax(0, 1fr); }
   .feed-meta, .feed-sort { grid-column: 2; justify-self: start; }
 }
+
+/* The page you are on is marked in the header navigation. */
+.header-links a[aria-current="page"] {
+  background: #fff;
+  border-color: #fff;
+  color: #1d2a52;
+}

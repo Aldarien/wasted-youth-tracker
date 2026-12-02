@@ -9,16 +9,7 @@
     </head>
     <body onload="setup()">
         <a class="skip-link" href="#main-content">Skip to content</a>
-        <header class="app-header">
-            <div>
-                <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                <h1>Admin console</h1>
-                <p class="subtitle">Set up one user at a time, then add limits and rules as you need them.</p>
-            </div>
-            <nav class="header-links" aria-label="Reports"><a href="/alerts">Alerts{% if alertBanner is defined and alertBanner.alerts %} ({{ alertBanner.alerts|length }}){% endif %}</a> <a href="/report">Weekly report</a> <a href="/charts">Charts &amp; export</a> <a href="/suggestions">Rule suggestions</a></nav>
-            <span class="status-pill"><span></span>System online</span>
-            {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
-        </header>
+        {% include 'app-header.twig' with {title: 'Admin console', subtitle: 'Set up one child at a time, then add limits and rules as you need them.', current: 'console'} %}
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
         <section class="welcome-panel">
