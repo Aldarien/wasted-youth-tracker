@@ -25,10 +25,15 @@ function setup() {
   setupAutoRefresh();
 }
 const TAB_KEY = "wyt.tab";
+// A child's page has tabs of its own, remembered apart from the console's.
+function tabKey() {
+  const path = typeof location !== "undefined" && location.pathname ? location.pathname : "/";
+  return path.indexOf("/children/") === 0 ? TAB_KEY + path : TAB_KEY;
+}
 function rememberTab(id) {
   try {
     if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem(TAB_KEY, id);
+      sessionStorage.setItem(tabKey(), id);
     }
   } catch (e) {
     // storage can be blocked; the page then simply opens on its default tab
@@ -36,7 +41,7 @@ function rememberTab(id) {
 }
 function recalledTab() {
   try {
-    return typeof sessionStorage !== "undefined" ? sessionStorage.getItem(TAB_KEY) : null;
+    return typeof sessionStorage !== "undefined" ? sessionStorage.getItem(tabKey()) : null;
   } catch (e) {
     return null;
   }
@@ -219,7 +224,11 @@ function setupAutoRefresh() {
     }
     const activeTab = document.querySelector('.section-tab[aria-selected="true"]');
     const focused = document.activeElement;
-    const typing = focused && (focused.tagName === 'INPUT' || focused.tagName === 'SELECT' || focused.tagName === 'TEXTAREA' || focused.tagName === 'BUTTON');
+    // An open "sort or block" box would vanish with the reload.
+    if (document.querySelector('.sort-popover:popover-open')) {
+      return;
+    }
+    const typing = focused &&(focused.tagName === 'INPUT' || focused.tagName === 'SELECT' || focused.tagName === 'TEXTAREA' || focused.tagName === 'BUTTON');
     if (activeTab && activeTab.dataset.tab === 'dashboard' && !typing) {
       location.reload();
     }

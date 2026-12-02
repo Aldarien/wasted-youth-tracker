@@ -10,7 +10,8 @@
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ flag.key }}">
                             <input type="hidden" name="configValue" value="true">
-                            <span>{{ flag.label }}: <strong>{{ flag.on ? 'on' : 'off' }}</strong>{{ ui.tip(flag.help) }}</span>
+                            <span class="switch-label">{{ flag.label }}{{ ui.tip(flag.help) }}</span>
+                            <strong class="switch-value">{{ flag.on ? 'On' : 'Off' }}</strong>
                             {% if flag.on %}
                                 <input type="submit" name="{{ scope.id == '' ? 'clearGlobalConfig' : 'clearUserConfig' }}" value="Turn off"
                                     onclick="return submitWithUiState(this);">
@@ -20,18 +21,14 @@
                             {% endif %}
                         </form>
                     {% endfor %}
-                </div>
-
-                <div class="access-switches">
                     {% for act in [{key: 'time_up_action', now: scope.time_up, label: 'When the time is up', help: 'What happens to the session when the time of the day is used up. Windows are always closed.', options: {none: 'close windows only', lock: 'lock the PC', logoff: 'log the child off'}}, {key: 'return_action', now: scope.on_return, label: 'When the child signs in again after that', help: 'What happens when the account signs in again after the time was already used up.', options: {none: 'nothing special', lock: 'lock the PC', logoff: 'log off again', shutdown: 'shut the PC down'}}] %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ act.key }}">
-                            <label>{{ act.label }}:{{ ui.tip(act.help) }}
-                                <select name="configValue">
-                                    {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
-                                </select>
-                            </label>
+                            <span class="switch-label">{{ act.label }}{{ ui.tip(act.help) }}</span>
+                            <select name="configValue" aria-label="{{ act.label }}">
+                                {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
+                            </select>
                             <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="Save"
                                 onclick="return submitWithUiState(this);">
                         </form>
@@ -64,9 +61,9 @@
                     </tbody>
                 </table>
 
-                <form method="post" class="form-inline">{{ csrf_field() }}
+                <form method="post" class="form-inline access-add">{{ csrf_field() }}
                     <input type="hidden" name="accessScope" value="{{ scope.id }}">
-                    {{ ui.tip("Block closes it. Always allow never closes it. Allow for a while lifts a block for the time chosen next to it.") }}<select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
+                    {{ ui.tip("Block closes it. Always allow never closes it. Allow for a while lifts a block for a time you choose; the time only appears for that option.") }}<select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
                     <select name="ruleMinutes" aria-label="How long (only for 'Allow for a while')">
                         {% for m, text in {15: '15 minutes', 30: '30 minutes', 60: '1 hour', 120: '2 hours', 480: '8 hours'} %}<option value="{{ m }}">{{ text }}</option>{% endfor %}
                     </select>

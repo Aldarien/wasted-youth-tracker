@@ -40,6 +40,8 @@ return static function (App $app) {
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->get('/children/{id}', \Zieren\WYT\Application\Action\GetChildAction::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
+    // The forms on a child's page have no action, so the browser posts them to the page itself.
+    $adminRoute($csrf($app->post('/children/{id}', PostIndex::class)));
     $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
     // P3-12.6: the one-time code that lets a device's Windows client be uninstalled.
     $adminRoute($csrf($app->post(

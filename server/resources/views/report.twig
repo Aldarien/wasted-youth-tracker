@@ -7,13 +7,7 @@
         <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
     </head>
     <body>
-        <header class="app-header">
-            <div>
-                <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                <h1>Weekly report</h1>
-                <p class="subtitle"><a href="/">Admin console</a> &middot; <a href="/alerts">Alerts</a></p>
-            </div>
-        </header>
+        {% include 'app-header.twig' with {title: 'Weekly report', subtitle: '', current: 'report'} %}
         <main id="main-content">
             {% include 'alerts-banner.twig' %}
             <section class="welcome-panel"><div>{% include 'report-body.twig' %}</div></section>

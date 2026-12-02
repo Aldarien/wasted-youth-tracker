@@ -9,16 +9,7 @@
     </head>
     <body onload="setup()">
         <a class="skip-link" href="#main-content">Skip to content</a>
-        <header class="app-header">
-            <div>
-                <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                <h1>Admin console</h1>
-                <p class="subtitle">Set up one user at a time, then add limits and rules as you need them.</p>
-            </div>
-            <nav class="header-links" aria-label="Reports"><a href="/alerts">Alerts{% if alertBanner is defined and alertBanner.alerts %} ({{ alertBanner.alerts|length }}){% endif %}</a> <a href="/report">Weekly report</a> <a href="/charts">Charts &amp; export</a> <a href="/suggestions">Rule suggestions</a></nav>
-            <span class="status-pill"><span></span>System online</span>
-            {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
-        </header>
+        {% include 'app-header.twig' with {title: 'Admin console', subtitle: 'Set up one child at a time, then add limits and rules as you need them.', current: 'console'} %}
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
         <section class="welcome-panel">
@@ -98,7 +89,7 @@
                     {% endfor %}
                 {% endfor %}
                 {% for row in dashboard.unclassified|slice(0, 5) %}
-                    <li class="attention-rule"><strong>{{ row.user }}</strong> has an unclassified title: <code>{{ row.title }}</code> ({{ row.seconds // 60 }} min)</li>
+                    <li class="attention-rule"><strong>{{ row.user }}</strong> spent {{ row.seconds // 60 }} min in <strong>{{ row.app }}</strong>, which no activity covers yet</li>
                 {% endfor %}
             </ul>
         </section>
@@ -176,16 +167,25 @@
         <div class="activity-feed">
             {% for row in dashboard.recentActivity %}
             <div class="activity-feed-item">
-                <p class="activity-summary">
-                    <strong>{{ row.time }}</strong>
-                    <span class="activity-child">{{ row.user }}</span>
-                    used <code>{{ row.title }}</code>
-                    {% if row.site %} on <code>{{ row.site }}</code>{% endif %}
-                    in <span class="activity-class">{{ row.class }}</span>
-                    for <span class="activity-duration">{{ row.duration }}</span>.
-                </p>
-                <div class="activity-actions">
-                    <form method="post" class="rule-creation-form form-inline">{{ csrf_field() }}
+                <div class="feed-row">
+                    <strong class="feed-time">{{ row.time }}</strong>
+                    <span class="feed-main">
+                        <span class="activity-child">{{ row.user }}</span>
+                        used <code>{{ row.title }}</code>{% if row.site %} on <code>{{ row.site }}</code>{% endif %}
+                    </span>
+                    <span class="feed-meta">
+                        <span class="activity-class">{{ row.class == 'Default' ? 'Everything else' : row.class }}</span>
+                        <span class="activity-duration">{{ row.duration }}</span>
+                    </span>
+                    <button type="button" class="feed-sort" popovertarget="sort-{{ loop.index }}">Sort or block&hellip;</button>
+                </div>
+                <div class="sort-popover" id="sort-{{ loop.index }}" popover>
+                    <button type="button" class="sort-close" popovertarget="sort-{{ loop.index }}" popovertargetaction="hide" aria-label="Close">&times;</button>
+                    <h4>What should happen with this window?</h4>
+                    <p class="sort-title"><strong>{{ row.user }}</strong> used <code>{{ row.title }}</code></p>
+
+                    <h5>Make a new activity from it{{ ui.tip("Creates an activity with a pattern that matches this title, so the next windows like it are counted together.") }}</h5>
+                    <form method="post" class="rule-creation-form">{{ csrf_field() }}
                         <input type="hidden" name="title" value="{{ row.title }}">
                         <select class="rule-template" data-rule-form="inline" aria-label="Rule template">
                             <option value="">Pick a template or type below</option>
@@ -195,32 +195,36 @@
                             <option value="Video" data-priority="10">Video</option>
                             <option value="Browsers" data-priority="50">Browsers</option>
                         </select>
-                        <input type="text" name="className" placeholder="Friendly group name" required>
+                        <input type="text" name="className" placeholder="Friendly group name" aria-label="Friendly group name" required>
                         <input type="hidden" name="priority" value="10">
                         <input type="submit" name="addRuleFromTitle" value="Create rule">
                     </form>
-                    <form method="post" class="block-title-form form-inline">{{ csrf_field() }}
-                        <input type="hidden" name="userId" value="{{ row.user }}">
-                        <input type="hidden" name="title" value="{{ row.title }}">
-                        <input type="submit" name="blockTitle" value="Block"
-                            onClick="submitWithUiState(this, 'Block {{ row.title }} for {{ row.user }}?');">
-                    </form>
-                    <form method="post" class="form-inline">{{ csrf_field() }}
-                        <select name="classId" required>
-                            <option value="">Assign existing group</option>
+
+                    <h5>Or add it to an existing activity{{ ui.tip("Puts this title into an activity you already have and makes that activity count against the chosen time limit.") }}</h5>
+                    <form method="post">{{ csrf_field() }}
+                        <select name="classId" required aria-label="Activity">
+                            <option value="">Choose an activity</option>
                             {% for class in classes %}
                                 {% if class.id != 1 %}
                                     <option value="{{ class.id }}">{{ class.name }}</option>
                                 {% endif %}
                             {% endfor %}
                         </select>
-                        <select name="limitId" required>
-                            <option value="">to time limit</option>
+                        <select name="limitId" required aria-label="Time limit">
+                            <option value="">counts against limit&hellip;</option>
                             {% for limitId, limit in limits[row.user] %}
                                 <option value="{{ limitId }}">{{ limit.name }}</option>
                             {% endfor %}
                         </select>
                         <input type="submit" name="addMapping" value="Assign">
+                    </form>
+
+                    <h5>Or block it{{ ui.tip("Closes windows with this title on the PC of this child.") }}</h5>
+                    <form method="post" class="block-title-form">{{ csrf_field() }}
+                        <input type="hidden" name="userId" value="{{ row.user }}">
+                        <input type="hidden" name="title" value="{{ row.title }}">
+                        <input type="submit" name="blockTitle" value="Block this window for {{ row.user }}"
+                            onClick="submitWithUiState(this, 'Block {{ row.title|e('js') }} for {{ row.user|e('js') }}?');">
                     </form>
                 </div>
             </div>
@@ -229,23 +233,24 @@
             {% endfor %}
         </div>
 
-        <h3>Top unclassified window titles</h3>
-        <p class="help-text">These titles were seen recently but currently fall into the "Everything else" activity. Create an activity for them so they can be counted against a time limit.</p>
+        <h3>Apps not sorted yet</h3>
+        <p class="help-text">Windows that no activity matches, grouped by app (a browser with many tabs is one line). They fall into "Everything else". Create an activity for an app so it can be counted against a time limit: use <em>Sort or block</em> on a window above, or the <a href="/suggestions">rule suggestions</a>.</p>
         <table class="config-table">
             <thead>
-                <tr><th>Child</th><th>Title</th><th>Total seconds</th><th>Last seen</th></tr>
+                <tr><th>Child</th><th>App</th><th>Windows</th><th>Time</th><th>Last seen</th></tr>
             </thead>
             <tbody>
             {% for row in dashboard.unclassified %}
                 <tr>
                     <td>{{ row.user }}</td>
-                    <td><code>{{ row.title }}</code></td>
-                    <td>{{ row.seconds }}</td>
+                    <td><strong>{{ row.app }}</strong></td>
+                    <td>{{ row.titles|length }} title{{ row.titles|length == 1 ? '' : 's' }}, e.g. <code>{{ row.title }}</code></td>
+                    <td>{{ row.seconds // 60 }} min</td>
                     <td>{{ row.lastSeen }}</td>
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="4">No unclassified titles in the last 24 hours.</td>
+                    <td colspan="5">Nothing unsorted in the last 24 hours.</td>
                 </tr>
             {% endfor %}
             </tbody>

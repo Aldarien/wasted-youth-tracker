@@ -1,0 +1,18 @@
+{# The header of every signed-in page. Expects `title`, optional `subtitle` (plain text) and `current`. #}
+{% set openAlerts = alertBanner is defined and alertBanner.alerts ? alertBanner.alerts|length : 0 %}
+        <header class="app-header">
+            <div>
+                <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                <h1>{{ title }}</h1>
+                {% if subtitle|default('') %}<p class="subtitle">{{ subtitle }}</p>{% endif %}
+            </div>
+            <nav class="header-links" aria-label="Main">
+                <a href="/"{{ current == 'console' ? ' aria-current="page"' : '' }}>Admin console</a>
+                <a href="/alerts"{{ current == 'alerts' ? ' aria-current="page"' : '' }}>Alerts{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</a>
+                <a href="/report"{{ current == 'report' ? ' aria-current="page"' : '' }}>Weekly report</a>
+                <a href="/charts"{{ current == 'charts' ? ' aria-current="page"' : '' }}>Charts &amp; export</a>
+                <a href="/suggestions"{{ current == 'suggestions' ? ' aria-current="page"' : '' }}>Rule suggestions</a>
+            </nav>
+            <span class="status-pill"><span></span>System online</span>
+            {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
+        </header>
