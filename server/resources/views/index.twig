@@ -14,32 +14,25 @@
                 <h1>Admin console</h1>
                 <p class="subtitle">Set up one user at a time, then add limits and rules as you need them.</p>
             </div>
-            <nav class="header-links" aria-label="Reports"><a href="/charts">Charts &amp; export</a> <a href="/suggestions">Rule suggestions</a></nav>
+            <nav class="header-links" aria-label="Reports"><a href="/alerts">Alerts{% if alertBanner is defined and alertBanner.alerts %} ({{ alertBanner.alerts|length }}){% endif %}</a> <a href="/report">Weekly report</a> <a href="/charts">Charts &amp; export</a> <a href="/suggestions">Rule suggestions</a></nav>
             <span class="status-pill"><span></span>System online</span>
             {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
         </header>
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
-        <p class="help-text"><a href="/report">Weekly report</a> &middot; <a href="/alerts">Alerts</a></p>
         <section class="welcome-panel">
             <div>
                 <p class="eyebrow eyebrow-dark">GETTING STARTED</p>
                 <h2>Manage screen time for your children</h2>
-                <p>The Dashboard shows live activity from your children's PCs. Start there, then set up a child, create time budgets, and group window titles into app groups so the right limits apply automatically.</p>
+                <p>The Dashboard shows live activity from your children's PCs. Set up a child, give them a daily time budget, then add app groups and block or allow lists as you need them.</p>
             </div>
-            <ol class="setup-steps">
-                <li><span>1</span><strong>Add a child</strong><small>e.g. <code>alex</code></small></li>
-                <li><span>2</span><strong>Create a time budget</strong><small>e.g. <code>Games</code></small></li>
-                <li><span>3</span><strong>Add an app group + title pattern</strong><small>e.g. <code>Games: minecraft|steam</code></small></li>
-                <li><span>4</span><strong>Assign the app group to the budget</strong><small>so time counts against it</small></li>
-            </ol>
         </section>
         <nav class="section-tabs" aria-label="Admin sections" role="tablist">
             <button class="section-tab" id="tab-dashboard" type="button" role="tab" aria-controls="dashboard" aria-selected="true" data-tab="dashboard">Dashboard</button>
             <button class="section-tab" id="tab-config" type="button" role="tab" aria-controls="config" aria-selected="false" data-tab="config">Settings</button>
             <button class="section-tab" id="tab-users" type="button" role="tab" aria-controls="users" aria-selected="false" data-tab="users">Children</button>
-            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">Activity groups</button>
-            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Daily time</button>
+            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">App Groups</button>
+            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Time Budgets</button>
             <button class="section-tab" id="tab-sites" type="button" role="tab" aria-controls="sites" aria-selected="false" data-tab="sites">Sites</button>
             <button class="section-tab" id="tab-access" type="button" role="tab" aria-controls="access" aria-selected="false" data-tab="access">Block &amp; allow</button>
             <button class="section-tab" id="tab-advanced" type="button" role="tab" aria-controls="advanced" aria-selected="false" data-tab="advanced">Advanced</button>
@@ -110,7 +103,7 @@
 
         {% include 'unassigned-accounts.twig' %}
 
-        <h3>Children</h3>
+        <h3>Right now</h3>
         {% if users %}
         <section class="child-cards">
             {% for user in users %}
@@ -146,6 +139,10 @@
                             onClick="submitWithUiState(this, 'Allow {{ user.id }} for today?');">
                     </form>
                     {% endif %}
+                    <p class="child-links help-text">Manage {{ user.id }}:
+                        <a href="#limits" class="tab-link" data-tab="limits">time budgets</a> &middot;
+                        <a href="#access" class="tab-link" data-tab="access">block &amp; allow</a> &middot;
+                        <a href="#config" class="tab-link" data-tab="config">settings</a></p>
                     {% if dashboard.children[user.id].budgets %}
                         <ul class="budget-list">
                         {% for budget in dashboard.children[user.id].budgets %}
@@ -393,7 +390,7 @@
         <p class="help-text">An <em>app group</em> is a bucket (e.g., <code>Games</code>). A <em>title pattern</em> is a regular expression that puts window titles into that bucket.
             Lower priority numbers are checked first; the Default group catches everything else. Example pattern: <code>minecraft|steam|epic</code>.
             After adding an app group, assign it to a child's time budget so its activity counts against the budget.</p>
-        <h3>Activity groups: which windows count as what</h3>
+        <h3>App groups and title patterns</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
                 <input type="text" name="className" required placeholder="New app group name">
@@ -476,7 +473,7 @@
                 <p class="empty-state">No app groups yet. Create one above, or use the <em>Create rule</em> button on a recent window title in the Dashboard.</p>
             {% endif %}
         {% else %}
-            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating activity groups.</p>
+            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating app groups.</p>
         {% endif %}
 
         <form method="post" class="inline-form form-spaced">{{ csrf_field() }}
@@ -493,7 +490,7 @@
         <header class="panel-header"><strong>Time Budgets</strong><small>Daily/weekly allowances and one-off overrides</small></header>
         <p class="help-text">Every child starts with a built-in <strong>Total</strong> time budget. Add extra budgets (e.g., <code>Games</code>, <code>Homework</code>) and configure them with settings like
             <code>minutes_day</code> or <code>times</code>. Use overrides to temporarily allow or block access on a specific date.</p>
-        <h3>Daily time limits</h3>
+        <h3>Time budgets</h3>
         {% if users %}
             <section class="child-budgets-list">
             {% for user in users %}
@@ -593,7 +590,7 @@
             {% endfor %}
             </section>
         {% else %}
-            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before setting daily time.</p>
+            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating time budgets.</p>
         {% endif %}
 
         </div>
@@ -659,10 +656,10 @@
         <div class="workspace-panel compact-panel" id="sites" hidden>
         <div class="panel-content">
         <header class="panel-header"><strong>Sites</strong><small>Time spent on each website today</small></header>
-        <p class="help-text">Sites are only tracked when a browser window is active and reports a URL. Per-site budgets will be added next.</p>
+        <p class="help-text">Sites are only tracked when a browser window is active and reports a URL. To stop a site, press <strong>Block</strong>: it is added to that child's block list (see the Block &amp; allow tab).</p>
         <table class="config-table">
             <thead>
-                <tr><th>Child</th><th>Site</th><th>Time today</th><th>Last seen</th></tr>
+                <tr><th>Child</th><th>Site</th><th>Time today</th><th>Last seen</th><th></th></tr>
             </thead>
             <tbody>
             {% for site in dashboard.perSite %}
@@ -671,9 +668,19 @@
                     <td><code>{{ site.site }}</code></td>
                     <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? 'less than 1 min' : minutes ~ ' min' }}</td>
                     <td>{{ site.lastSeen ? site.lastSeen|date('H:i') : '—' }}</td>
+                    <td>
+                        <form method="post" class="form-inline">{{ csrf_field() }}
+                            <input type="hidden" name="accessScope" value="{{ site.user }}">
+                            <input type="hidden" name="ruleKind" value="site">
+                            <input type="hidden" name="ruleMode" value="block">
+                            <input type="hidden" name="rulePattern" value="{{ site.site }}">
+                            <input type="submit" name="addAccessRule" value="Block" aria-label="Block {{ site.site }} for {{ site.user }}"
+                                onclick="return submitWithUiState(this, 'Block {{ site.site|e('js') }} for {{ site.user|e('js') }}? Open windows of it close within seconds.');">
+                        </form>
+                    </td>
                 </tr>
             {% else %}
-                <tr><td colspan="4" class="empty">No site data yet.</td></tr>
+                <tr><td colspan="5" class="empty">No site data yet.</td></tr>
             {% endfor %}
             </tbody>
         </table>

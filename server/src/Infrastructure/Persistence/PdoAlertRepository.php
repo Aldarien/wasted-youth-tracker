@@ -45,7 +45,13 @@ class PdoAlertRepository implements AlertRepositoryInterface
 
     public function acknowledgeAll(int $now): void
     {
-        $this->connection->update('alerts', ['acknowledged_at' => $now], 'acknowledged_at IS NULL');
+        // A child's request for more time is only answered by the parent, never by "dismiss all".
+        $this->connection->update(
+            'alerts',
+            ['acknowledged_at' => $now],
+            'acknowledged_at IS NULL AND type <> %s',
+            'time_request'
+        );
     }
 
     public function pendingEmail(int $sinceTs, int $limit = 50): array
