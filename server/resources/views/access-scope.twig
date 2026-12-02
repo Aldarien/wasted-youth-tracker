@@ -64,9 +64,9 @@
                     </tbody>
                 </table>
 
-                <form method="post" class="form-inline">{{ csrf_field() }}
+                <form method="post" class="form-inline access-add">{{ csrf_field() }}
                     <input type="hidden" name="accessScope" value="{{ scope.id }}">
-                    {{ ui.tip("Block closes it. Always allow never closes it. Allow for a while lifts a block for the time chosen next to it.") }}<select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
+                    {{ ui.tip("Block closes it. Always allow never closes it. Allow for a while lifts a block for a time you choose; the time only appears for that option.") }}<select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
                     <select name="ruleMinutes" aria-label="How long (only for 'Allow for a while')">
                         {% for m, text in {15: '15 minutes', 30: '30 minutes', 60: '1 hour', 120: '2 hours', 480: '8 hours'} %}<option value="{{ m }}">{{ text }}</option>{% endfor %}
                     </select>
