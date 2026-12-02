@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Tests for wyt-deploy.py against a stub GitHub. Run: python3 deploy/test-wyt-deploy.py"""
+import http.server
+import importlib.util
+import io
+import json
+import os
+import stat
+import sys
+import tarfile
+import tempfile
+import threading
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = Path(tempfile.mkdtemp())
+(ROOT / "config" / "wyt").mkdir(parents=True)
+os.environ["HOME"] = str(ROOT / "home")
+os.environ["XDG_CONFIG_HOME"] = str(ROOT / "config")
+os.environ.pop("GITHUB_TOKEN", None)
+
+MANIFEST = {
+    "version": 1,
+    "files": [
+        {"src": "deploy/quadlet/wyt-web.container", "dest": "${CONFIG}/containers/systemd/wyt-web.container", "group": "units"},
+        {"src": "deploy/quadlet/wyt-prune.timer", "dest": "${CONFIG}/systemd/user/wyt-prune.timer", "group": "timers"},
+        {"src": "deploy/quadlet/backup.sh", "dest": "${CONFIG}/wyt/backup.sh", "group": "config", "mode": "0755"},
+        {"src": "deploy/quadlet/wyt.env.example", "dest": "${CONFIG}/wyt/wyt.env", "group": "config", "policy": "create-only", "mode": "0640"},
+        {"src": "deploy/quadlet/wyt-report.container", "dest": "${CONFIG}/containers/systemd/wyt-report.container", "group": "units", "optional": True},
+    ],
+}
+FILES = {
+    "deploy/manifest.json": json.dumps(MANIFEST).encode(),
+    "deploy/quadlet/wyt-web.container": b"[Container]\nImage=web:2\n",
+    "deploy/quadlet/wyt-prune.timer": b"[Timer]\n",
+    "deploy/quadlet/backup.sh": b"#!/bin/sh\necho backup\n",
+    "deploy/quadlet/wyt.env.example": b"DB_HOST=example\n",
+    "deploy/quadlet/wyt-report.container": b"[Container]\nImage=report\n",
+}
+
+
+def tarball(files, extra=None):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for name, data in dict(files, **(extra or {})).items():
+            ti = tarfile.TarInfo("Aldarien-repo-abc123/" + name)
+            ti.size = len(data)
+            t.addfile(ti, io.BytesIO(data))
+        link = tarfile.TarInfo("Aldarien-repo-abc123/deploy/evil-link")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "/etc/passwd"
+        t.addfile(link)
+        ti = tarfile.TarInfo("Aldarien-repo-abc123/../../escape")
+        ti.size = 1
+        t.addfile(ti, io.BytesIO(b"x"))
+    return buf.getvalue()
+
+
+seen = {"api": [], "store": []}
+current = {"tar": tarball(FILES)}
+
+
+class Stub(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, body, code=200):
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        auth = self.headers.get("Authorization")
+        if self.path.startswith("/repos/o/r/"):
+            seen["api"].append(auth)
+            if auth not in (None, "Bearer tok"):
+                return self.reply(b"{}", 401)
+            if self.path.startswith("/repos/o/r/releases"):
+                return self.reply(json.dumps([{"tag_name": "v0.1.1"}, {"tag_name": "v0.1.0", "draft": True}]).encode())
+            if self.path.startswith("/repos/o/r/tarball/"):
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:%d/store/t" % self.server.server_port)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        if self.path == "/store/t":
+            seen["store"].append(auth)
+            return self.reply(current["tar"])
+        self.reply(b"{}", 404)
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+os.environ["GITHUB_API"] = "http://127.0.0.1:%d" % server.server_port
+
+spec = importlib.util.spec_from_file_location("wyt_deploy", HERE / "wyt-deploy.py")
+wd = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wd)
+
+
+def check(cond, msg):
+    print(("ok   " if cond else "FAIL ") + msg)
+    if not cond:
+        sys.exit(1)
+
+
+def raises(fn, text):
+    try:
+        fn()
+    except wd.DeployError as e:
+        return text in str(e)
+    return False
+
+
+# --- manifest ---
+entries = wd.parse_manifest(json.dumps(MANIFEST))
+check(len(entries) == 5 and entries[2].mode == 0o755 and entries[3].policy == "create-only" and entries[4].optional, "manifest parses")
+
+
+def bad(**kw):
+    f = dict(MANIFEST["files"][0], **kw)
+    return json.dumps({"version": 1, "files": [f]})
+
+
+check(raises(lambda: wd.parse_manifest(bad(dest="${CONFIG}/../etc/x")), "dest"), "dest with .. refused")
+check(raises(lambda: wd.parse_manifest(bad(dest="/etc/passwd")), "dest"), "absolute dest refused")
+check(raises(lambda: wd.parse_manifest(bad(src="server/.env")), "src"), "src outside deploy/ refused")
+check(raises(lambda: wd.parse_manifest(bad(mode="0666")), "world-writable"), "world-writable mode refused")
+check(raises(lambda: wd.parse_manifest(bad(policy="always")), "policy"), "unknown policy refused")
+check(raises(lambda: wd.parse_manifest('{"version": 2, "files": []}'), "unsupported"), "unknown manifest version refused")
+
+# --- archive ---
+got = wd.read_archive(tarball(FILES), {e.src for e in entries} | {"deploy/manifest.json", "deploy/evil-link", "escape"})
+check(set(got) == set(FILES), "only regular files at wanted paths are read (symlink and ../ members ignored)")
+
+# --- plan and apply ---
+vars_ = wd.variables()
+state = {}
+items = wd.make_plan(entries, got, state, vars_)
+check([i.action for i in items] == ["new"] * 5 and [i.selected for i in items] == [True, True, True, True, False],
+      "first plan: everything new, optional not selected")
+done = wd.apply_items(items, state)
+web = Path(items[0].path)
+check(len(done) == 4 and web.read_bytes() == FILES["deploy/quadlet/wyt-web.container"], "apply writes the selected files")
+check(stat.S_IMODE(items[2].path.stat().st_mode) == 0o755, "mode from the manifest is applied")
+check(not list(ROOT.rglob("*.part")) and not items[4].path.exists(), "no partial files, optional file not written")
+
+items = wd.make_plan(entries, got, state, vars_)
+check([i.action for i in items] == ["same", "same", "same", "keep", "new"], "second plan: nothing to do")
+
+newer = dict(got, **{"deploy/quadlet/wyt-web.container": b"[Container]\nImage=web:3\n"})
+items = wd.make_plan(entries, newer, state, vars_)
+check(items[0].action == "update" and items[0].selected, "upstream change with an untouched local file is an update")
+done = wd.apply_items(items, state, now=1_700_000_000)
+bak = [b for _, b in done if b]
+check(len(bak) == 1 and bak[0].read_bytes() == b"[Container]\nImage=web:2\n" and ".bak-" in bak[0].name, "the replaced file is backed up")
+
+web.write_bytes(b"[Container]\nImage=web:2\nLabel=mine\n")
+newest = dict(got, **{"deploy/quadlet/wyt-web.container": b"[Container]\nImage=web:4\n"})
+items = wd.make_plan(entries, newest, state, vars_)
+check(items[0].action == "conflict" and not items[0].selected, "a locally edited file is a conflict and not selected")
+check("Label=mine" in wd.diff_text(items[0]), "the diff shows the local edit")
+wd.apply_items(items, state)
+check(b"Label=mine" in web.read_bytes(), "an unselected conflict is left alone")
+
+env = items[3].path
+env.write_bytes(b"DB_HOST=mine\n")
+items = wd.make_plan(entries, got, state, vars_)
+items[3].selected = True
+wd.apply_items(items, state)
+check(env.read_bytes() == b"DB_HOST=mine\n", "create-only files are never overwritten, even if selected")
+
+# --- GitHub ---
+gh = wd.GitHub("o/r", "tok")
+check(gh.releases() == ["v0.1.1"], "releases skip drafts")
+e2, c2 = wd.fetch(gh, "v0.1.1")
+check(len(e2) == 5 and set(c2) == {e.src for e in e2}, "fetch reads the manifest and the listed files")
+check(seen["api"] and all(a == "Bearer tok" for a in seen["api"]) and seen["store"] and all(a is None for a in seen["store"]),
+      "the token goes to the API only, never to the download host")
+check(raises(lambda: wd.GitHub("o/r", "wrong").releases(), "token"), "a wrong token gives a hint")
+check(raises(lambda: gh.tarball("bad ref;rm"), "bad ref"), "a malicious ref is refused")
+current["tar"] = tarball({k: v for k, v in FILES.items() if k != "deploy/quadlet/backup.sh"})
+try:
+    e3, c3 = wd.fetch(gh, "v0.1.1")
+    wd.make_plan(e3, c3, {}, vars_)
+    check(False, "a listed file that is missing from the archive must fail")
+except wd.DeployError as err:
+    check("not in this version" in str(err), "a listed file missing from the archive is refused")
+current["tar"] = tarball(FILES)
+
+# --- command line ---
+tok = ROOT / "token"
+tok.write_text("tok\n")
+settings = ROOT / "deploy.json"
+settings.write_text(json.dumps({"repo": "o/r", "token_file": str(tok)}))
+fresh = ROOT / "fresh"
+os.environ["XDG_CONFIG_HOME"] = str(fresh)
+os.environ["HOME"] = str(fresh / "home")
+
+
+def cli(*a):
+    old = sys.stdout
+    sys.stdout = io.StringIO()
+    try:
+        rc = wd.main(["--settings", str(settings)] + list(a))
+        return rc, sys.stdout.getvalue()
+    finally:
+        sys.stdout = old
+
+
+rc, out = cli("--plan")
+check(rc == 0 and "new" in out and not (fresh / "containers").exists(), "--plan prints and changes nothing")
+rc, out = cli("--yes", "--ref", "v0.1.1")
+check(rc == 0 and (fresh / "containers/systemd/wyt-web.container").exists() and (fresh / "wyt/wyt.env").exists()
+      and not (fresh / "containers/systemd/wyt-report.container").exists(), "--yes writes the default selection")
+check((fresh / "wyt/.deploy-state.json").exists(), "the deployed hashes are remembered")
+(fresh / "containers/systemd/wyt-web.container").write_text("local edit\n")
+current["tar"] = tarball(dict(FILES, **{"deploy/quadlet/wyt-web.container": b"[Container]\nImage=web:9\n"}))
+rc, out = cli("--yes", "--ref", "v0.1.1")
+check((fresh / "containers/systemd/wyt-web.container").read_text() == "local edit\n" and "EDITED" in out,
+      "--yes does not overwrite a locally edited file")
+print("all passed")

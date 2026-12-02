@@ -290,6 +290,7 @@ database run only against a disposable test DB (never the dev DB).
 ### P5-4 Release process
 - P5-4.1 Docs for `release/<version>`: squash, tag, merge back (per the gitflow notes).
 - P5-4.2 CI job to build and publish a Docker image on tags.
+- [x] P5-4.5 `deploy/wyt-deploy.py` + `deploy/manifest.json`: terminal UI run on the server that fetches a release's deployment files from GitHub and places them (diff, backups, conflicts never overwritten, create-only for wyt.env); tested against a stub GitHub, curses screen smoke-tested in a pty, never run against GitHub itself.
 - [x] P5-4.4 Host unit that fetches the MSI from the private release into `CLIENT_MSI_DIR` (`deploy/quadlet/wyt-fetch-client.*`, `fetch-client.py`, token as a Podman secret, checksum verified; tested against a stub, never against GitHub).
 - [x] P5-4.3 CI job to attach the MSI to the release: the `release` job of `release.yml` (one `vX.Y.Z` tag builds the image and the MSI and creates the Release) (MSI + sha256, notes from CHANGELOG.md; unsigned labelled). Never run yet.
 

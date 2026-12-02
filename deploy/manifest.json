@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "comment": "Read by deploy/wyt-deploy.py on the server: which repository file goes where. dest starts with ${CONFIG} (~/.config) or ${HOME}. policy: managed = keep in step with the repository (a locally edited file is a conflict, never overwritten silently); create-only = copy once, never touch again (your settings). optional = not selected by default. group is only a label in the list.",
+  "files": [
+    {"src": "deploy/wyt-deploy.py", "dest": "${HOME}/.local/bin/wyt-deploy", "group": "tool", "mode": "0755", "policy": "managed"},
+
+    {"src": "deploy/quadlet/wyt.network", "dest": "${CONFIG}/containers/systemd/wyt.network", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-db.volume", "dest": "${CONFIG}/containers/systemd/wyt-db.volume", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-public.volume", "dest": "${CONFIG}/containers/systemd/wyt-public.volume", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-backup.volume", "dest": "${CONFIG}/containers/systemd/wyt-backup.volume", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-db.container", "dest": "${CONFIG}/containers/systemd/wyt-db.container", "group": "units", "policy": "managed", "optional": true},
+    {"src": "deploy/quadlet/wyt-migrate.container", "dest": "${CONFIG}/containers/systemd/wyt-migrate.container", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-assets.container", "dest": "${CONFIG}/containers/systemd/wyt-assets.container", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-php.container", "dest": "${CONFIG}/containers/systemd/wyt-php.container", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-web.container", "dest": "${CONFIG}/containers/systemd/wyt-web.container", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-prune.container", "dest": "${CONFIG}/containers/systemd/wyt-prune.container", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-backup.container", "dest": "${CONFIG}/containers/systemd/wyt-backup.container", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-alerts.container", "dest": "${CONFIG}/containers/systemd/wyt-alerts.container", "group": "units", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-report.container", "dest": "${CONFIG}/containers/systemd/wyt-report.container", "group": "units", "policy": "managed", "optional": true},
+    {"src": "deploy/quadlet/wyt-fetch-client.container", "dest": "${CONFIG}/containers/systemd/wyt-fetch-client.container", "group": "units", "policy": "managed", "optional": true},
+
+    {"src": "deploy/quadlet/wyt-prune.timer", "dest": "${CONFIG}/systemd/user/wyt-prune.timer", "group": "timers", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-backup.timer", "dest": "${CONFIG}/systemd/user/wyt-backup.timer", "group": "timers", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-alerts.timer", "dest": "${CONFIG}/systemd/user/wyt-alerts.timer", "group": "timers", "policy": "managed"},
+    {"src": "deploy/quadlet/wyt-report.timer", "dest": "${CONFIG}/systemd/user/wyt-report.timer", "group": "timers", "policy": "managed", "optional": true},
+    {"src": "deploy/quadlet/wyt-fetch-client.timer", "dest": "${CONFIG}/systemd/user/wyt-fetch-client.timer", "group": "timers", "policy": "managed", "optional": true},
+
+    {"src": "deploy/nginx/default.conf.template", "dest": "${CONFIG}/wyt/default.conf.template", "group": "config", "policy": "managed"},
+    {"src": "deploy/quadlet/backup.sh", "dest": "${CONFIG}/wyt/backup.sh", "group": "config", "mode": "0755", "policy": "managed"},
+    {"src": "deploy/quadlet/fetch-client.py", "dest": "${CONFIG}/wyt/fetch-client.py", "group": "config", "mode": "0755", "policy": "managed", "optional": true},
+    {"src": "deploy/quadlet/wyt.env.example", "dest": "${CONFIG}/wyt/wyt.env", "group": "config", "mode": "0640", "policy": "create-only"},
+
+    {"src": "deploy/quadlet/smtp.conf.example", "dest": "${CONFIG}/containers/systemd/wyt-alerts.container.d/smtp.conf", "group": "email", "policy": "create-only", "optional": true},
+    {"src": "deploy/quadlet/smtp.conf.example", "dest": "${CONFIG}/containers/systemd/wyt-report.container.d/smtp.conf", "group": "email", "policy": "create-only", "optional": true},
+    {"src": "deploy/quadlet/ntfy.conf.example", "dest": "${CONFIG}/containers/systemd/wyt-alerts.container.d/ntfy.conf", "group": "ntfy", "policy": "create-only", "optional": true},
+    {"src": "deploy/quadlet/ntfy.conf.example", "dest": "${CONFIG}/containers/systemd/wyt-report.container.d/ntfy.conf", "group": "ntfy", "policy": "create-only", "optional": true}
+  ]
+}
