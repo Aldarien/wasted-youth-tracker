@@ -44,7 +44,7 @@ mkdir -p ~/.config/wyt ~/.local/bin
 printf '%s' 'github_pat_...' > ~/.config/wyt/github_token && chmod 600 ~/.config/wyt/github_token
 echo '{"repo": "Aldarien/wasted-youth-tracker", "token_file": "~/.config/wyt/github_token"}' > ~/.config/wyt/deploy.json
 curl -fsSL -H "Authorization: Bearer $(cat ~/.config/wyt/github_token)" -H "Accept: application/vnd.github.raw" \
-  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.3" \
+  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.4" \
   -o ~/.local/bin/wyt-deploy && chmod +x ~/.local/bin/wyt-deploy
 wyt-deploy
 ```
@@ -163,7 +163,7 @@ systemd, restart the changed units that are running, and pull the matching image
 (`wyt-web.container.d/*.conf`) so updates do not conflict.
 
 Without a terminal: `wyt-deploy --plan` (print only), `--plain` (list and ask once), `--yes`
-(apply new and updated files, never conflicts), `--ref v0.1.3` (a release or branch). The tool
+(apply new and updated files, never conflicts), `--ref v0.1.4` (a release or branch). The tool
 never uses a path from the downloaded archive (only the manifest's), refuses world-writable
 modes and `..`, and sends the token only to the GitHub API. `deploy/test-wyt-deploy.py` tests it
 against a stub GitHub; it has not run against GitHub itself.
@@ -282,8 +282,8 @@ the devices tab, with its SHA-256 and an "unsigned installer" hint.
    `wasted-youth-tracker-msi-UNSIGNED` (a zip with `wasted-youth-tracker.msi` and
    `wasted-youth-tracker-setup.exe`); unzip it. A GitHub Release has both files, already named
    `wasted-youth-tracker-X.Y.Z.msi` and `wasted-youth-tracker-X.Y.Z-setup.exe`.
-2. Copy them to the host, named with the version: `scp wasted-youth-tracker-0.1.3.msi
-   wasted-youth-tracker-0.1.3-setup.exe host:wyt/client/`. They must be world-readable
+2. Copy them to the host, named with the version: `scp wasted-youth-tracker-0.1.4.msi
+   wasted-youth-tracker-0.1.4-setup.exe host:wyt/client/`. They must be world-readable
    (`chmod 644`); no restart is needed. The **setup `.exe`** is what a parent double-clicks (it asks
    Windows for administrator rights itself); the plain `.msi` needs an administrator PowerShell.
 3. Open the devices tab as a parent: the card shows file name, version, size and SHA-256. Compare

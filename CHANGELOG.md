@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
+
+Deployment fixes found while installing 0.1.3. Server and Windows client code are unchanged (the
+installer and the setup launcher are rebuilt as 0.1.4 so the release tag matches the version).
 
 ### Deployment
 - Fix: `wyt-deploy` restarted the changed units before offering the image pull, so they started the
