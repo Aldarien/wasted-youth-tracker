@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Deployment
+- `wyt-deploy` detects the container runtime (podman, docker or kubectl; or `--runtime`,
+  `WYT_RUNTIME`, `"runtime"` in `deploy.json`) and says which it uses. Only podman is installed for;
+  docker and k8s stop with a clear message instead of failing on missing `systemctl` or units.
+
 ## 0.1.7
 
 Fixes and more layout work on the console. The Windows client code is unchanged (the installer is
