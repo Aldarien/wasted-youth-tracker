@@ -19,19 +19,20 @@
             <section class="welcome-panel">
                 <h2>Enrollment token</h2>
                 <p><strong>Copy it now. It is shown only once</strong> and cannot be recovered; if you lose it, add the device again.</p>
-                <p><code id="enrollment-token" class="token-code">{{ token }}</code></p>
+                <p><code id="enrollment-token" class="token-code">{{ token }}</code> <button type="button" class="copy-button" data-copy-target="enrollment-token" hidden>Copy</button></p>
                 <p class="help-text">It works once and expires in {{ ttlHours }} hours.</p>
                 <h2>Install on the child's PC</h2>
                 <p>Run the Wasted Youth Tracker installer (<code>wasted-youth-tracker.msi</code>) as administrator and paste these two values when it asks:</p>
-                <p>Server address: <code id="install-server" class="token-code">{{ serverUrl }}</code></p>
+                <p>Server address: <code id="install-server" class="token-code">{{ serverUrl }}</code> <button type="button" class="copy-button" data-copy-target="install-server" hidden>Copy</button></p>
                 <p>Enrollment token: the code above.</p>
                 <details>
                     <summary>Installing without windows (administrator PowerShell)</summary>
-                    <p><code id="install-command">msiexec /i wasted-youth-tracker.msi /qn SERVER={{ serverUrl }} ENROLL_TOKEN={{ token }}</code></p>
+                    <p><code id="install-command">msiexec /i wasted-youth-tracker.msi /qn SERVER={{ serverUrl }} ENROLL_TOKEN={{ token }}</code> <button type="button" class="copy-button" data-copy-target="install-command" hidden>Copy</button></p>
                 </details>
                 <p class="help-text">Afterwards the device appears on the dashboard within a minute; assign each Windows account on that PC to a child, or leave it untracked.</p>
                 <p><a href="/">Back to the dashboard</a></p>
             </section>
         </main>
+        <script src="/assets/js/copy.js"></script>
     </body>
 </html>

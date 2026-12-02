@@ -64,6 +64,17 @@ final class DeviceUiTest extends WebTestCase
         $this->assertStringContainsString('SERVER=' . $server[1] . ' ENROLL_TOKEN=' . $token, $command[1]);
     }
 
+    public function testAddDeviceOffersCopyButtonsForTheTokenTheServerAndTheCommand(): void
+    {
+        $html = $this->addDevice();
+
+        foreach (['enrollment-token', 'install-server', 'install-command'] as $id) {
+            $this->assertStringContainsString('data-copy-target="' . $id . '"', $html);
+            $this->assertStringContainsString('id="' . $id . '"', $html, 'the button points at an element that exists');
+        }
+        $this->assertStringContainsString('<script src="/assets/js/copy.js"></script>', $html);
+    }
+
     public function testAddDeviceResponseIsNotCacheable(): void
     {
         $response = $this->request($this->app, 'POST', '/devices', ['deviceName' => 'pc', 'userId' => '']);
