@@ -239,6 +239,37 @@ def make_plan(entries, contents, state, vars_):
     return items
 
 
+def found_dropins(items):
+    """Drop-ins you made yourself: *.conf in <unit>.d (and <unit-name>.service.d for a Quadlet unit)
+    next to every unit and timer of the plan, that the plan does not manage. They are listed as
+    'keep' (group yours) so you can see them and read them (d); they are never written."""
+    planned = {it.path for it in items}
+    seen, out = set(), []
+    for it in list(items):
+        name = it.path.name
+        if it.entry.group == "local" or not re.fullmatch(r"[A-Za-z0-9_.@-]+\.(container|volume|network|timer|service)", name):
+            continue
+        stem = name.rsplit(".", 1)[0]
+        dirs = [it.path.with_name(name + ".d")]
+        if name.rsplit(".", 1)[1] in ("container", "volume", "network"):
+            dirs.append(it.path.with_name(stem + ".service.d"))
+        for d in dirs:
+            try:
+                files = sorted(d.glob("*.conf"))
+            except OSError:
+                continue
+            for f in files:
+                if f in planned or f in seen or not f.is_file():
+                    continue
+                try:
+                    data = f.read_bytes()
+                except OSError:
+                    continue
+                seen.add(f)
+                out.append(Item(Entry("found:%s" % f, str(f), "yours", 0o644, "create-only", False), f, data, "keep", False, "your own drop-in, never touched"))
+    return out
+
+
 def diff_text(item):
     try:
         old = item.path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
@@ -1442,7 +1473,8 @@ def main(argv=None):
                 cache[r] = fetch(gh, r)
             entries, contents = cache[r]
             extra, extra_contents = local_entries(settings, entries)
-            return make_plan(entries + extra, dict(contents, **extra_contents), state, ctx["vars"])
+            plan = make_plan(entries + extra, dict(contents, **extra_contents), state, ctx["vars"])
+            return plan + found_dropins(plan)
 
         def repath(new_dirs):
             """The user changed folders in the UI: remember them and plan again."""
