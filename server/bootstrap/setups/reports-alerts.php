@@ -8,6 +8,8 @@ use Psr\Log\LoggerInterface;
 use Zieren\WYT\Infrastructure\Config\EnvironmentConfig;
 use Zieren\WYT\Infrastructure\Mail\MailSettings;
 use Zieren\WYT\Infrastructure\Persistence\Connection;
+use Zieren\WYT\Infrastructure\Push\NtfyPushSender;
+use Zieren\WYT\Infrastructure\Push\NtfySettings;
 
 return [
     // null when email is not configured (SMTP_HOST, MAIL_FROM, MAIL_TO); see .env.example.
@@ -19,6 +21,33 @@ return [
             throw new \RuntimeException('Email is not configured: set SMTP_HOST, MAIL_FROM and MAIL_TO.');
         }
         return new \Zieren\WYT\Infrastructure\Mail\SmtpEmailSender($settings);
+    },
+
+    // null when ntfy is not configured (NTFY_URL); see .env.example.
+    'ntfy.settings' => static fn (EnvironmentConfig $config): ?NtfySettings => NtfySettings::fromConfig($config),
+
+    \Zieren\WYT\Domain\Notification\PushSender::class => static function (\Psr\Container\ContainerInterface $c) {
+        $settings = $c->get('ntfy.settings');
+        if (!$settings instanceof NtfySettings) {
+            throw new \RuntimeException('ntfy is not configured: set NTFY_URL.');
+        }
+        return new NtfyPushSender($settings);
+    },
+
+    \Zieren\WYT\Application\Service\AlertNotificationRunner::class => static function (\Psr\Container\ContainerInterface $c) {
+        $ntfy = $c->get('ntfy.settings');
+        return new \Zieren\WYT\Application\Service\AlertNotificationRunner(
+            $c->get('mail.settings') === null ? null : $c->get(\Zieren\WYT\Application\Service\AlertEmailDispatcher::class),
+            $ntfy instanceof NtfySettings
+                ? new \Zieren\WYT\Application\Service\AlertNtfyDispatcher(
+                    $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
+                    $c->get(\Zieren\WYT\Domain\Notification\PushSender::class),
+                    $c->get(\Zieren\WYT\Domain\Clock::class),
+                    $c->get(LoggerInterface::class),
+                    $ntfy->priority
+                )
+                : null
+        );
     },
 
     \Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class =>

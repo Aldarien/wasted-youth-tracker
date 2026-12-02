@@ -77,6 +77,25 @@ SMTP is optional. Without it the alerts appear in the UI and the weekly report i
 `smtp.conf.example` to the unit as `~/.config/containers/systemd/wyt-alerts.container.d/smtp.conf`
 (same for `wyt-report.container.d`; `wyt-report` always needs it). Then `systemctl --user daemon-reload`.
 
+## Notifications: ntfy (optional)
+
+Besides email, new alerts can be pushed to an [ntfy](https://ntfy.sh) topic on your own server.
+Set `NTFY_URL` in `wyt.env` to the full topic URL (`https://ntfy.vm.internal/wyt-alerts`; no
+credentials in it). For a protected topic create an access token in ntfy and store it as a Podman
+secret, then add the drop-in `ntfy.conf.example` to `wyt-alerts`:
+
+```sh
+printf '%s' "tk_yourtoken" | podman secret create wyt-ntfy-token -
+d=~/.config/containers/systemd/wyt-alerts.container.d; mkdir -p "$d"; cp ntfy.conf.example "$d/ntfy.conf"
+systemctl --user daemon-reload
+```
+
+The base unit does not require the secret (it is optional), so a public topic needs only
+`NTFY_URL`. `wyt-alerts` (every 10 minutes) publishes each new alert once; it sends at most 10
+messages per run (newest first) plus one "N more alerts" line, never alerts older than 24 h, and an
+unreachable ntfy server only logs a warning and is retried on the next run. Email and ntfy are
+independent. Test the settings with `podman exec <wyt-php container> php bin/test-notification.php`.
+
 ## Behind Traefik
 
 Only `wyt-web` (nginx) is public-facing; `wyt-php` and `wyt-db` stay on the private `wyt` network.

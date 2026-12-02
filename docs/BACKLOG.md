@@ -250,6 +250,8 @@ database run only against a disposable test DB (never the dev DB).
 - P4-2.3 Notification channel: in-UI banner first.  Done: banner on `/` and `/alerts` (dismiss, edit rules).
 - P4-2.4 Notification channel: email.  Done: `bin/evaluate-alerts.php` sends a digest.
 
+- [x] P4-2.5 Notification channel: ntfy push.  Done: `NTFY_*` settings, `PushSender` port + `NtfyPushSender`, per-channel `alerts.pushed_at`, `AlertNtfyDispatcher` (max 10 per run + summary), `bin/test-notification.php`, Quadlet drop-in `ntfy.conf.example`.
+
 ### P4-3 Charts and export (`feature/charts-suggestions`, done)
 - P4-3.1 Daily time per child query (30 days).
 - P4-3.2 Trend chart in the UI.
