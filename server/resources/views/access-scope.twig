@@ -10,7 +10,8 @@
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ flag.key }}">
                             <input type="hidden" name="configValue" value="true">
-                            <span>{{ flag.label }}: <strong>{{ flag.on ? 'on' : 'off' }}</strong>{{ ui.tip(flag.help) }}</span>
+                            <span class="switch-label">{{ flag.label }}{{ ui.tip(flag.help) }}</span>
+                            <strong class="switch-value">{{ flag.on ? 'On' : 'Off' }}</strong>
                             {% if flag.on %}
                                 <input type="submit" name="{{ scope.id == '' ? 'clearGlobalConfig' : 'clearUserConfig' }}" value="Turn off"
                                     onclick="return submitWithUiState(this);">
@@ -20,18 +21,14 @@
                             {% endif %}
                         </form>
                     {% endfor %}
-                </div>
-
-                <div class="access-switches">
                     {% for act in [{key: 'time_up_action', now: scope.time_up, label: 'When the time is up', help: 'What happens to the session when the time of the day is used up. Windows are always closed.', options: {none: 'close windows only', lock: 'lock the PC', logoff: 'log the child off'}}, {key: 'return_action', now: scope.on_return, label: 'When the child signs in again after that', help: 'What happens when the account signs in again after the time was already used up.', options: {none: 'nothing special', lock: 'lock the PC', logoff: 'log off again', shutdown: 'shut the PC down'}}] %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ act.key }}">
-                            <label>{{ act.label }}:{{ ui.tip(act.help) }}
-                                <select name="configValue">
-                                    {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
-                                </select>
-                            </label>
+                            <span class="switch-label">{{ act.label }}{{ ui.tip(act.help) }}</span>
+                            <select name="configValue" aria-label="{{ act.label }}">
+                                {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
+                            </select>
                             <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="Save"
                                 onclick="return submitWithUiState(this);">
                         </form>
