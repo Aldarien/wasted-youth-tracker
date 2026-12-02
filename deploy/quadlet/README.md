@@ -75,11 +75,12 @@ to `~/.config/wyt/deploy.json` and plans again. Or use the command line:
 | `tool_dir` / `--tool-dir` | `~/.local/bin` | `wyt-deploy` itself |
 
 Add `--save` to a command line to remember what you passed (`wyt-deploy --config-dir /srv/wyt/config --save`).
-The units mention `%E/wyt` and `%h/wyt/client`; when you choose other folders the tool writes
-your folders into the units, so they keep working (with the defaults the units are copied
-unchanged). Folders must be absolute, without spaces, `:`, `,` or `%`. Quadlet and systemd read
-only fixed folders for units and timers: a custom `units_dir` or `timers_dir` must be one they
-scan or be linked into it (the tool warns when it is not). Use `--settings FILE` if the settings
+The units keep their systemd specifiers (`%E/wyt` for the config files, `%h/wyt/client` for the
+client folder) exactly as in the repository, so they are never rewritten. If you put the config or
+client folder somewhere else, link it to where the units look (`ln -s /srv/wyt/config ~/.config/wyt`)
+and the tool warns you when that is missing. Folders must be absolute, without spaces, `:`, `,`
+or `%`. Quadlet and systemd read only fixed folders for units and timers: a custom `units_dir` or
+`timers_dir` must be one they scan or be linked into it (the tool warns when it is not). Use `--settings FILE` if the settings
 file itself should live elsewhere; the record of what was deployed sits next to it.
 
 **Your local changes: drop-ins.** The tool only ever writes the files in `manifest.json`; the
