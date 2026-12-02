@@ -20,7 +20,8 @@ client code is unchanged (the installer is rebuilt as 0.1.1 so the release tag m
 - Traefik label example in `wyt-web.container`, `AUTH_MODE=session` in `wyt.env.example`.
 - `wyt-deploy`, a terminal UI run on the server that fetches the deployment files of a release and
   places them where `deploy/manifest.json` says, with diffs, backups and no silent overwrite of
-  local edits.
+  local edits. It also lets you choose the target folders, generate drop-ins (`RequiresMountsFor=`,
+  labels) from `deploy.json`, and edit `wyt.env` with validation (secrets go to Podman secrets).
 - Optional `wyt-fetch-client` unit that downloads the MSI from a private GitHub release into the
   client download folder.
 - One `vX.Y.Z` tag now builds and publishes the image and creates the GitHub Release with the MSI
