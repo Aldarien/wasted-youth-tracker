@@ -52,9 +52,12 @@ wyt-deploy
 Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
 destination and a state: **new**, **update** (the repository changed, your copy did not),
 **EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**
-(your `wyt.env`, copied once and never touched again). Keys: up/down, Space toggles, `e` edits `wyt.env`, `p` the folders, `d` shows
-the diff, `a` selects the safe ones, `n` none, `v` picks another release or a branch, Enter
-writes, `q` quits. Optional files (the database unit, the report and fetch-client units, the
+(your `wyt.env`, copied once and never touched again). On a wide terminal (110 columns or more) the right half shows the diff of the file under the
+cursor, and it changes as you move. Keys: up/down, PgUp/PgDn and Home/End move through the
+files, `[` and `]` scroll the diff page by page, `d` opens the diff full screen (up/down, PgUp/PgDn
+or `b`/Space, Home/End), Space toggles a file, `a` selects the safe ones, `n` none, `v` picks
+another release or a branch, `p` the folders, `e` the settings files, Enter writes, `q` quits.
+The top and bottom lines are coloured bars. Optional files (the database unit, the report and fetch-client units, the
 email and ntfy drop-ins) are not selected by default.
 
 **Where the files go.** The defaults are the rootless standard folders; change any of them with
@@ -137,6 +140,14 @@ file. To use other file names, set them in `deploy.json`; contexts you leave out
 The `e` screen and `--set` / `--env-show` follow the layout: each setting is read from and written
 to the file of its context (a missing file is created with mode 0640), and the screen shows the
 file name per row. With the single `wyt.env` the units are identical to the repository's.
+
+**Choosing the file of a context in the screen.** The file column of the `e` screen shows where
+each setting lives; with the default layout every row says `wyt.env`. Put the cursor on any row of
+a context (for example an `SMTP_` row for `email`), press `f` and type the file name (`mail.env`):
+the tool moves that context's settings there (with backups), remembers the name in `deploy.json`
+and plans the units again, so apply them from the file list afterwards. `S` splits every context
+into its default file at once, like `--split-env`. Typing the name of the file another context uses
+puts both contexts in that file.
 
 Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
 systemd, restart the changed units that are running, and pull the matching image

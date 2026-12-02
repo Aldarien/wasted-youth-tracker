@@ -634,26 +634,41 @@ def env_apply_in_place(path, changes, now, backup=True):
     path.write_text(text, encoding="utf-8")
 
 
-def split_env(vars_, now=None):
-    """Moves every known setting to the file of its context (vars_['ENV_FILES']). Returns [(key, from, to)]."""
-    source = Path(vars_["APP"]) / vars_["ENV_FILES"]["app"]
-    try:
-        text = source.read_text(encoding="utf-8")
-    except OSError:
-        raise DeployError("%s does not exist yet" % source)
+def relocate_env(old_vars, new_vars, now=None):
+    """Moves every known, non-secret setting to the file new_vars says for its context.
+    Returns [(key, from_path, to_path)]. One write and one backup per file; other lines stay."""
     moves = []
-    for k, v in env_parse(text).items():
-        target = env_path(vars_, k)
-        if target != source and k in ENV_BY_KEY and not ENV_BY_KEY[k].get("secret"):
-            moves.append((k, v, target))
-    if moves:
-        env_apply_multi(vars_, {k: v for k, v, _ in moves}, now)  # one write per target file, one backup each
-        stamp = time.strftime("%Y%m%d%H%M%S", time.localtime(now))
-        shutil.copy2(source, source.with_name(source.name + ".bak-" + stamp))
-        for k, _, _ in moves:
+    for k, (v, old_path) in env_read(old_vars).items():
+        spec = ENV_BY_KEY.get(k)
+        if spec is None or spec.get("secret"):
+            continue
+        new_path = env_path(new_vars, k)
+        if new_path != old_path:
+            moves.append((k, v, old_path, new_path))
+    if not moves:
+        return []
+    env_apply_multi(new_vars, {k: v for k, v, _, _ in moves}, now)  # backs up files that existed
+    stamp = time.strftime("%Y%m%d%H%M%S", time.localtime(now))
+    by_old = {}
+    for k, _, old_path, _ in moves:
+        by_old.setdefault(old_path, []).append(k)
+    for old_path, keys in by_old.items():
+        backup = old_path.with_name(old_path.name + ".bak-" + stamp)
+        if not backup.exists():
+            shutil.copy2(old_path, backup)
+        text = old_path.read_text(encoding="utf-8")
+        for k in keys:
             text = env_remove(text, k)
-        source.write_text(text, encoding="utf-8")
-    return [(k, source, t) for k, _, t in moves]
+        old_path.write_text(text, encoding="utf-8")
+    return [(k, o, n) for k, _, o, n in moves]
+
+
+def split_env(vars_, now=None):
+    """Moves everything out of the single wyt.env into the files vars_['ENV_FILES'] names."""
+    old = dict(vars_, ENV_FILES=SINGLE_FILES)
+    if not env_read(old):
+        raise DeployError("%s has no settings yet" % (Path(vars_["APP"]) / SINGLE_FILES["app"]))
+    return relocate_env(old, vars_, now)
 
 
 def create_secret(name, value):
@@ -695,7 +710,7 @@ def plain(items, state, state_file, ref, gh, args):
 
 # --- curses UI --------------------------------------------------------------------------------------
 
-def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
+def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, envmap_fn):
     import curses
 
     def main(scr):
@@ -703,23 +718,209 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
         curses.use_default_colors()
         for i, c in enumerate((curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_RED, curses.COLOR_CYAN), 1):
             curses.init_pair(i, c, -1)
+        curses.init_pair(5, curses.COLOR_WHITE, curses.COLOR_BLUE)
+        bar_attr = curses.color_pair(5) | curses.A_BOLD
         colour = {"new": 1, "update": 2, "conflict": 3, "same": 0, "keep": 4}
-        cur, top, status = 0, 0, "Space toggles, d diff, a all safe, n none, v version, Enter apply, q quit"
+
+        def bar(y, text):
+            """A full-width line with a background colour (header and status bars)."""
+            h, w = scr.getmaxyx()
+            scr.addnstr(y, 0, text.ljust(w - 1)[:w - 1], w - 1, bar_attr)
+
+        def diff_attr(ln):
+            if ln.startswith("@@"):
+                return curses.color_pair(4)
+            if ln.startswith("+") and not ln.startswith("+++"):
+                return curses.color_pair(1)
+            if ln.startswith("-") and not ln.startswith("---"):
+                return curses.color_pair(3)
+            return curses.A_DIM if ln.startswith(("+++", "---")) else 0
+
+        def ask(prompt):
+            h, w = scr.getmaxyx()
+            curses.curs_set(1)
+            curses.echo()
+            bar(h - 1, prompt)
+            s = scr.getstr(h - 1, min(len(prompt), w - 2), 60).decode("utf-8", "replace").strip()
+            curses.noecho()
+            curses.curs_set(0)
+            return s
+
+        def ask_secret(prompt):
+            h, w = scr.getmaxyx()
+            curses.noecho()  # nothing is shown while typing
+            bar(h - 1, prompt)
+            scr.refresh()
+            return scr.getstr(h - 1, min(len(prompt), w - 2), 200).decode("utf-8", "replace")
+
+        def choose(options, title):
+            i = 0
+            while True:
+                scr.erase()
+                bar(0, title)
+                for r, o in enumerate(options):
+                    scr.addnstr(1 + r, 2, o, 60, curses.A_REVERSE if r == i else 0)
+                k = scr.getch()
+                if k in (curses.KEY_UP, ord("k")):
+                    i = max(0, i - 1)
+                elif k in (curses.KEY_DOWN, ord("j")):
+                    i = min(len(options) - 1, i + 1)
+                elif k in (10, 13):
+                    return options[i]
+                elif k in (ord("q"), 27):
+                    return None
+
+        def pager(text, title):
+            lines, pos = text.splitlines() or [""], 0
+            while True:
+                h, w = scr.getmaxyx()
+                page = max(1, h - 3)
+                scr.erase()
+                bar(0, title)
+                for r, ln in enumerate(lines[pos:pos + page + 1]):
+                    scr.addnstr(1 + r, 0, ln, w - 1, diff_attr(ln))
+                bar(h - 1, "up/down line, PgUp/PgDn or b/space page, Home/End, q back  (%d-%d of %d)" % (pos + 1, min(len(lines), pos + page + 1), len(lines)))
+                k = scr.getch()
+                if k in (ord("q"), 27, 10):
+                    return
+                last = max(0, len(lines) - 1)
+                if k in (curses.KEY_DOWN, ord("j")):
+                    pos += 1
+                elif k in (curses.KEY_UP, ord("k")):
+                    pos -= 1
+                elif k in (curses.KEY_NPAGE, ord(" "), ord("f")):
+                    pos += page
+                elif k in (curses.KEY_PPAGE, ord("b")):
+                    pos -= page
+                elif k in (curses.KEY_HOME, ord("g")):
+                    pos = 0
+                elif k in (curses.KEY_END, ord("G")):
+                    pos = last
+                pos = max(0, min(pos, last))
+
+        def env_screen():
+            """Edit the settings files: Enter changes a value, - unsets, f picks the file of a context, w writes."""
+            def view():
+                v = ctx["vars"]
+                return v, {k: val for k, (val, _) in env_read(v).items()}
+
+            vars_, current = view()
+            if not Path(vars_["APP"]).exists():
+                return "%s does not exist yet: apply the files first" % vars_["APP"]
+            pending, cur, top = {}, 0, 0
+            msg = "Enter edit, - unsets, f file of this context, S split all, w write, q back"
+            rows = ENV_SCHEMA
+            while True:
+                h, w = scr.getmaxyx()
+                scr.erase()
+                bar(0, "settings in %s" % vars_["APP"])
+                visible = max(1, h - 4)
+                top = min(top, cur)
+                if cur >= top + visible:
+                    top = cur - visible + 1
+                for r, e in enumerate(rows[top:top + visible]):
+                    k = e["key"]
+                    if e.get("secret"):
+                        val = "(secret: podman secret %s)" % e["secret"]
+                    elif k in pending:
+                        val = ("(unset)" if pending[k] is None else pending[k]) + "  *"
+                    else:
+                        val = current.get(k, "(unset)")
+                    line = "%-8s %-16s %-22s %s" % (e["group"], vars_["ENV_FILES"][env_context(k)], k, val)
+                    scr.addnstr(1 + r, 0, line, w - 1, curses.A_REVERSE if top + r == cur else 0)
+                e = rows[cur]
+                hint = e["hint"] + ("  [%s]" % "/".join(e["choices"]) if e.get("choices") else "")
+                scr.addnstr(h - 2, 0, hint, w - 1, curses.A_DIM)
+                bar(h - 1, msg)
+                c = scr.getch()
+                if c in (ord("q"), 27):
+                    if pending and ask("Discard %d change(s)? (y/N) " % len(pending)).lower() != "y":
+                        continue
+                    return None
+                if c in (curses.KEY_UP, ord("k")):
+                    cur = max(0, cur - 1)
+                elif c in (curses.KEY_DOWN, ord("j")):
+                    cur = min(len(rows) - 1, cur + 1)
+                elif c == curses.KEY_NPAGE:
+                    cur = min(len(rows) - 1, cur + visible)
+                elif c == curses.KEY_PPAGE:
+                    cur = max(0, cur - visible)
+                elif c in (ord("f"), ord("S")):
+                    context = env_context(e["key"])
+                    if c == ord("f"):
+                        name = ask("File for the %s settings [%s]: " % (context, vars_["ENV_FILES"][context]))
+                        if not name:
+                            continue
+                        new_map = dict(vars_["ENV_FILES"], **{context: name})
+                    else:
+                        if ask("Split every context into its own file? (y/N) ").lower() != "y":
+                            continue
+                        new_map = dict(vars_["ENV_FILES"], **SPLIT_FILES)
+                    try:
+                        moved = envmap_fn(new_map)
+                    except DeployError as err:
+                        msg = str(err)
+                        continue
+                    vars_, current = view()
+                    msg = "%d setting(s) moved; the units are re-planned, apply them from the list" % moved
+                elif c in (10, 13, curses.KEY_ENTER):
+                    if e.get("secret"):
+                        val = ask_secret("New value for secret %s (hidden, empty cancels): " % e["secret"])
+                        if val:
+                            try:
+                                create_secret(e["secret"], val)
+                                msg = "secret %s stored; restart the units that use it" % e["secret"]
+                            except DeployError as err:
+                                msg = str(err)
+                        continue
+                    val = ask("%s [%s]: " % (e["key"], pending.get(e["key"], current.get(e["key"], ""))))
+                    if val == "":
+                        continue
+                    new = None if val == "-" else val
+                    try:
+                        if new is not None:
+                            env_check(e["key"], new)
+                        pending[e["key"]] = new
+                        msg = "changed, w writes"
+                    except DeployError as err:
+                        msg = str(err)
+                elif c == ord("w") and pending:
+                    try:
+                        written = env_apply_multi(vars_, pending)
+                    except DeployError as err:
+                        msg = str(err)
+                        continue
+                    return "wrote %d setting(s) to %s; restart wyt-php and the units that use them" % (len(pending), ", ".join(p.name for p, _ in written))
+
         nonlocal items, ref
+        cur = top = dpos = 0
+        last_cur = -1
+        status = "Space toggle  d diff  [ ] scroll diff  a safe  n none  v version  p folders  e settings  Enter apply  q quit"
         while True:
             h, w = scr.getmaxyx()
             scr.erase()
-            scr.addnstr(0, 0, "wyt-deploy  %s  version %s" % (gh.repo, ref), w - 1, curses.A_BOLD)
-            rows = max(1, h - 3)
+            wide = w >= 110
+            lw = (w * 55) // 100 if wide else w
+            rows = max(1, h - 2)
             cur = max(0, min(cur, len(items) - 1))
             top = min(top, cur)
             if cur >= top + rows:
                 top = cur - rows + 1
+            if cur != last_cur:
+                dpos, last_cur = 0, cur
+            bar(0, "wyt-deploy  %s  version %s   %d selected" % (gh.repo, ref, sum(1 for it in items if it.selected)))
             for r, it in enumerate(items[top:top + rows]):
                 line = "[%s] %s %-8s %s%s" % ("x" if it.selected else " ", MARK[it.action], it.entry.group, it.path, "  " + it.note if it.note else "")
                 attr = curses.color_pair(colour[it.action]) | (curses.A_REVERSE if top + r == cur else 0)
-                scr.addnstr(1 + r, 0, line, w - 1, attr)
-            scr.addnstr(h - 1, 0, status, w - 1, curses.A_DIM)
+                scr.addnstr(1 + r, 0, line, lw - 1, attr)
+            if wide:
+                lines = diff_text(items[cur]).splitlines() or [""]
+                dpos = max(0, min(dpos, len(lines) - 1))
+                for r in range(rows):
+                    scr.addstr(1 + r, lw - 1, "│")
+                for r, ln in enumerate(lines[dpos:dpos + rows]):
+                    scr.addnstr(1 + r, lw + 1, ln, w - lw - 2, diff_attr(ln))
+            bar(h - 1, status)
             k = scr.getch()
             if k in (ord("q"), 27):
                 return None
@@ -731,6 +932,14 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
                 cur += rows
             elif k == curses.KEY_PPAGE:
                 cur -= rows
+            elif k in (curses.KEY_HOME, ord("g")):
+                cur = 0
+            elif k in (curses.KEY_END, ord("G")):
+                cur = len(items) - 1
+            elif k == ord("]"):
+                dpos += max(1, rows - 1)
+            elif k == ord("["):
+                dpos = max(0, dpos - max(1, rows - 1))
             elif k == ord(" ") and items[cur].action != "keep":
                 items[cur].selected = not items[cur].selected
             elif k == ord("a"):
@@ -740,14 +949,16 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
                 for it in items:
                     it.selected = False
             elif k == ord("d"):
-                pager(scr, diff_text(items[cur]), "%s" % items[cur].path)
+                pager(diff_text(items[cur]), "%s" % items[cur].path)
             elif k == ord("e"):
-                status = env_screen(scr) or "wyt.env closed"
+                status = env_screen() or "settings closed"
+                if "items" in ctx:
+                    items = ctx.pop("items")
             elif k == ord("p"):
                 current = {key: ctx["vars"][name] for key, name in DIR_KEYS.items()}
                 chosen = dict(current)
                 for key, name in DIR_KEYS.items():
-                    v = ask(scr, "%s [%s]: " % (DIR_LABELS[name].split(" (")[0], current[key]))
+                    v = ask("%s [%s]: " % (DIR_LABELS[name].split(" (")[0], current[key]))
                     if v:
                         chosen[key] = v
                 try:
@@ -757,9 +968,9 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
                 except DeployError as e:
                     status = str(e)
             elif k == ord("v"):
-                new = choose(scr, releases + ["(type a ref)"], "Version")
+                new = choose(releases + ["(type a ref)"], "Version")
                 if new == "(type a ref)":
-                    new = ask(scr, "Tag or branch: ")
+                    new = ask("Tag or branch: ")
                 if new:
                     try:
                         ctx["ref"] = new
@@ -770,128 +981,9 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
                         status = str(e)
             elif k in (10, 13, curses.KEY_ENTER):
                 n = sum(1 for it in items if it.selected)
-                if n and ask(scr, "Write %d file(s)? (y/N) " % n).lower() == "y":
+                if n and ask("Write %d file(s)? (y/N) " % n).lower() == "y":
                     return ("apply", items, ref)
                 status = "nothing selected" if not n else "cancelled"
-
-    def pager(scr, text, title):
-        lines, pos = text.splitlines() or [""], 0
-        while True:
-            h, w = scr.getmaxyx()
-            scr.erase()
-            scr.addnstr(0, 0, title, w - 1, curses.A_BOLD)
-            for r, ln in enumerate(lines[pos:pos + h - 2]):
-                col = curses.color_pair(1) if ln.startswith("+") else curses.color_pair(3) if ln.startswith("-") else 0
-                scr.addnstr(1 + r, 0, ln, w - 1, col)
-            scr.addnstr(h - 1, 0, "up/down scroll, q back", w - 1, curses.A_DIM)
-            k = scr.getch()
-            if k in (ord("q"), 27, 10):
-                return
-            pos = max(0, min(pos + (1 if k in (curses.KEY_DOWN, ord("j")) else -1 if k in (curses.KEY_UP, ord("k")) else 0), len(lines) - 1))
-
-    def choose(scr, options, title):
-        i = 0
-        while True:
-            scr.erase()
-            scr.addnstr(0, 0, title, 60, curses.A_BOLD)
-            for r, o in enumerate(options):
-                scr.addnstr(1 + r, 2, o, 60, curses.A_REVERSE if r == i else 0)
-            k = scr.getch()
-            if k in (curses.KEY_UP, ord("k")):
-                i = max(0, i - 1)
-            elif k in (curses.KEY_DOWN, ord("j")):
-                i = min(len(options) - 1, i + 1)
-            elif k in (10, 13):
-                return options[i]
-            elif k in (ord("q"), 27):
-                return None
-
-    def ask(scr, prompt):
-        h, w = scr.getmaxyx()
-        curses.curs_set(1)
-        curses.echo()
-        scr.addnstr(h - 1, 0, " " * (w - 1), w - 1)
-        scr.addnstr(h - 1, 0, prompt, w - 1, curses.A_BOLD)
-        s = scr.getstr(h - 1, len(prompt), 60).decode("utf-8", "replace").strip()
-        curses.noecho()
-        curses.curs_set(0)
-        return s
-
-    def ask_secret(scr, prompt):
-        h, w = scr.getmaxyx()
-        curses.noecho()  # nothing is shown while typing
-        scr.addnstr(h - 1, 0, " " * (w - 1), w - 1)
-        scr.addnstr(h - 1, 0, prompt, w - 1, curses.A_BOLD)
-        scr.refresh()
-        return scr.getstr(h - 1, len(prompt), 200).decode("utf-8", "replace")
-
-    def env_screen(scr):
-        """Edit wyt.env: Enter changes a value, - unsets, w writes, q leaves. Secrets go to Podman secrets."""
-        vars_ = ctx["vars"]
-        if not Path(vars_["APP"]).exists():
-            return "%s does not exist yet: apply the files first" % vars_["APP"]
-        current = {k: v for k, (v, _) in env_read(vars_).items()}
-        pending, cur, top, msg = {}, 0, 0, "Enter edit, - then Enter unsets, w write, q back"
-        rows = ENV_SCHEMA
-        while True:
-            h, w = scr.getmaxyx()
-            scr.erase()
-            scr.addnstr(0, 0, "settings in %s" % vars_["APP"], w - 1, curses.A_BOLD)
-            visible = max(1, h - 4)
-            top = min(top, cur)
-            if cur >= top + visible:
-                top = cur - visible + 1
-            for r, e in enumerate(rows[top:top + visible]):
-                k = e["key"]
-                if e.get("secret"):
-                    val = "(secret: podman secret %s)" % e["secret"]
-                elif k in pending:
-                    val = ("(unset)" if pending[k] is None else pending[k]) + "  *"
-                else:
-                    val = current.get(k, "(unset)")
-                line = "%-8s %-14s %-22s %s" % (e["group"], vars_["ENV_FILES"][env_context(k)], k, val)
-                scr.addnstr(1 + r, 0, line, w - 1, curses.A_REVERSE if top + r == cur else 0)
-            e = rows[cur]
-            hint = e["hint"] + ("  [%s]" % "/".join(e["choices"]) if e.get("choices") else "")
-            scr.addnstr(h - 2, 0, hint, w - 1, curses.A_DIM)
-            scr.addnstr(h - 1, 0, msg, w - 1, curses.A_DIM)
-            c = scr.getch()
-            if c in (ord("q"), 27):
-                if pending and ask(scr, "Discard %d change(s)? (y/N) " % len(pending)).lower() != "y":
-                    continue
-                return None
-            if c in (curses.KEY_UP, ord("k")):
-                cur = max(0, cur - 1)
-            elif c in (curses.KEY_DOWN, ord("j")):
-                cur = min(len(rows) - 1, cur + 1)
-            elif c in (10, 13, curses.KEY_ENTER):
-                if e.get("secret"):
-                    val = ask_secret(scr, "New value for secret %s (hidden, empty cancels): " % e["secret"])
-                    if val:
-                        try:
-                            create_secret(e["secret"], val)
-                            msg = "secret %s stored; restart the units that use it" % e["secret"]
-                        except DeployError as err:
-                            msg = str(err)
-                    continue
-                val = ask(scr, "%s [%s]: " % (e["key"], pending.get(e["key"], current.get(e["key"], ""))))
-                if val == "":
-                    continue
-                new = None if val == "-" else val
-                try:
-                    if new is not None:
-                        env_check(e["key"], new)
-                    pending[e["key"]] = new
-                    msg = "changed, w writes"
-                except DeployError as err:
-                    msg = str(err)
-            elif c == ord("w") and pending:
-                try:
-                    written = env_apply_multi(vars_, pending)
-                except DeployError as err:
-                    msg = str(err)
-                    continue
-                return "wrote %d setting(s) to %s; restart wyt-php and the units that use them" % (len(pending), ", ".join(p.name for p, _ in written))
 
     return curses.wrapper(main)
 
@@ -899,9 +991,12 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn):
 def env_command(args, settings, settings_path):
     dirs = {k: getattr(args, k) or settings.get(k) for k in DIR_KEYS}
     if args.split_env:
+        old_vars = variables(dirs, env_files(settings))
         settings = dict(settings, env_files=dict(SPLIT_FILES, **(settings.get("env_files") or {})))
         vars_ = variables(dirs, env_files(settings))
-        moved = split_env(vars_)
+        if not env_read(old_vars):
+            raise DeployError("no settings found in %s yet" % old_vars["APP"])
+        moved = relocate_env(old_vars, vars_)
         save_settings(settings_path, settings, {"env_files": settings["env_files"]})
         for k, src, dst in moved:
             print("moved %-22s %s -> %s" % (k, src.name, dst.name))
@@ -948,7 +1043,7 @@ def main(argv=None):
         interactive = sys.stdin.isatty() and not args.yes
         gh = GitHub(repo, find_token(settings, interactive))
         dirs = {k: getattr(args, k) or settings.get(k) for k in DIR_KEYS}
-        ctx = {"vars": variables(dirs, env_files(settings))}
+        ctx = {"vars": variables(dirs, env_files(settings)), "dirs": dirs}
         if args.save:
             save_settings(settings_path, settings, {k: v for k, v in dirs.items() if v})
         state_file = settings_path.parent / ".deploy-state.json"
@@ -966,9 +1061,21 @@ def main(argv=None):
 
         def repath(new_dirs):
             """The user changed folders in the UI: remember them and plan again."""
+            ctx["dirs"] = new_dirs
             ctx["vars"] = variables(new_dirs, env_files(settings))
             save_settings(settings_path, settings, new_dirs)
             return load(ctx["ref"])
+
+        def envmap(new_map):
+            """The user picked another file for a context: move its settings, remember it, plan the units again."""
+            candidate = dict(settings, env_files=new_map)
+            new_vars = variables(ctx["dirs"], env_files(candidate))  # validates the names
+            moved = relocate_env(ctx["vars"], new_vars)
+            settings["env_files"] = {c: n for c, n in new_map.items()}
+            save_settings(settings_path, settings, {"env_files": settings["env_files"]})
+            ctx["vars"] = new_vars
+            ctx["items"] = load(ctx["ref"])
+            return len(moved)
 
         ctx["ref"] = ref
         for w in dir_warnings(ctx["vars"]):
@@ -982,7 +1089,7 @@ def main(argv=None):
         use_tui = sys.stdin.isatty() and sys.stdout.isatty() and not (args.plain or args.plan or args.yes)
         if not use_tui:
             return plain(items, state, state_file, ref, gh, args)
-        result = tui(items, state, state_file, ref, gh, releases or [ref], load, ctx, repath)
+        result = tui(items, state, state_file, ref, gh, releases or [ref], load, ctx, repath, envmap)
         if not result:
             print("nothing changed")
             return 0

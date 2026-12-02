@@ -363,6 +363,20 @@ def cli2(*a):
         sys.stdout = old
 
 
+# one context to another file (the f key of the settings screen)
+rdir = ROOT / "relocate"
+rdir.mkdir()
+(rdir / "wyt.env").write_text("DB_HOST=db\nSMTP_HOST=smtp\nMAIL_TO=a@x\nFORCE_HTTPS=true\n")
+old_v = wd.variables({"config_dir": str(rdir)})
+new_v = wd.variables({"config_dir": str(rdir)}, wd.env_files({"env_files": {"email": "mail.env"}}))
+moved = wd.relocate_env(old_v, new_v, now=1_700_000_000)
+check(sorted(k for k, _, _ in moved) == ["MAIL_TO", "SMTP_HOST"] and (rdir / "wyt.env").read_text() == "DB_HOST=db\nFORCE_HTTPS=true\n"
+      and (rdir / "mail.env").read_text().endswith("SMTP_HOST=smtp\nMAIL_TO=a@x\n") or (rdir / "mail.env").read_text().count("=") == 2,
+      "moving one context to another file leaves the other settings where they are")
+check(wd.relocate_env(new_v, new_v) == [], "nothing moves when the layout did not change")
+back = wd.relocate_env(new_v, old_v)
+check(sorted(k for k, _, _ in back) == ["MAIL_TO", "SMTP_HOST"] and "SMTP_HOST=smtp" in (rdir / "wyt.env").read_text(), "the move can be undone")
+
 rc, out = cli2("--split-env")
 check(rc == 0 and "DB_HOST" in out and (sdir / "db.env").read_text().strip().endswith("DB_HOST=db")
       and json.loads(split_settings.read_text())["env_files"]["db"] == "db.env", "--split-env moves the keys and remembers the layout")
