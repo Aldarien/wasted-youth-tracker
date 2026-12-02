@@ -49,7 +49,7 @@ source at `/app`); it does not copy application code. Extend it with `COPY` and
 ## Windows client release (MSI)
 
 The client has its own tag, `client-vX.Y.Z`, and its version must equal `version` in
-`client-rs/Cargo.toml` (the workflow fails otherwise). Pushing it runs `client-msi.yml`: build the
+`client-rs/Cargo.toml` (the workflow fails otherwise). Pushing it runs `client-release.yml` (which calls `client-msi.yml`): build the
 MSI, then create a GitHub Release "Windows client X.Y.Z" with `wasted-youth-tracker-X.Y.Z.msi` and
 its `.sha256` attached; the notes are the `## X.Y.Z` section of `CHANGELOG.md` (keep that
 heading), plus an "unsigned" notice when no signing secrets are set. Copy the `.msi` into the

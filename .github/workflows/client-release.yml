@@ -1,0 +1,59 @@
+name: Client release
+
+# A `client-vX.Y.Z` tag (X.Y.Z must equal `version` in client-rs/Cargo.toml) builds the MSI with
+# client-msi.yml and publishes a GitHub Release "Windows client X.Y.Z" with the MSI and its
+# SHA-256 attached (docs/releasing.md). The notes are the `## X.Y.Z` section of CHANGELOG.md.
+# Kept apart from client-msi.yml because only this workflow needs write access to the repository.
+# Running it again for the same tag replaces the attached files and the notes.
+
+on:
+  push:
+    tags:
+      - 'client-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    uses: ./.github/workflows/client-msi.yml
+    secrets: inherit
+
+  release:
+    needs: msi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.msi.outputs.label }}
+          path: dist
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ needs.msi.outputs.label }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#client-v}"
+          mv dist/wasted-youth-tracker.msi "dist/wasted-youth-tracker-${version}.msi"
+          (cd dist && sha256sum "wasted-youth-tracker-${version}.msi" > "wasted-youth-tracker-${version}.msi.sha256")
+          {
+            awk -v v="$version" '$0 ~ "^## " v "( |$)" {p=1; next} /^## / {p=0} p' CHANGELOG.md
+            echo
+            if [ "$LABEL" = "wasted-youth-tracker-msi-UNSIGNED" ]; then
+              echo "**This installer is unsigned**: Windows may show an unknown-publisher warning. Check the SHA-256 below against the \`.sha256\` file before installing."
+            fi
+            echo
+            echo '```'; cat "dist/wasted-youth-tracker-${version}.msi.sha256"; echo '```'
+          } > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "Windows client $version" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/* --title "Windows client $version" --notes-file notes.md --verify-tag
+          fi
