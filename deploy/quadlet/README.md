@@ -44,7 +44,7 @@ mkdir -p ~/.config/wyt ~/.local/bin
 printf '%s' 'github_pat_...' > ~/.config/wyt/github_token && chmod 600 ~/.config/wyt/github_token
 echo '{"repo": "Aldarien/wasted-youth-tracker", "token_file": "~/.config/wyt/github_token"}' > ~/.config/wyt/deploy.json
 curl -fsSL -H "Authorization: Bearer $(cat ~/.config/wyt/github_token)" -H "Accept: application/vnd.github.raw" \
-  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.1" \
+  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.2" \
   -o ~/.local/bin/wyt-deploy && chmod +x ~/.local/bin/wyt-deploy
 wyt-deploy
 ```
@@ -52,13 +52,19 @@ wyt-deploy
 Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
 destination and a state: **new**, **update** (the repository changed, your copy did not),
 **EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**
-(your `wyt.env`, copied once and never touched again). Keys: up/down, Space toggles, `e` edits `wyt.env`, `p` the folders, `d` shows
-the diff, `a` selects the safe ones, `n` none, `v` picks another release or a branch, Enter
-writes, `q` quits. Optional files (the database unit, the report and fetch-client units, the
+(your `wyt.env`, copied once and never touched again). On a wide terminal (110 columns or more) the right half shows the diff of the file under the
+cursor, and it changes as you move. Keys: up/down, PgUp/PgDn and Home/End move through the
+files, `[` and `]` scroll the diff page by page, `d` opens the diff full screen (up/down, PgUp/PgDn
+or `b`/Space, Home/End), Space toggles a file, `a` selects the safe ones, `n` none, `v` picks
+another release or a branch, `p` the folders, `e` the settings files, `l` the local settings (required mounts and unit override lines), Enter writes, `q` quits.
+The top and bottom lines are coloured bars. Optional files (the database unit, the report and fetch-client units, the
 email and ntfy drop-ins) are not selected by default.
 
-**Where the files go.** The defaults are the rootless standard folders; change any of them with
-`p` in the screen (saved to `~/.config/wyt/deploy.json`) or on the command line:
+**Where the files go.** The defaults are the rootless standard folders. Change any of them with
+`p` in the screen: it lists the five folders, Enter opens a **folder browser** (Enter opens a
+folder, Backspace goes up, `s` chooses the folder shown, `m` makes a new one, `/` types a path,
+`.` shows hidden folders), `t` types a path instead, `r` resets one to its default and `w` saves
+to `~/.config/wyt/deploy.json` and plans again. Or use the command line:
 
 | Setting (`deploy.json` / flag) | Default | What lives there |
 |---|---|---|
@@ -69,11 +75,12 @@ email and ntfy drop-ins) are not selected by default.
 | `tool_dir` / `--tool-dir` | `~/.local/bin` | `wyt-deploy` itself |
 
 Add `--save` to a command line to remember what you passed (`wyt-deploy --config-dir /srv/wyt/config --save`).
-The units mention `%E/wyt` and `%h/wyt/client`; when you choose other folders the tool writes
-your folders into the units, so they keep working (with the defaults the units are copied
-unchanged). Folders must be absolute, without spaces, `:`, `,` or `%`. Quadlet and systemd read
-only fixed folders for units and timers: a custom `units_dir` or `timers_dir` must be one they
-scan or be linked into it (the tool warns when it is not). Use `--settings FILE` if the settings
+The units keep their systemd specifiers (`%E/wyt` for the config files, `%h/wyt/client` for the
+client folder) exactly as in the repository, so they are never rewritten. If you put the config or
+client folder somewhere else, link it to where the units look (`ln -s /srv/wyt/config ~/.config/wyt`)
+and the tool warns you when that is missing. Folders must be absolute, without spaces, `:`, `,`
+or `%`. Quadlet and systemd read only fixed folders for units and timers: a custom `units_dir` or
+`timers_dir` must be one they scan or be linked into it (the tool warns when it is not). Use `--settings FILE` if the settings
 file itself should live elsewhere; the record of what was deployed sits next to it.
 
 **Your local changes: drop-ins.** The tool only ever writes the files in `manifest.json`; the
@@ -97,7 +104,7 @@ read, changed or deleted, and systemd merges them over the base units. Two setti
 `RequiresMountsFor=` for every unit (use it when the data lives on another disk), and
 `overrides` writes `<unit>.d/50-local.conf` with the sections and `Key=Value` lines you give
 (one line per entry, any section such as `Unit`, `Container`, `Service`). These generated files
-show in the list as group `local`, are updated when the setting changes, and count as a conflict
+show in the list as group `local` (press `l` in the screen to edit both settings: `a` picks a mount with the folder browser, `o` picks a unit and a section from menus and takes a `Key=Value` line, `x` removes a row, `w` saves and plans the drop-ins), are updated when the setting changes, and count as a conflict
 if you edit them by hand. If you already wrote the same lines yourself, delete your copy: lists
 such as `Label=` would otherwise be applied twice. Removing a setting does not delete the file it
 made: delete it by hand.
@@ -105,7 +112,9 @@ made: delete it by hand.
 **`wyt.env` in the screen.** Press `e` to edit `wyt.env` (in the config folder). The list covers
 the settings the application reads (database, web and login, logging, email, ntfy, the client
 folder), each with a one-line hint and validation (true/false, numbers, the allowed choices).
-Enter changes a value, `-` unsets it (the line is commented out, other lines and comments stay),
+Enter changes a value: true/false and choice settings open a **menu** (the current value is
+highlighted, `(unset)` removes it), `DB_HOST` offers the names of your running containers, and
+other settings ask for text. `-` unsets it (the line is commented out, other lines and comments stay),
 `w` writes, with a backup. Passwords and tokens are not written to the file: on a secret row
 Enter asks for the value without showing it and stores it as a Podman secret (`wyt-db-password`,
 `wyt-smtp-password`, `wyt-ntfy-token`). Without a terminal: `wyt-deploy --env-show` and
@@ -138,16 +147,33 @@ The `e` screen and `--set` / `--env-show` follow the layout: each setting is rea
 to the file of its context (a missing file is created with mode 0640), and the screen shows the
 file name per row. With the single `wyt.env` the units are identical to the repository's.
 
+**Choosing the file of a context in the screen.** The file column of the `e` screen shows where
+each setting lives; with the default layout every row says `wyt.env`. Put the cursor on any row of
+a context (for example an `SMTP_` row for `email`), press `f` and pick one of the `.env` files
+that exist or "a new file name" and type it (`mail.env`):
+the tool moves that context's settings there (with backups), remembers the name in `deploy.json`
+and plans the units again, so apply them from the file list afterwards. `S` splits every context
+into its default file at once, like `--split-env`. Typing the name of the file another context uses
+puts both contexts in that file.
+
 Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
 systemd, restart the changed units that are running, and pull the matching image
 (`ghcr.io/<owner>/wasted-youth-tracker:<version>`). Your local edits belong in drop-ins
 (`wyt-web.container.d/*.conf`) so updates do not conflict.
 
 Without a terminal: `wyt-deploy --plan` (print only), `--plain` (list and ask once), `--yes`
-(apply new and updated files, never conflicts), `--ref v0.1.1` (a release or branch). The tool
+(apply new and updated files, never conflicts), `--ref v0.1.2` (a release or branch). The tool
 never uses a path from the downloaded archive (only the manifest's), refuses world-writable
 modes and `..`, and sends the token only to the GitHub API. `deploy/test-wyt-deploy.py` tests it
 against a stub GitHub; it has not run against GitHub itself.
+
+**Keeping your own edits of a unit.** On an edited Quadlet unit (conflict) press `m`: the tool
+compares it with the repository version and lists every line you changed, one per row. Space keeps
+or ignores a line (`a` all, `n` none), Enter saves the kept ones as `overrides` in the settings
+(written to `<unit>.d/50-local.conf`) and selects the unit, so the next apply replaces the file
+with the repository version and your lines survive. Repository lines you removed cannot be
+removed by a drop-in and are listed in red. Without a terminal: `wyt-deploy --adopt UNIT` shows
+the numbered lines and asks which to keep (`all`, `none` or `1,3`); with `--yes` it keeps all.
 
 ## Install (rootless)
 
@@ -249,7 +275,7 @@ the devices tab, with its SHA-256 and an "unsigned installer" hint.
 
 1. In GitHub Actions open the run that built the client and download the artifact
    `wasted-youth-tracker-msi-UNSIGNED` (a zip with `wasted-youth-tracker-X.Y.Z.msi`); unzip it.
-2. Copy the `.msi` to the host: `scp wasted-youth-tracker-0.1.1.msi host:wyt/client/`.
+2. Copy the `.msi` to the host: `scp wasted-youth-tracker-0.1.2.msi host:wyt/client/`.
    It must be world-readable (`chmod 644`); no restart is needed.
 3. Open the devices tab as a parent: the card shows file name, version, size and SHA-256. Compare
    the hash with `sha256sum` on the host.

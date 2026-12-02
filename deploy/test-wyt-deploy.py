@@ -233,8 +233,8 @@ rc, out = cli("--yes", "--ref", "v0.1.1", "--units-dir", str(custom / "q"), "--t
 unit = custom / "q" / "wyt-web.container"
 check(rc == 0 and unit.exists() and (custom / "t" / "wyt-prune.timer").exists() and (custom / "app" / "backup.sh").exists()
       and (custom / "app" / "wyt.env").exists(), "files go to the chosen folders")
-check(unit.read_text() == "[Container]\nEnvironmentFile=%s/wyt.env\nVolume=%s:/srv/client:ro\n" % (custom / "app", custom / "msi"),
-      "the unit points at the chosen config and client folders")
+check(unit.read_text() == "[Container]\nEnvironmentFile=%E/wyt/wyt.env\nVolume=%h/wyt/client:/srv/client:ro\n",
+      "the unit keeps its %E and %h references even with other folders")
 check(not (custom / "xdg").exists() or not list((custom / "xdg").rglob("wyt-web.container")), "nothing is written to the default folders")
 saved = json.loads(settings.read_text())
 check(saved["units_dir"] == str(custom / "q") and saved["token_file"] == str(tok) and saved["repo"] == "o/r", "--save keeps the folders and the other settings")
@@ -244,12 +244,14 @@ check(rc == 0 and str(custom / "q" / "wyt-web.container") in out, "the saved fol
 default_vars = wd.variables()
 unit_entry = wd.Entry("deploy/quadlet/wyt-web.container", "${UNITS}/wyt-web.container", render=True)
 raw = webunit["deploy/quadlet/wyt-web.container"]
-check(wd.render(unit_entry, raw, default_vars) == raw, "with the default folders a unit is identical to the repository")
+check(wd.render(unit_entry, raw, default_vars) == raw, "a unit is identical to the repository")
 check(raises(lambda: wd.variables({"units_dir": "relative/path"}), "absolute"), "a relative folder is refused")
 check(raises(lambda: wd.variables({"config_dir": "/srv/my app"}), "absolute"), "a folder with a space is refused (it would break Volume= lines)")
 check(raises(lambda: wd.variables({"config_dir": "/srv/%h/x"}), "absolute"), "a systemd specifier in a folder is refused")
 check(wd.dir_warnings(default_vars) == [] and len(wd.dir_warnings(wd.variables({"units_dir": "/srv/quadlets"}))) == 1,
       "a units folder Quadlet does not read is flagged")
+w2 = wd.dir_warnings(wd.variables({"config_dir": "/srv/wyt-config", "client_dir": "/srv/msi"}))
+check(len(w2) == 2 and "%E/wyt" in w2[0] and "%h/wyt/client" in w2[1], "a config or client folder the units do not point at is flagged")
 
 # --- generated drop-ins: requires_mounts_for and overrides ---
 local_settings = {"requires_mounts_for": ["/mnt/data", "/mnt/db"],
@@ -362,6 +364,74 @@ def cli2(*a):
     finally:
         sys.stdout = old
 
+
+# one context to another file (the f key of the settings screen)
+rdir = ROOT / "relocate"
+rdir.mkdir()
+(rdir / "wyt.env").write_text("DB_HOST=db\nSMTP_HOST=smtp\nMAIL_TO=a@x\nFORCE_HTTPS=true\n")
+old_v = wd.variables({"config_dir": str(rdir)})
+new_v = wd.variables({"config_dir": str(rdir)}, wd.env_files({"env_files": {"email": "mail.env"}}))
+moved = wd.relocate_env(old_v, new_v, now=1_700_000_000)
+check(sorted(k for k, _, _ in moved) == ["MAIL_TO", "SMTP_HOST"] and (rdir / "wyt.env").read_text() == "DB_HOST=db\nFORCE_HTTPS=true\n"
+      and (rdir / "mail.env").read_text().endswith("SMTP_HOST=smtp\nMAIL_TO=a@x\n") or (rdir / "mail.env").read_text().count("=") == 2,
+      "moving one context to another file leaves the other settings where they are")
+check(wd.relocate_env(new_v, new_v) == [], "nothing moves when the layout did not change")
+back = wd.relocate_env(new_v, old_v)
+check(sorted(k for k, _, _ in back) == ["MAIL_TO", "SMTP_HOST"] and "SMTP_HOST=smtp" in (rdir / "wyt.env").read_text(), "the move can be undone")
+
+
+# --- keep my own edits of a unit as override lines (the wyt-db.container case) ---
+repo_db = """# Optional: skip this unit and point DB_HOST at an external MySQL 8 instead.
+[Unit]
+Description=Wasted Youth Tracker - MySQL
+
+[Container]
+Image=docker.io/library/mysql:8.0
+ContainerName=wyt-db
+Network=wyt.network
+Volume=wyt-db.volume:/var/lib/mysql
+Environment=MYSQL_DATABASE=wasted_youth_tracker
+Environment=MYSQL_USER=wyt
+Secret=wyt-db-password,type=env,target=MYSQL_PASSWORD
+HealthCmd=mysqladmin ping -h 127.0.0.1 --silent
+HealthInterval=10s
+"""
+mine_db = """# Optional: skip this unit and point DB_HOST at an external MySQL 8 instead.
+[Unit]
+Description=Wasted Youth Tracker - MySQL
+RequiresMountsFor=/VialdelaMaza
+
+[Container]
+#Image=docker.io/library/mysql:8.0
+Image=docker.io/library/mariadb:13.1
+ContainerName=wyt-db
+Network=wyt.network
+NetworkAlias=db
+Volume=wyt-db.volume:/var/lib/mysql
+EnvironmentFile=%E/wyt/db.env
+#Environment=MYSQL_DATABASE=wasted_youth_tracker
+Secret=wyt-db-password,type=env,target=MYSQL_PASSWORD
+HealthCmd=healthcheck.sh --connect --innodb_initialized
+HealthInterval=10s
+"""
+keep, lost = wd.adopt_diff(mine_db, repo_db)
+check([(a, b) for a, b, _ in keep] == [("Unit", "RequiresMountsFor=/VialdelaMaza"), ("Container", "Image=docker.io/library/mariadb:13.1"),
+                                         ("Container", "NetworkAlias=db"), ("Container", "EnvironmentFile=%E/wyt/db.env"),
+                                         ("Container", "HealthCmd=healthcheck.sh --connect --innodb_initialized")],
+      "adopt_diff finds the lines you added or changed")
+check(dict((b, c) for _, b, c in keep)["Image=docker.io/library/mariadb:13.1"] == "replaces Image=docker.io/library/mysql:8.0", "a replaced single-value line says what it replaces")
+check(lost == [("Container", "Environment=MYSQL_DATABASE=wasted_youth_tracker"), ("Container", "Environment=MYSQL_USER=wyt")],
+      "removed list lines are reported as things a drop-in cannot take away")
+merged = wd.merge_overrides({"wyt-web.container": {"Container": ["Label=x=1"]}}, "wyt-db.container", keep)
+check(merged["wyt-web.container"] == {"Container": ["Label=x=1"]} and merged["wyt-db.container"]["Unit"] == ["RequiresMountsFor=/VialdelaMaza"]
+      and len(merged["wyt-db.container"]["Container"]) == 4 and wd.merge_overrides(merged, "wyt-db.container", keep) == merged, "merge keeps other overrides and is idempotent")
+rep = wd.adopt_report("wyt-db.container", keep, lost)
+check("1. [Unit] RequiresMountsFor=/VialdelaMaza" in rep and "2. [Container] Image=docker.io/library/mariadb:13.1" in rep and "cannot remove" in rep,
+      "the report numbers the lines and lists both parts")
+check([x[1] for x in wd.pick_lines(keep, "")] == [x[1] for x in keep] and wd.pick_lines(keep, "none") == []
+      and [x[1] for x in wd.pick_lines(keep, "2, 5")] == ["Image=docker.io/library/mariadb:13.1", "HealthCmd=healthcheck.sh --connect --innodb_initialized"],
+      "pick_lines: all, none or numbers")
+check(raises(lambda: wd.pick_lines(keep, "9"), "1 to 5") and raises(lambda: wd.pick_lines(keep, "x"), "all, none"), "pick_lines refuses bad answers")
 
 rc, out = cli2("--split-env")
 check(rc == 0 and "DB_HOST" in out and (sdir / "db.env").read_text().strip().endswith("DB_HOST=db")
