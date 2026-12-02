@@ -60,8 +60,11 @@ another release or a branch, `p` the folders, `e` the settings files, Enter writ
 The top and bottom lines are coloured bars. Optional files (the database unit, the report and fetch-client units, the
 email and ntfy drop-ins) are not selected by default.
 
-**Where the files go.** The defaults are the rootless standard folders; change any of them with
-`p` in the screen (saved to `~/.config/wyt/deploy.json`) or on the command line:
+**Where the files go.** The defaults are the rootless standard folders. Change any of them with
+`p` in the screen: it lists the five folders, Enter opens a **folder browser** (Enter opens a
+folder, Backspace goes up, `s` chooses the folder shown, `m` makes a new one, `/` types a path,
+`.` shows hidden folders), `t` types a path instead, `r` resets one to its default and `w` saves
+to `~/.config/wyt/deploy.json` and plans again. Or use the command line:
 
 | Setting (`deploy.json` / flag) | Default | What lives there |
 |---|---|---|
@@ -108,7 +111,9 @@ made: delete it by hand.
 **`wyt.env` in the screen.** Press `e` to edit `wyt.env` (in the config folder). The list covers
 the settings the application reads (database, web and login, logging, email, ntfy, the client
 folder), each with a one-line hint and validation (true/false, numbers, the allowed choices).
-Enter changes a value, `-` unsets it (the line is commented out, other lines and comments stay),
+Enter changes a value: true/false and choice settings open a **menu** (the current value is
+highlighted, `(unset)` removes it), `DB_HOST` offers the names of your running containers, and
+other settings ask for text. `-` unsets it (the line is commented out, other lines and comments stay),
 `w` writes, with a backup. Passwords and tokens are not written to the file: on a secret row
 Enter asks for the value without showing it and stores it as a Podman secret (`wyt-db-password`,
 `wyt-smtp-password`, `wyt-ntfy-token`). Without a terminal: `wyt-deploy --env-show` and
@@ -143,7 +148,8 @@ file name per row. With the single `wyt.env` the units are identical to the repo
 
 **Choosing the file of a context in the screen.** The file column of the `e` screen shows where
 each setting lives; with the default layout every row says `wyt.env`. Put the cursor on any row of
-a context (for example an `SMTP_` row for `email`), press `f` and type the file name (`mail.env`):
+a context (for example an `SMTP_` row for `email`), press `f` and pick one of the `.env` files
+that exist or "a new file name" and type it (`mail.env`):
 the tool moves that context's settings there (with backups), remembers the name in `deploy.json`
 and plans the units again, so apply them from the file list afterwards. `S` splits every context
 into its default file at once, like `--split-env`. Typing the name of the file another context uses
