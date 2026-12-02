@@ -146,7 +146,7 @@ Verified in Docker (not Podman) on 2026-12-01 with `server/scripts/verify-prod-i
 production image, migration, asset copy and nginx-unprivileged with the same env file, read-only
 root, `/tmp` tmpfs, dropped capabilities and `no-new-privileges`; `/health`, `/ready`, `/` and
 static assets answered and logs went to stderr (see `docs/operations.md`, "Production image").
-That run found that `/etc/nginx/conf.d` needs `uid=101,gid=101` on its tmpfs (fixed above).
+That run found that `/etc/nginx/conf.d` needs a tmpfs that uid 101 can write: Docker takes `uid=101,gid=101`, Podman only `mode=1777` (found on the real host).
 Still to be checked on a real rootless Podman host: Quadlet generation and unit ordering, Podman
 secrets (`wyt-db-password`), `%E` paths, volume copy-up ownership of `wyt-public`, SELinux
 labels, the backup and timer units, and `loginctl enable-linger` behaviour.

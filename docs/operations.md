@@ -87,7 +87,7 @@ Verified on Docker 29.9 (2026-12-01): migration succeeded; `/health` 200 `{"stat
 JSON request logs and php-fpm access/notice lines appear on `docker logs` (stderr); writing to
 `/app` fails with "Read-only file system"; file logs land in the tmpfs `/tmp/logs`. The run found
 one deploy bug, fixed: nginx (uid 101) could not render its template into a root-owned
-`/etc/nginx/conf.d` tmpfs, so `wyt-web.container` now uses `Tmpfs=/etc/nginx/conf.d:uid=101,gid=101`.
+`/etc/nginx/conf.d` tmpfs, so `wyt-web.container` now uses `Tmpfs=/etc/nginx/conf.d:mode=1777` (Docker accepts `uid=101,gid=101`, Podman 5 rejects it: `unknown mount option "uid=101"`).
 Known, unchanged: an unknown route such as `/login` (parent login not merged here) answers 500
 rather than 404.
 
