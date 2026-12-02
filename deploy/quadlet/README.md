@@ -49,6 +49,11 @@ curl -fsSL -H "Authorization: Bearer $(cat ~/.config/wyt/github_token)" -H "Acce
 wyt-deploy
 ```
 
+The units in the repository say `Image=...wasted-youth-tracker:latest`, and Quadlet cannot expand
+variables in `Image=`. When you deploy a release (`vX.Y.Z`), `wyt-deploy` therefore writes the
+exact version into the units (`:0.1.5`) and pulls that tag, so a deploy always runs what you chose
+and never a stale local `latest`. A branch deploy keeps `:latest`.
+
 Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
 destination and a state: **new**, **update** (the repository changed, your copy did not),
 **EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Deployment
+- `wyt-deploy` pins the image: deploying release `vX.Y.Z` writes `Image=...:X.Y.Z` into the units
+  and pulls that tag, instead of leaving `:latest` (a stale local `latest` kept the old version
+  running after an update). Branch deploys keep `:latest`.
+
 ## 0.1.5
 
 Block and allow lists, ending the session, temporary exceptions, asking for more time, a page for each
