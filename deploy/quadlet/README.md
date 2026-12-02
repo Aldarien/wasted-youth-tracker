@@ -52,7 +52,7 @@ wyt-deploy
 Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
 destination and a state: **new**, **update** (the repository changed, your copy did not),
 **EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**
-(your `wyt.env`, copied once and never touched again). Keys: up/down, Space toggles, `d` shows
+(your `wyt.env`, copied once and never touched again). Keys: up/down, Space toggles, `e` edits `wyt.env`, `p` the folders, `d` shows
 the diff, `a` selects the safe ones, `n` none, `v` picks another release or a branch, Enter
 writes, `q` quits. Optional files (the database unit, the report and fetch-client units, the
 email and ntfy drop-ins) are not selected by default.
@@ -75,6 +75,42 @@ unchanged). Folders must be absolute, without spaces, `:`, `,` or `%`. Quadlet a
 only fixed folders for units and timers: a custom `units_dir` or `timers_dir` must be one they
 scan or be linked into it (the tool warns when it is not). Use `--settings FILE` if the settings
 file itself should live elsewhere; the record of what was deployed sits next to it.
+
+**Your local changes: drop-ins.** The tool only ever writes the files in `manifest.json`; the
+drop-ins you made yourself (`wyt-web.container.d/labels.conf`, an SMTP `smtp.conf`, ...) are never
+read, changed or deleted, and systemd merges them over the base units. Two settings in
+`deploy.json` generate drop-ins for you, so the same lines are not typed per unit:
+
+```json
+{
+  "requires_mounts_for": ["/mnt/data"],
+  "overrides": {
+    "wyt-web.container": {
+      "Container": ["Network=traefik.network", "Label=traefik.enable=true",
+                    "Label=traefik.http.routers.wyt.rule=Host(`wyt.example.internal`)"]
+    }
+  }
+}
+```
+
+`requires_mounts_for` writes `<unit>.container.d/10-wyt-mounts.conf` with
+`RequiresMountsFor=` for every unit (use it when the data lives on another disk), and
+`overrides` writes `<unit>.d/50-local.conf` with the sections and `Key=Value` lines you give
+(one line per entry, any section such as `Unit`, `Container`, `Service`). These generated files
+show in the list as group `local`, are updated when the setting changes, and count as a conflict
+if you edit them by hand. If you already wrote the same lines yourself, delete your copy: lists
+such as `Label=` would otherwise be applied twice. Removing a setting does not delete the file it
+made: delete it by hand.
+
+**`wyt.env` in the screen.** Press `e` to edit `wyt.env` (in the config folder). The list covers
+the settings the application reads (database, web and login, logging, email, ntfy, the client
+folder), each with a one-line hint and validation (true/false, numbers, the allowed choices).
+Enter changes a value, `-` unsets it (the line is commented out, other lines and comments stay),
+`w` writes, with a backup. Passwords and tokens are not written to the file: on a secret row
+Enter asks for the value without showing it and stores it as a Podman secret (`wyt-db-password`,
+`wyt-smtp-password`, `wyt-ntfy-token`). Without a terminal: `wyt-deploy --env-show` and
+`wyt-deploy --set FORCE_HTTPS=true --set MAIL_TO=a@example.org` (an empty value unsets). Restart
+the units that read the file afterwards (`systemctl --user restart wyt-php wyt-migrate`).
 
 Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
 systemd, restart the changed units that are running, and pull the matching image
