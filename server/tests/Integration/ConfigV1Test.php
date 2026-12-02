@@ -72,7 +72,7 @@ final class ConfigV1Test extends IntegrationTestCase
             'block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [],
             'only_allowed_sites' => false, 'only_allowed_apps' => false,
         ], $r['access']);
-        $this->assertSame(['time_up' => 'none', 'on_return' => 'none'], $r['enforcement']);
+        $this->assertSame(['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null], $r['enforcement']);
     }
 
     public function testBlockAndAllowListsMergeEveryoneAndTheChild(): void
@@ -94,12 +94,12 @@ final class ConfigV1Test extends IntegrationTestCase
         $this->assertSame(['game.exe'], $kevin['access']['block_apps']);
         $this->assertTrue($kevin['access']['only_allowed_sites']);
         $this->assertFalse($kevin['access']['only_allowed_apps']);
-        $this->assertSame(['time_up' => 'logoff', 'on_return' => 'shutdown'], $kevin['enforcement']);
+        $this->assertSame(['time_up' => 'logoff', 'on_return' => 'shutdown', 'total_limit_id' => null], $kevin['enforcement']);
 
         $other = $this->get('sid=S-1-5-21-1-2-3-1002');
         $this->assertSame(['tiktok.com'], $other['access']['block_sites'], 'an unassigned account gets only the global list');
         $this->assertFalse($other['access']['only_allowed_sites']);
-        $this->assertSame(['time_up' => 'none', 'on_return' => 'none'], $other['enforcement']);
+        $this->assertSame(['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null], $other['enforcement']);
     }
 
     public function testAnUnknownActionNeverLogsAnybodyOff(): void
@@ -109,7 +109,7 @@ final class ConfigV1Test extends IntegrationTestCase
 
         $r = $this->get();
 
-        $this->assertSame(['time_up' => 'none', 'on_return' => 'none'], $r['enforcement'], 'anything unknown is "none"');
+        $this->assertSame(['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null], $r['enforcement'], 'anything unknown is "none"');
         $this->config->setGlobalConfig('return_action', ' Shutdown ');
         $this->assertSame('shutdown', $this->get()['enforcement']['on_return'], 'case and spaces do not matter');
     }

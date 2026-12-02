@@ -174,7 +174,7 @@ $configSettings = ['sample_interval_seconds' => 15, 'grace_period_seconds' => 45
 $ignore = ['explorer.exe', 'AutoHotkey.exe', 'Wasted Youth Tracker.exe', 'LogiOverlay.exe'];
 // Block and allow lists and what happens at the end of the time: empty/none unless configured.
 $access = ['block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [], 'only_allowed_sites' => false, 'only_allowed_apps' => false];
-$enforcement = ['time_up' => 'none', 'on_return' => 'none'];
+$enforcement = ['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null];
 
 $files['config'] = [
     'description' => 'GET /v1/config (docs/api/v1.md section 4.2). Signed by an enrolled device.',

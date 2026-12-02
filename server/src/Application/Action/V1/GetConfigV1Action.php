@@ -8,6 +8,7 @@ use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Application\Service\DeviceAccountService;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
 use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 
 /**
@@ -18,7 +19,8 @@ class GetConfigV1Action
     public function __construct(
         private readonly ClientConfigService $clientConfigService,
         private readonly Clock $clock,
-        private readonly DeviceAccountService $accounts
+        private readonly DeviceAccountService $accounts,
+        private readonly ?LimitRepositoryInterface $limits = null
     ) {
     }
 
@@ -59,7 +61,12 @@ class GetConfigV1Action
             'ignore_processes' => $client['ignore_processes'],
             'watch_processes' => $client['watch_processes'],
             'access' => $this->clientConfigService->getAccess($tracked ? $account->userId : null),
-            'enforcement' => $this->clientConfigService->getEnforcement($tracked ? $account->userId : null),
+            // total_limit_id: the limit that means "no time left today"; time_up and on_return act on it.
+            'enforcement' => $this->clientConfigService->getEnforcement($tracked ? $account->userId : null) + [
+                'total_limit_id' => $tracked && $account->userId !== null
+                    ? $this->limits?->findTotalLimitForUser($account->userId)?->id
+                    : null,
+            ],
         ];
         $response->getBody()->write(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         return $response->withHeader('Content-Type', 'application/json; charset=utf-8');
