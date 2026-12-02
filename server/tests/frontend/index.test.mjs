@@ -40,3 +40,42 @@ test('submitWithUiState preserves the selected user', () => {
 
   assert.deepEqual(hiddenInputs, [{ type: 'hidden', name: 'selectedUser', value: 'u1' }]);
 });
+
+function tabPage(saved) {
+  const store = new Map(saved ? [['wyt.tab', saved]] : []);
+  const mk = (tab, selected) => ({
+    dataset: { tab }, selected, tabIndex: 0, listeners: {},
+    setAttribute(name, value) { if (name === 'aria-selected') this.selected = value === 'true'; },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+  });
+  const tabs = [mk('devices-panel', true), mk('rules-panel', false), mk('sites-panel', false)];
+  const panels = tabs.map((t) => ({ id: t.dataset.tab, hidden: false }));
+  const document = {
+    querySelectorAll: (s) => (s === '.section-tab' ? tabs : s === '.workspace-panel' ? panels : []),
+    querySelector: (s) => (s === '.section-tab[aria-selected="true"]' ? tabs.find((t) => t.selected) || null : null),
+  };
+  const sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const context = { document, sessionStorage };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  return { context, tabs, panels, store };
+}
+
+test('the tab the parent was on is opened again after a form action reloads the page', () => {
+  const { context, panels } = tabPage('rules-panel');
+  context.setup();
+  assert.deepEqual(panels.map((p) => p.hidden), [true, false, true]);
+});
+
+test('an unknown remembered tab falls back to the default one', () => {
+  const { context, panels } = tabPage('gone-panel');
+  context.setup();
+  assert.deepEqual(panels.map((p) => p.hidden), [false, true, true]);
+});
+
+test('clicking a tab remembers it for the next page load', () => {
+  const { context, tabs, store } = tabPage(null);
+  context.setup();
+  tabs[2].listeners.click();
+  assert.equal(store.get('wyt.tab'), 'sites-panel');
+});

@@ -265,6 +265,20 @@ check("[Unit]\nRequiresMountsFor=/mnt/data /mnt/db\n" in mounts_text and mounts_
 over_text = extra_contents["generated:${UNITS}/wyt-web.container.d/50-local.conf"].decode()
 check("[Container]\nLabel=traefik.enable=true\nNetwork=traefik.network\n[Unit]\nAfter=traefik.service\n" in over_text, "the overrides drop-in has the sections and lines")
 check({e.dest: e.optional for e in extra}["${UNITS}/wyt-report.container.d/10-wyt-mounts.conf"] is True, "a drop-in for an optional unit is optional too")
+# your own drop-ins are found and listed, never planned for writing
+home2 = Path(tempfile.mkdtemp())
+v2 = wd.variables({"units_dir": str(home2 / "u"), "timers_dir": str(home2 / "t")})
+plan2 = wd.make_plan(entries, got, {}, v2)
+web2 = next(i for i in plan2 if i.path.name == "wyt-web.container")
+(web2.path.parent / "wyt-web.container.d").mkdir(parents=True)
+(web2.path.parent / "wyt-web.container.d" / "labels.conf").write_text("[Container]\nLabel=traefik.enable=true\n")
+(web2.path.parent / "wyt-web.service.d").mkdir()
+(web2.path.parent / "wyt-web.service.d" / "mounts.conf").write_text("[Unit]\nRequiresMountsFor=/data\n")
+found = wd.found_dropins(plan2)
+check(sorted(f.path.name for f in found) == ["labels.conf", "mounts.conf"] and all(f.action == "keep" and f.entry.group == "yours" and not f.selected for f in found),
+      "hand-made drop-ins of a unit are listed as yours and never selected")
+check("Label=traefik.enable=true" in found[0].content.decode() or "Label=traefik.enable=true" in found[1].content.decode(), "their content can be read")
+check(wd.found_dropins(wd.make_plan(entries, got, {}, wd.variables({"units_dir": str(home2 / "none"), "timers_dir": str(home2 / "none2")}))) == [], "no drop-in folders, nothing found")
 for bad_settings, text in (({"requires_mounts_for": ["data"]}, "absolute"), ({"requires_mounts_for": ["/mnt/my data"]}, "absolute"),
                            ({"overrides": {"evil.service": {"Unit": ["A=b"]}}}, "not a unit"),
                            ({"overrides": {"wyt-web.container": {"Container": ["no equals"]}}}, "Key=Value"),

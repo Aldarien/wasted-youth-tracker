@@ -11,7 +11,8 @@ final class ClientPackage
         public readonly ?string $version,
         public readonly int $size,
         public readonly int $modifiedAt,
-        public readonly string $sha256
+        public readonly string $sha256,
+        public readonly string $kind = ClientPackageService::KIND_MSI
     ) {
     }
 
@@ -25,6 +26,7 @@ final class ClientPackage
             'sizeMb' => round($this->size / 1048576, 1),
             'modifiedAt' => $this->modifiedAt,
             'sha256' => $this->sha256,
+            'kind' => $this->kind,
         ];
     }
 }

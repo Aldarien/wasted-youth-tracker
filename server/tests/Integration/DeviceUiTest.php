@@ -64,6 +64,28 @@ final class DeviceUiTest extends WebTestCase
         $this->assertStringContainsString('SERVER=' . $server[1] . ' ENROLL_TOKEN=' . $token, $command[1]);
     }
 
+    public function testAddDeviceOffersCopyButtonsForTheTokenTheServerAndTheCommand(): void
+    {
+        $html = $this->addDevice();
+
+        foreach (['enrollment-token', 'install-server', 'install-command'] as $id) {
+            $this->assertStringContainsString('data-copy-target="' . $id . '"', $html);
+            $this->assertStringContainsString('id="' . $id . '"', $html, 'the button points at an element that exists');
+        }
+        $this->assertStringContainsString('<script src="/assets/js/copy.js"></script>', $html);
+    }
+
+    public function testInstallCommandNamesTheMsiAndPrintsTheExitCode(): void
+    {
+        $html = $this->addDevice();
+
+        $this->assertSame(1, preg_match('#<code id="install-command">([^<]+)</code>#', $html, $command));
+        $text = html_entity_decode($command[1]);
+        $this->assertMatchesRegularExpression('#\$PWD\\\\wasted-youth-tracker-[^ `]+\.msi#', $text, 'the real file name with its version, from the current folder');
+        $this->assertStringContainsString('/l*v', $text);
+        $this->assertStringContainsString('$p.ExitCode', $text);
+    }
+
     public function testAddDeviceResponseIsNotCacheable(): void
     {
         $response = $this->request($this->app, 'POST', '/devices', ['deviceName' => 'pc', 'userId' => '']);

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.3
+
+### Deployment
+- `wyt-deploy` lists the drop-in `.conf` files you made yourself next to the units and timers
+  (group `yours`, never touched) and lets you keep your own unit edits line by line as overrides.
+
+### Windows client
+- **Setup launcher** `wasted-youth-tracker-X.Y.Z-setup.exe`: one file that asks Windows for
+  administrator rights itself and runs the installer it carries. Double-clicking the plain `.msi`
+  could not give the installer an administrator token and stopped with "must be installed by a
+  Windows administrator". The release attaches both files; the devices tab offers the launcher.
+
+### Server
+- Alerts appear as toasts (bottom-right corner, hide one with the cross) instead of a banner.
+- The tab you were on stays open after a form action (it is remembered per browser tab).
+- Copy buttons for the enrollment token, the server address and the install command on the "Device
+  added" page. The PowerShell command now names the real MSI file, runs from the current folder,
+  writes `%TEMP%\wyt-install.log` and prints the exit code.
+
 ## 0.1.2
 
 `wyt-deploy` grows into the way to manage a Quadlet host. Server and Windows client code are

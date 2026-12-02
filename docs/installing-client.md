@@ -31,11 +31,15 @@ once) and below it the **server address** in its own box. Keep this page open; o
 you will paste both. (Tip: open the dashboard on the child's PC itself, then copy and paste
 between two browser tabs and the installer.)
 
-**2. Start the installer.** On the child's PC double-click `wasted-youth-tracker.msi`.
-Windows asks "Do you want to allow this app to make changes?" (**Yes**). With a standard
-(non-administrator) account Windows asks for an administrator's password instead; if you cancel
-nothing is installed. If you see *"must be installed or removed by a Windows administrator"*,
-right-click the file and choose **Run as administrator**, or sign in as an administrator.
+**2. Start the installer.** On the child's PC double-click the setup file
+`wasted-youth-tracker-X.Y.Z-setup.exe` (the card on the devices tab offers it). Windows asks "Do
+you want to allow this app to make changes?" (**Yes**). With a standard (non-administrator)
+account Windows asks for an administrator's password instead; if you cancel nothing is installed.
+
+If you only have the plain `wasted-youth-tracker-X.Y.Z.msi`, double-clicking it is **not enough**
+(you will see *"must be installed by a Windows administrator"* and nothing is installed): open
+PowerShell as administrator (Start, type `powershell`, right-click it, **Run as administrator**)
+and run `msiexec /i "C:\path\to\wasted-youth-tracker-X.Y.Z.msi"`.
 
 **3. Welcome page.** Press **Next**.
 

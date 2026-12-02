@@ -117,11 +117,28 @@ cannot be fixed from the MSI side; the secret must not be there at all.
 
 | How the install is started | `Privileged` | Immediate action context | Result |
 |---|---|---|---|
-| Double-click as an administrator, UAC prompt accepted | true | elevated administrator | works |
+| Double-click the `.msi` as an administrator, UAC prompt accepted | true | **the user's own, NOT elevated** (the prompt elevates the installer service, not the client that runs the immediate actions) | refused with "must be installed by a Windows administrator" (seen on a real Windows 11 VM) |
+| Double-click `wasted-youth-tracker-X.Y.Z-setup.exe` (the launcher), UAC prompt accepted | true | elevated administrator (the launcher's manifest asks for it and `msiexec` inherits it) | works |
 | `msiexec /qn` from an elevated prompt | true | elevated administrator | works |
-| Standard user, administrator credentials typed in the UAC prompt | true | the client is relaunched as that elevated administrator | works |
+| Standard user, administrator credentials typed in the UAC prompt (on the `.msi`) | true | assumed relaunched elevated; not verified, and not needed with the launcher | untested |
+| Standard user, administrator credentials typed in the launcher's UAC prompt | true | elevated administrator | works |
 | Standard user, no elevation (`/qn` or cancelled UAC) | false | not applicable | launch condition: "must be installed by a Windows administrator" |
 | Install elevated by a policy (AlwaysInstallElevated, assigned package) for a standard user | true | the user's non-elevated token | the action refuses with the same message: not supported on purpose |
+
+**Setup launcher (`wasted-youth-tracker-X.Y.Z-setup.exe`).** The first real run showed that an `.msi`
+cannot ask for the elevated token its immediate actions need (and the `.msi` context menu has no
+"Run as administrator"). `crates/setup` builds one small `.exe` for parents instead: its manifest
+(`requireAdministrator`, set by `build.rs` with linker flags) makes Explorer show the UAC prompt, it
+carries the MSI (`WYT_SETUP_MSI`, embedded by `crates/setup/scripts/build-setup.ps1` after the MSI is
+built and signed), unpacks it into a new folder in `%ProgramData%`, runs `msiexec /i` on it with the
+same elevated token, waits, removes the folder and returns msiexec's exit code. It accepts only
+`/qn /qb /passive /quiet /norestart /forcerestart`, `/l*v <file>` and the properties `SERVER`,
+`ENROLL_TOKEN`, `UNINSTALL_CODE` (nothing else: it runs elevated, so no `TRANSFORMS=`, `/x`, other
+packages). Errors show in a message box, except with `/qn` or `/quiet` where only the exit code
+speaks. It is signed like the MSI. `client-msi.yml` checks that the manifest is inside and that a
+forbidden option is refused; **not yet run on Windows**: confirm that the UAC prompt appears, the
+wizard shows, enrollment works, and that a standard user cannot replace the unpacked MSI (rows in
+`docs/client-parity.md`, MI-44 and MI-45).
 
 **What a real Windows run must confirm** (MI-6, MI-11, MI-15, MI-16, MI-41 to MI-43): that the log
 has no secret at all (`CustomActionSchedule` lines carry no data now); that immediate actions of
