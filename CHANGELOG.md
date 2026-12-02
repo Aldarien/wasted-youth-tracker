@@ -9,8 +9,16 @@
   sign out, shut down). Served as `access` and `enforcement` in `GET /v1/config`.
 - Client: blocked windows are announced and closed after 5 seconds; allowed ones are counted but
   never closed for a time limit; the session is locked, signed out or shut down through the helper.
-  A shutdown becomes a sign-out while other accounts are signed in. Sites are matched by the host
-  of the window; matching a page path needs the address-bar reader, which is not built yet.
+  A shutdown becomes a sign-out while other accounts are signed in.
+- Client: the helper reads the browser's address bar (UI Automation), so a site rule can name a part
+  of a site (`youtube.com/shorts`). The text is sent to the service in the window list; only the host
+  goes on to the server.
+- Temporary exceptions: "Allow for a while" lifts a block for 15 minutes to 8 hours and ends by itself
+  (`except_sites`, `except_apps`, `expires_at` in `GET /v1/config`; the client fetches the settings
+  again when the first one ends).
+- Ask for more time: the "you will be signed out" message has an **Ask for more time** button.
+  `POST /v1/time-request` raises a `time_request` alert (console, email, ntfy; one per child per ten
+  minutes); the parent answers *Give 15/30/60 min* or *Say no* in Alerts.
 
 ## 0.1.4
 
