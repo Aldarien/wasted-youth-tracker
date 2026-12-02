@@ -44,6 +44,18 @@ final class AlertsAndReportUiTest extends WebTestCase
         $this->assertStringNotContainsString('used up the time budget', (string) $this->request($this->app, 'GET', '/')->getBody());
     }
 
+    public function testAlertsAreShownAsDismissibleToasts(): void
+    {
+        $this->raise();
+
+        $html = (string) $this->request($this->app, 'GET', '/')->getBody();
+        $this->assertStringContainsString('class="toast-stack"', $html);
+        $this->assertStringContainsString('class="toast"', $html);
+        $this->assertStringContainsString('class="toast-close"', $html);
+        $this->assertStringContainsString('href="/alerts"', $html);
+        $this->assertStringContainsString('<script src="/assets/js/toasts.js"></script>', $html);
+    }
+
     public function testBannerEscapesMessages(): void
     {
         $this->raise('<script>alert(1)</script>');
