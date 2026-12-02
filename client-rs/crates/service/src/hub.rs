@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use wyt_core::protocol::AccountRef;
-use wyt_core::{Action, RawWindow};
+use wyt_core::{Action, RawWindow, SessionEnd};
 use wyt_ipc::{HelperMessage, LimitRow, ServiceMessage};
 
 use crate::pipe::{Connection, PipeServer};
@@ -111,6 +111,29 @@ pub fn message_for(action: &Action) -> Option<ServiceMessage> {
         }),
         // Enforcement is disabled: the would-be action is shown in the debug window (CB-092/093).
         Action::Skipped(text) => Some(ServiceMessage::ShowError { text: text.clone() }),
+        Action::Blocked(titles) => Some(ServiceMessage::ShowTimeUp {
+            rows: Vec::new(),
+            message: Some(format!(
+                "This is blocked here and will be closed:\n{}",
+                titles.join("\n")
+            )),
+        }),
+        Action::EndingSoon { kind, seconds } => Some(ServiceMessage::ShowTimeUp {
+            rows: Vec::new(),
+            message: Some(format!(
+                "This account will be {} in {seconds} seconds. Save your work.",
+                kind.describe()
+            )),
+        }),
+        Action::EndSession(kind) => Some(ServiceMessage::EndSession {
+            kind: match kind {
+                SessionEnd::Lock => "lock",
+                SessionEnd::Logoff => "logoff",
+                SessionEnd::Shutdown => "shutdown",
+                SessionEnd::None => return None,
+            }
+            .to_owned(),
+        }),
         Action::Kill { .. } | Action::KillProcess { .. } => None,
     }
 }

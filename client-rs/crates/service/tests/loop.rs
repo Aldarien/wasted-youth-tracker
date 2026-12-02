@@ -488,3 +488,54 @@ fn normal_iterations_do_not_look_like_a_resume() {
     // Plain outage, no standby: the notice comes at +75 as in the offline test above.
     assert_eq!(first_notice(&actions, origin), Some(75));
 }
+
+fn config_with_access(access: &str, enforcement: &str) -> String {
+    format!(
+        r#"{{"server_time":1767225600,"account":{{"status":"mapped"}},
+            "settings":{{"sample_interval_seconds":15,"grace_period_seconds":30,
+              "kill_after_seconds":10,"offline_grace_period_seconds":60,"warn_seconds":300}},
+            "ignore_processes":[],"watch_processes":[],
+            "access":{access},"enforcement":{enforcement}}}"#
+    )
+}
+
+#[test]
+fn a_blocked_site_is_announced_and_closed_after_the_short_grace() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    let cfg = config_with_access(r#"{"block_sites":["youtube.com"]}"#, "{}");
+    let mut script = vec![ok(&cfg)];
+    script.extend((0..3).map(|_| ok(&rx_json(1500, 0))));
+    let mut r = runner(script, &clock, vec![vec![5; 16]], &d, &a);
+    let actions = run_for(&mut r, &clock, 20);
+    assert!(
+        actions.iter().any(|(t, a)| *t == 1_767_225_600
+            && matches!(a, Action::Blocked(titles) if titles.len() == 1)),
+        "{actions:?}"
+    );
+    let closed = actions
+        .iter()
+        .find(|(_, a)| matches!(a, Action::Close { id: 1, .. }))
+        .map(|(t, _)| *t - 1_767_225_600);
+    assert!(
+        closed.is_some_and(|s| s <= 6),
+        "closed after about 5 s: {closed:?}"
+    );
+}
+
+#[test]
+fn an_allowed_program_is_never_closed_for_a_time_limit() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    let cfg = config_with_access(r#"{"allow_apps":["firefox.exe"]}"#, "{}");
+    let mut script = vec![ok(&cfg)];
+    script.extend((0..3).map(|_| ok(&rx_json(0, 1))));
+    let mut r = runner(script, &clock, vec![vec![5; 16]], &d, &a);
+    let actions = run_for(&mut r, &clock, 60);
+    assert!(
+        !actions
+            .iter()
+            .any(|(_, a)| matches!(a, Action::AskClose(_) | Action::Close { .. })),
+        "{actions:?}"
+    );
+}

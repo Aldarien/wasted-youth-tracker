@@ -18,7 +18,7 @@ pub use access::{Access, Verdict};
 pub use action::{Action, LimitTitle, SessionEnd};
 pub use clock::{Clock, FakeClock, SystemClock};
 pub use doom::{DoomSettings, DoomTracker, WindowLookup};
-pub use enforcer::{Enforcer, LimitStatus};
+pub use enforcer::{Enforcer, LimitStatus, Policy};
 pub use filter::{Config, ProcessFilter, RawWindow, Window, DEFAULT_IGNORE_PROCESSES};
 pub use limit_cache::{CachedLimit, Evaluation, LimitCache, DEFAULT_LIMIT_ID, DEFAULT_LIMIT_NAME};
 pub use offline::OfflineTracker;

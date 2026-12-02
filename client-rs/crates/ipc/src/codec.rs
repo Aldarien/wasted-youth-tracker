@@ -245,6 +245,7 @@ mod tests {
                 .prop_map(|(hwnd, title)| ServiceMessage::CloseWindow { hwnd, title }),
             any::<bool>().prop_map(|enabled| ServiceMessage::ShowErrors { enabled }),
             any::<u64>().prop_map(|request| ServiceMessage::ListWindows { request }),
+            "[a-z]{0,10}".prop_map(|kind| ServiceMessage::EndSession { kind }),
             Just(ServiceMessage::Ack),
             ".{0,40}".prop_map(|message| ServiceMessage::Error { message }),
         ]

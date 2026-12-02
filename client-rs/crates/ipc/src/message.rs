@@ -77,6 +77,11 @@ pub enum ServiceMessage {
     ListWindows {
         request: u64,
     },
+    /// Lock the screen, sign the account out or shut the PC down (`kind` is `lock`, `logoff` or
+    /// `shutdown`). Done by the helper because it runs with the child's own token.
+    EndSession {
+        kind: String,
+    },
     /// The service accepted the helper's `Hello`.
     Ack,
     Error {
