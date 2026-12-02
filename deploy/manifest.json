@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "Read by deploy/wyt-deploy.py on the server: which repository file goes where. dest starts with ${UNITS}, ${TIMERS}, ${APP} (config files) or ${TOOL}; the user sets those folders (deploy.json or the command line). env: the settings contexts (app, db, email, ntfy, fetch) a unit reads, rendered as EnvironmentFile lines for the chosen env_files layout. render: replace the default folders inside the unit (%E/wyt, %h/wyt/client) by the chosen ones. policy: managed = keep in step with the repository (a locally edited file is a conflict, never overwritten silently); create-only = copy once, never touch again (your settings). optional = not selected by default. group is only a label in the list.",
+  "comment": "Read by deploy/wyt-deploy.py on the server: which repository file goes where. dest starts with ${UNITS}, ${TIMERS}, ${APP} (config files) or ${TOOL}; the user sets those folders (deploy.json or the command line). env: the settings contexts (app, db, email, ntfy, fetch) a unit reads, rendered as EnvironmentFile lines for the chosen env_files layout. policy: managed = keep in step with the repository (a locally edited file is a conflict, never overwritten silently); create-only = copy once, never touch again (your settings). optional = not selected by default. group is only a label in the list.",
   "files": [
     {"src": "deploy/wyt-deploy.py", "dest": "${TOOL}/wyt-deploy", "group": "tool", "mode": "0755", "policy": "managed"},
 

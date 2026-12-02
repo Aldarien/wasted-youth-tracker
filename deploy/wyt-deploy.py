@@ -132,8 +132,8 @@ def variables(dirs=None, files=None):
 
 
 def render(entry, data, vars_):
-    """Units refer to %E/wyt (config files) and %h/wyt/client (client folder). With the default
-    folders they stay exactly as in the repository; with chosen ones they are pointed there."""
+    """Units keep their systemd specifiers (%E, %h) exactly as in the repository. The only change is
+    the EnvironmentFile= line, which becomes one line per settings file the unit reads."""
     if not entry.render:
         return data
     if entry.env:
@@ -143,10 +143,6 @@ def render(entry, data, vars_):
             files[name] = files.get(name, False) or c in ENV_REQUIRED
         lines = b"".join(b"EnvironmentFile=%s%%E/wyt/%s\n" % (b"" if req else b"-", n.encode()) for n, req in files.items())
         data = data.replace(b"EnvironmentFile=%E/wyt/wyt.env\n", lines)
-    if vars_["APP"] != os.path.join(vars_["CONFIG"], "wyt"):
-        data = data.replace(b"%E/wyt", vars_["APP"].encode())
-    if vars_["CLIENT"] != os.path.join(vars_["HOME"], "wyt", "client"):
-        data = data.replace(b"%h/wyt/client", vars_["CLIENT"].encode())
     return data
 
 
@@ -428,6 +424,10 @@ def dir_warnings(vars_):
     for key, ok in std.items():
         if vars_[key] not in ok:
             out.append("%s folder %s is not one Quadlet/systemd reads by itself: link it into %s or the units will not load" % (key.lower(), vars_[key], ok[0]))
+    # the units keep %E/wyt and %h/wyt/client, so those folders must be where the units look
+    for key, spec, want in (("APP", "%E/wyt", os.path.join(config, "wyt")), ("CLIENT", "%h/wyt/client", os.path.join(vars_["HOME"], "wyt", "client"))):
+        if vars_[key] != want:
+            out.append("the units refer to %s (%s): link %s to %s" % (spec, want, vars_[key], want))
     return out
 
 
@@ -684,6 +684,66 @@ def create_secret(name, value):
         raise DeployError("podman secret create failed: %s" % out.replace(value, "***") if value else out)
 
 
+# --- your own edits of a unit -> overrides ---------------------------------------------------------
+
+LIST_KEYS = {"Label", "Volume", "Environment", "EnvironmentFile", "PublishPort", "Secret", "Tmpfs", "Network", "AddCapability",
+             "DropCapability", "Mount", "Exec", "PodmanArgs", "Annotation", "Sysctl", "AddDevice", "Ulimit", "Mask", "Unmask"}
+
+
+def parse_unit(text):
+    """[(section, 'Key=Value')] in file order; comments, blank lines and section headers are dropped."""
+    out, section = [], ""
+    for raw in text.splitlines():
+        ln = raw.strip()
+        m = re.fullmatch(r"\[([A-Za-z]+)\]", ln)
+        if m:
+            section = m.group(1)
+        elif ln and not ln.startswith(("#", ";")) and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*=.*", ln):
+            out.append((section, ln))
+    return out
+
+
+def adopt_diff(local_text, repo_text):
+    """What you changed in a unit: (keep, lost). keep: [(section, line, note)] a drop-in can express;
+    lost: [(section, line)] repository lines you removed that a drop-in cannot take away again."""
+    local, repo = parse_unit(local_text), parse_unit(repo_text)
+    rset, lset = set(repo), set(local)
+    keep, lost = [], [x for x in repo if x not in lset]
+    for sec, ln in local:
+        if (sec, ln) in rset:
+            continue
+        key = ln.split("=", 1)[0]
+        old = [r for s2, r in lost if s2 == sec and r.split("=", 1)[0] == key]
+        if key in LIST_KEYS:
+            note = "added next to the repository's %s line(s)" % key if any(s2 == sec and r.startswith(key + "=") for s2, r in repo) else "added"
+        elif old:
+            note = "replaces %s" % old[0]
+        else:
+            note = "added"
+        keep.append((sec, ln, note))
+    lost = [(s2, r) for s2, r in lost if not any(s2 == k[0] and r.split("=", 1)[0] == k[1].split("=", 1)[0] and r.split("=", 1)[0] not in LIST_KEYS for k in keep)]
+    return keep, lost
+
+
+def merge_overrides(overrides, unit, keep):
+    out = {u: {sec: list(lines) for sec, lines in secs.items()} for u, secs in (overrides or {}).items()}
+    for sec, ln, _ in keep:
+        lines = out.setdefault(unit, {}).setdefault(sec, [])
+        if ln not in lines:
+            lines.append(ln)
+    return out
+
+
+def adopt_report(unit, keep, lost):
+    out = ["Your edits in %s that become override lines (a drop-in, kept across updates):" % unit, ""]
+    out += ["  [%s] %s    (%s)" % (sec, ln, note) for sec, ln, note in keep] or ["  (none)"]
+    if lost:
+        out += ["", "Repository lines you removed or replaced (a drop-in cannot remove them; for list settings the repository's",
+                "line stays and yours is added, so check the result):"] + ["  [%s] %s" % x for x in lost]
+    out += ["", "After saving, the file is replaced by the repository version (a backup .bak-<time> stays next to it)", "and the override lines are written to <unit>.d/50-local.conf."]
+    return "\n".join(out)
+
+
 # --- plain mode -------------------------------------------------------------------------------------
 
 def plain(items, state, state_file, ref, gh, args):
@@ -733,6 +793,13 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             h, w = scr.getmaxyx()
             scr.addnstr(y, 0, text.ljust(w - 1)[:w - 1], w - 1, bar_attr)
 
+        def footer(help_text, message):
+            """Key help on the last line (always), a one-key-press message on the line above."""
+            h, w = scr.getmaxyx()
+            if message:
+                scr.addnstr(h - 2, 0, message[:w - 1], w - 1, curses.color_pair(2) | curses.A_BOLD)
+            bar(h - 1, help_text)
+
         def diff_attr(ln):
             if ln.startswith("@@"):
                 return curses.color_pair(4)
@@ -762,8 +829,10 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
         def choose(options, title, start=0):
             i = min(max(start, 0), len(options) - 1)
             while True:
+                h, w = scr.getmaxyx()
                 scr.erase()
                 bar(0, title)
+                bar(h - 1, "up/down, Enter picks, q cancels")
                 for r, o in enumerate(options):
                     scr.addnstr(1 + r, 2, o, 60, curses.A_REVERSE if r == i else 0)
                 k = scr.getch()
@@ -782,7 +851,8 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             while not path.is_dir() and path != path.parent:
                 path = path.parent
             hidden, i, top = False, 0, 0
-            msg = "Enter open  Backspace up  s choose this folder  m new folder  / type a path  . hidden  q cancel"
+            help_text = "Enter open  Backspace up  s choose this folder  m new folder  / type a path  . hidden  q cancel"
+            msg = ""
             while True:
                 h, w = scr.getmaxyx()
                 try:
@@ -791,7 +861,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     subs, msg = [], "cannot read %s: %s" % (path, err.strerror)
                 names = ([".."] if path.parent != path else []) + subs
                 i = max(0, min(i, len(names) - 1))
-                rows = max(1, h - 3)
+                rows = max(1, h - 4)
                 top = min(top, i)
                 if i >= top + rows:
                     top = i - rows + 1
@@ -802,7 +872,8 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     scr.addnstr(2 + r, 2, n + ("" if n == ".." else "/"), w - 3, curses.A_REVERSE if top + r == i else 0)
                 if not names:
                     scr.addnstr(2, 2, "(no sub-folders)", w - 3, curses.A_DIM)
-                bar(h - 1, msg)
+                footer(help_text, msg)
+                msg = ""
                 k = scr.getch()
                 if k in (ord("q"), 27):
                     return None
@@ -850,7 +921,8 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             current = {key: ctx["vars"][name] for key, name in DIR_KEYS.items()}
             chosen, i = dict(current), 0
             keys = list(DIR_KEYS)
-            msg = "Enter browse  t type a path  r default  w save  q back"
+            help_text = "Enter browse  t type a path  r default  w save  q back"
+            msg = ""
             while True:
                 h, w = scr.getmaxyx()
                 scr.erase()
@@ -859,8 +931,9 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     name = DIR_KEYS[key]
                     line = "%-40s %s%s" % (DIR_LABELS[name].split(" (")[0], chosen[key], "  *" if chosen[key] != current[key] else "")
                     scr.addnstr(1 + r, 0, line, w - 1, curses.A_REVERSE if r == i else 0)
-                scr.addnstr(h - 2, 0, DIR_LABELS[DIR_KEYS[keys[i]]], w - 1, curses.A_DIM)
-                bar(h - 1, msg)
+                scr.addnstr(h - 3, 0, DIR_LABELS[DIR_KEYS[keys[i]]], w - 1, curses.A_DIM)
+                footer(help_text, msg)
+                msg = ""
                 k = scr.getch()
                 key = keys[i]
                 if k in (ord("q"), 27):
@@ -895,7 +968,8 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             units = sorted({m.group(1) for it in items for m in [re.fullmatch(r"\$\{UNITS\}/([A-Za-z0-9_.@-]+\.(?:container|volume|network))", it.entry.dest)] if m})
             sections = {"container": ["Container", "Unit", "Service"], "volume": ["Volume", "Unit", "Service"], "network": ["Network", "Unit", "Service"]}
             i, top, dirty = 0, 0, False
-            msg = "a add a required mount, o add an override line, x remove, w save, q back"
+            help_text = "a add a required mount  o add an override line  x remove  w save  q back"
+            msg = ""
 
             def rows():
                 out = [("mount", m, None, None) for m in mounts]
@@ -908,7 +982,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 h, w = scr.getmaxyx()
                 lst = rows()
                 i = max(0, min(i, len(lst) - 1))
-                visible = max(1, h - 4)
+                visible = max(1, h - 5)
                 top = min(top, i)
                 if i >= top + visible:
                     top = i - visible + 1
@@ -919,8 +993,9 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 for r, (kind, a, sec, ln) in enumerate(lst[top:top + visible]):
                     text = "mount     %s" % a if kind == "mount" else "override  %-26s [%s] %s" % (a, sec, ln)
                     scr.addnstr(1 + r, 0, text, w - 1, curses.A_REVERSE if top + r == i else 0)
-                scr.addnstr(h - 2, 0, "every unit waits for the mounts; override lines go to <unit>.d/50-local.conf", w - 1, curses.A_DIM)
-                bar(h - 1, msg)
+                scr.addnstr(h - 3, 0, "every unit waits for the mounts; override lines go to <unit>.d/50-local.conf", w - 1, curses.A_DIM)
+                footer(help_text, msg)
+                msg = ""
                 k = scr.getch()
                 if k in (ord("q"), 27):
                     if dirty and ask("Discard the changes? (y/N) ").lower() != "y":
@@ -1008,13 +1083,14 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             if not Path(vars_["APP"]).exists():
                 return "%s does not exist yet: apply the files first" % vars_["APP"]
             pending, cur, top = {}, 0, 0
-            msg = "Enter edit, - unsets, f file of this context, S split all, w write, q back"
+            help_text = "Enter edit  - then Enter unsets  f file of this context  S split all  w write  q back"
+            msg = ""
             rows = ENV_SCHEMA
             while True:
                 h, w = scr.getmaxyx()
                 scr.erase()
                 bar(0, "settings in %s" % vars_["APP"])
-                visible = max(1, h - 4)
+                visible = max(1, h - 5)
                 top = min(top, cur)
                 if cur >= top + visible:
                     top = cur - visible + 1
@@ -1030,8 +1106,9 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     scr.addnstr(1 + r, 0, line, w - 1, curses.A_REVERSE if top + r == cur else 0)
                 e = rows[cur]
                 hint = e["hint"] + ("  [%s]" % "/".join(e["choices"]) if e.get("choices") else "")
-                scr.addnstr(h - 2, 0, hint, w - 1, curses.A_DIM)
-                bar(h - 1, msg)
+                scr.addnstr(h - 3, 0, hint, w - 1, curses.A_DIM)
+                footer(help_text, msg)
+                msg = ""
                 c = scr.getch()
                 if c in (ord("q"), 27):
                     if pending and ask("Discard %d change(s)? (y/N) " % len(pending)).lower() != "y":
@@ -1116,13 +1193,14 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
         nonlocal items, ref
         cur = top = dpos = 0
         last_cur = -1
-        status = "Space toggle  d diff  [ ] scroll diff  a safe  n none  v version  p folders  e settings  l local  Enter apply  q quit"
+        help_main = "Space toggle  d diff  [ ] scroll diff  m keep my edits  a safe  n none  v version  p folders  e settings  l local  Enter apply  q quit"
+        status = ""
         while True:
             h, w = scr.getmaxyx()
             scr.erase()
             wide = w >= 110
             lw = (w * 55) // 100 if wide else w
-            rows = max(1, h - 2)
+            rows = max(1, h - 3)
             cur = max(0, min(cur, len(items) - 1))
             top = min(top, cur)
             if cur >= top + rows:
@@ -1141,7 +1219,8 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     scr.addstr(1 + r, lw - 1, "│")
                 for r, ln in enumerate(lines[dpos:dpos + rows]):
                     scr.addnstr(1 + r, lw + 1, ln, w - lw - 2, diff_attr(ln))
-            bar(h - 1, status)
+            footer(help_main, status)
+            status = ""
             k = scr.getch()
             if k in (ord("q"), 27):
                 return None
@@ -1171,6 +1250,35 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     it.selected = False
             elif k == ord("d"):
                 pager(diff_text(items[cur]), "%s" % items[cur].path)
+            elif k == ord("m"):
+                it = items[cur]
+                name = it.path.name
+                if it.action != "conflict" or not re.fullmatch(r"[A-Za-z0-9_.@-]+\.(container|volume|network)", name):
+                    status = "m works on an EDITED Quadlet unit (.container, .volume, .network)"
+                    continue
+                try:
+                    keep, lost = adopt_diff(it.path.read_text(encoding="utf-8"), it.content.decode("utf-8", "replace"))
+                except OSError as err:
+                    status = "cannot read %s: %s" % (it.path, err.strerror)
+                    continue
+                if not keep:
+                    status = "nothing of yours to keep as override lines" + ("; %d repository line(s) were removed" % len(lost) if lost else "")
+                    continue
+                pager(adopt_report(name, keep, lost), "keep my edits of %s" % name)
+                if ask("Save %d line(s) as overrides for %s? (y/N) " % (len(keep), name)).lower() != "y":
+                    status = "cancelled"
+                    continue
+                st = ctx["settings"]
+                try:
+                    ctx["local_fn"](list(st.get("requires_mounts_for") or []), merge_overrides(st.get("overrides"), name, keep))
+                except DeployError as err:
+                    status = str(err)
+                    continue
+                items = ctx.pop("items")
+                for other in items:
+                    if other.path == it.path and other.entry.group == "units":
+                        other.selected = True
+                status = "saved; %s is selected, Enter replaces it with the repository version" % name
             elif k == ord("l"):
                 status = local_screen() or "local settings closed"
                 if "items" in ctx:
@@ -1249,6 +1357,7 @@ def main(argv=None):
     ap.add_argument("--save", action="store_true", help="remember the folders given on the command line")
     ap.add_argument("--set", action="append", metavar="KEY=VALUE", help="set a wyt.env value (empty VALUE unsets it); repeatable; no other file is touched")
     ap.add_argument("--split-env", action="store_true", help="split wyt.env into db.env, email.env, ntfy.env and fetch-client.env by context and remember the layout")
+    ap.add_argument("--adopt", metavar="UNIT", help="show your own edits of a unit (wyt-web.container) as override lines; with --yes save them as overrides")
     ap.add_argument("--env-show", action="store_true", help="print the wyt.env settings the tool knows and their values")
     args = ap.parse_args(argv)
     try:
@@ -1312,6 +1421,21 @@ def main(argv=None):
                 releases = gh.releases()
             except DeployError:
                 releases = []
+        if args.adopt:
+            it = next((i for i in items if i.path.name == args.adopt and i.entry.group == "units"), None)
+            if it is None:
+                raise DeployError("%s is not a unit of this release" % args.adopt)
+            if it.action != "conflict":
+                print("%s is %s: there is nothing of yours to keep" % (args.adopt, "not installed yet" if it.action == "new" else "identical to the repository or unchanged by you"))
+                return 0
+            keep, lost = adopt_diff(it.path.read_text(encoding="utf-8"), it.content.decode("utf-8", "replace"))
+            print(adopt_report(args.adopt, keep, lost))
+            if keep and args.yes:
+                localset(list(settings.get("requires_mounts_for") or []), merge_overrides(settings.get("overrides"), args.adopt, keep))
+                print("\nsaved. Run wyt-deploy and select %s to replace it with the repository version." % args.adopt)
+            elif keep:
+                print("\nAdd --yes to save these lines as overrides.")
+            return 0
         use_tui = sys.stdin.isatty() and sys.stdout.isatty() and not (args.plain or args.plan or args.yes)
         if not use_tui:
             return plain(items, state, state_file, ref, gh, args)
