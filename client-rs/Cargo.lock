@@ -1400,6 +1400,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "wyt-setup"
+version = "0.1.2"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "yoke"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

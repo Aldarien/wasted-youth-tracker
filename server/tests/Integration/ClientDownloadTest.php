@@ -141,6 +141,19 @@ final class ClientDownloadTest extends WebTestCase
         $this->assertStringContainsString('unknown-publisher', $html);
     }
 
+    public function testTheCardOffersTheSetupLauncherAndSaysToDoubleClickIt(): void
+    {
+        file_put_contents($this->dir . '/wasted-youth-tracker-0.3.0.msi', 'msi');
+        file_put_contents($this->dir . '/wasted-youth-tracker-0.3.0-setup.exe', 'launcher');
+        $app = $this->signedInApp($this->dir);
+
+        $html = (string) $this->request($app, 'GET', '/')->getBody();
+
+        $this->assertStringContainsString('Download wasted-youth-tracker-0.3.0-setup.exe', $html);
+        $this->assertStringContainsString('double-click it', $html);
+        $this->assertStringNotContainsString('msiexec /i', $html);
+    }
+
     public function testDevicesTabHasNoCardWithoutAnInstaller(): void
     {
         $off = (string) $this->request($this->signedInApp(null), 'GET', '/')->getBody();
