@@ -87,6 +87,37 @@ wins (file date if names carry no version). Remove old files when you like. With
 without `CLIENT_MSI_DIR`, no card is shown and the download URL answers 404. To switch the feature
 off delete `CLIENT_MSI_DIR` from the env file and the `Volume=` line from `wyt-php.container`.
 
+### Fetching the client from a private GitHub release
+
+Instead of copying the file by hand, a one-shot unit can download it from the repository's
+latest release (the `client-vX.Y.Z` tag creates one with the `.msi` and its `.sha256`). The token
+stays on the host as a Podman secret, only the fetch container reads it, and the web containers
+never see it. Optional; nothing here changes the app.
+
+1. In GitHub, **Settings, Developer settings, Personal access tokens, Fine-grained tokens**:
+   resource owner = you, **Only select repositories** = this repository, repository permission
+   **Contents: Read-only** and nothing else, expiry up to one year (put the renewal date in your
+   calendar: an expired token makes the unit fail and keeps the last downloaded MSI).
+2. On the host:
+   ```sh
+   printf '%s' 'github_pat_...' | podman secret create wyt-github-token -
+   echo 'GITHUB_REPO=Aldarien/wasted-youth-tracker' >> ~/.config/wyt/wyt.env
+   cp deploy/quadlet/fetch-client.py ~/.config/wyt/
+   cp deploy/quadlet/wyt-fetch-client.container deploy/quadlet/wyt-fetch-client.timer ~/.config/containers/systemd/
+   systemctl --user daemon-reload
+   systemctl --user start wyt-fetch-client       # once, now
+   journalctl --user -u wyt-fetch-client -n 20
+   systemctl --user enable --now wyt-fetch-client.timer   # then daily at about 04:20
+   ```
+3. The script checks the download against the release's `.sha256` file and refuses a release
+   without one, a name that is not `wasted-youth-tracker-X.Y.Z.msi`, or a mismatch; it replaces
+   the file atomically, so the app never serves a partial download. The token is sent only to
+   `api.github.com`, not to the storage host the download is redirected to, and is never logged.
+   To rotate the token: `podman secret rm wyt-github-token`, create it again, run the unit once.
+
+`deploy/quadlet/test-fetch-client.py` tests the script against a stub GitHub
+(`python3 deploy/quadlet/test-fetch-client.py`); it has not been run against GitHub itself.
+
 ## Upgrade and rollback
 
 ```sh

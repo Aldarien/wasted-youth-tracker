@@ -1,0 +1,24 @@
+# Fetches the newest Windows client MSI from the (private) GitHub release into ~/wyt/client, started
+# by wyt-fetch-client.timer or by hand: systemctl --user start wyt-fetch-client. Optional: needs the
+# Podman secret wyt-github-token and GITHUB_REPO in wyt.env (README.md, "Fetching the client from a
+# private GitHub release"). The web containers never see the token.
+[Unit]
+Description=Wasted Youth Tracker - fetch the Windows client from GitHub
+
+[Container]
+Image=docker.io/library/python:3-alpine
+ContainerName=wyt-fetch-client
+EnvironmentFile=%E/wyt/wyt.env
+Environment=CLIENT_MSI_DIR=/srv/client
+Secret=wyt-github-token,type=mount,target=github_token
+Volume=%h/wyt/client:/srv/client:z
+Volume=%E/wyt/fetch-client.py:/scripts/fetch-client.py:ro,Z
+Exec=python /scripts/fetch-client.py
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/mkdir -p %h/wyt/client
