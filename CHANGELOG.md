@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.5
+
+Block and allow lists, ending the session, temporary exceptions, asking for more time, a page for each
+child and friendlier wording. Server and Windows client change together: update the server first, then
+the PCs (an older client ignores the new settings and keeps working). The new Windows behaviour
+(sign-out, lock, shutdown, address-bar reading, the new dialogs) has only been type-checked for
+Windows; run the rows AL-01 to AL-10, UI-1 and UI-3 of `docs/client-parity.md` in the VM.
+
 ### A page for each child, friendlier words
 - Each child has a page (`/children/<id>`): right now, time limits, blocked and allowed sites and
   programs, Windows accounts and technical settings. Forms there return to the page. The console
