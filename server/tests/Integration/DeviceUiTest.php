@@ -72,7 +72,7 @@ final class DeviceUiTest extends WebTestCase
             $this->assertStringContainsString('data-copy-target="' . $id . '"', $html);
             $this->assertStringContainsString('id="' . $id . '"', $html, 'the button points at an element that exists');
         }
-        $this->assertStringContainsString('<script src="/assets/js/copy.js"></script>', $html);
+        $this->assertStringContainsString('/assets/js/copy.js?v=', $html);
     }
 
     public function testInstallCommandNamesTheMsiAndPrintsTheExitCode(): void

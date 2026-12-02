@@ -36,6 +36,13 @@ return [
             'auto_reload' => true,
         ]);
         $twig->getEnvironment()->addGlobal('authMode', $authMode->value);
+        // Static files are cached for a week: a changing query string makes a new release's
+        // styles and scripts load at once instead of after the old copy expires.
+        $hash = '';
+        foreach (['css/wasted.css', 'js/index.js', 'js/toasts.js', 'js/copy.js'] as $asset) {
+            $hash .= (string) @md5_file(__DIR__ . '/../../public/assets/' . $asset);
+        }
+        $twig->getEnvironment()->addGlobal('assetVersion', substr(md5($hash), 0, 10));
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
         $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
         $twig->getEnvironment()->addGlobal('alertBanner', new \Zieren\WYT\Infrastructure\Http\AlertBanner(
@@ -660,6 +667,9 @@ return [
 
             $bus->register(\Zieren\WYT\Application\Command\AddUserCommand::class, static function (\Zieren\WYT\Application\Command\AddUserCommand $command) use ($userManagementService): void {
                 $userManagementService->addUser($command->userId);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\DismissClientErrorCommand::class, static function (\Zieren\WYT\Application\Command\DismissClientErrorCommand $command) use ($userManagementService): void {
+                $userManagementService->dismissError($command->userId);
             });
             $bus->register(\Zieren\WYT\Application\Command\RemoveUserCommand::class, static function (\Zieren\WYT\Application\Command\RemoveUserCommand $command) use ($userManagementService): void {
                 $userManagementService->removeUser($command->userId);

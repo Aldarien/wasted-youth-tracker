@@ -10,6 +10,9 @@ interface UserManagementServiceInterface
 
     public function ackError(string $id, string $error): void;
 
+    /** Hides the child's current client error (the one getUnackedError reports). */
+    public function dismissError(string $id): void;
+
     /**
      * @return \Zieren\WYT\Domain\Entity\User[]
      */

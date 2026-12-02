@@ -148,6 +148,9 @@ final class FormCommandFactory
         if (isset($body['addUser'])) {
             return new AddUserCommand($this->requiredString($body, 'userId'));
         }
+        if (isset($body['dismissClientError'])) {
+            return new DismissClientErrorCommand($this->requiredString($body, 'userId'));
+        }
         if (isset($body['removeUser'])) {
             return new RemoveUserCommand($this->requiredString($body, 'userId'));
         }
