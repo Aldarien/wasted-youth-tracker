@@ -16,6 +16,12 @@ What each environment can show:
 | Hyper-V VM (this document) | everything except the items below | real sleep/hibernate, real audio hardware, Windows with truly simultaneous console and RDP sessions (see the limits) |
 | Windows Sandbox (end of this document) | quick throw-away runs of sections 1, 2, 5, and the install rows of 7 | users, fast user switching, RDP, checkpoints, a persistent service across restarts |
 
+Other hypervisors (VirtualBox 7, VMware Workstation Pro) work for the same rows (users, snapshots,
+RDP), but on a PC where Hyper-V or WSL2 is on (Docker Desktop turns it on) they run in a slower
+compatibility mode and bring nothing the checklist needs, so Hyper-V is the recommended choice.
+Everything in Hyper-V can also be done in its Manager (Action, New, Virtual Machine; right-click,
+Checkpoint) instead of PowerShell.
+
 ## 1. Prepare the host
 
 1. Hyper-V on (Windows 11 Pro/Enterprise/Education). In an elevated PowerShell:
@@ -33,17 +39,18 @@ What each environment can show:
    it to another switch). Pick one:
 
    **A. The server is on your network (Podman host, Traefik, a name such as `wyt.vm.internal`):
-   an External switch.** The VM gets an address from your DHCP, reaches the server like any other
-   PC, and uses your DNS (AdGuard) for the name. Use the name of your physical network card
-   (`Get-NetAdapter`):
+   the built-in *Default Switch*, nothing to create.** Hyper-V makes it itself. The VM gets
+   internet through NAT, reaches any server on your LAN, and its DNS is forwarded from this PC, so
+   a name your DNS (AdGuard) knows resolves in the VM. The address of the VM changes after a
+   reboot of this PC, which does not matter because nothing connects *to* the VM. Use
+   `-SwitchName "Default Switch"` in step 2, or pick it in the wizard of Hyper-V Manager (Action,
+   New, Virtual Machine). The VM must also trust your local CA (section 4, "A server on your
+   network"). If you need the VM to appear on the LAN with its own address (for example to
+   reach it from another PC), create an External switch instead and use it the same way:
 
    ```powershell
-   New-VMSwitch -Name wyt-ext -NetAdapterName "Ethernet" -AllowManagementOS $true
+   New-VMSwitch -Name wyt-ext -NetAdapterName "Ethernet" -AllowManagementOS $true   # name from Get-NetAdapter
    ```
-
-   Then in step 2 use `-SwitchName wyt-ext`. The VM must also trust your local CA (section 4,
-   "A server on your network"). Windows Update and the evaluation activation work on this
-   switch too.
 
    **B. A dev server on this PC (Docker Desktop): a private Internal switch,** so the dev server
    is not reachable from outside and the host address never changes (the *Default Switch* gets
@@ -70,7 +77,7 @@ What each environment can show:
 
 ```powershell
 $vm = "wyt-test"
-$switch = "wyt-ext"      # the switch from step 1.3: wyt-ext (server on your network) or wyt-lab (dev server here)
+$switch = "Default Switch"   # the switch from step 1.3: "Default Switch" (server on your network), wyt-ext (External) or wyt-lab (dev server here)
 New-VM -Name $vm -Generation 2 -MemoryStartupBytes 4GB -NewVHDPath "D:\VMs\$vm.vhdx" -NewVHDSizeBytes 64GB -SwitchName $switch
 Set-VMProcessor $vm -Count 2
 Set-VMMemory $vm -DynamicMemoryEnabled $false
@@ -162,12 +169,12 @@ Enable-VMIntegrationService wyt-test -Name "Time Synchronization"
 
 ### A server on your network (Podman host behind Traefik)
 
-Use this with the External switch (section 1, option A). The server and its certificate already
+Use this with the Default Switch or an External switch (section 1, option A). The server and its certificate already
 exist, so there is nothing to start on this PC.
 
 1. **Name:** the VM must resolve the server's name (for example `wyt.vm.internal`). With the
    External switch it takes DHCP's DNS, normally your AdGuard. Check from the VM:
-   `Resolve-DnsName wyt.vm.internal`. If it fails, set the DNS server on the VM's adapter by hand
+   `Resolve-DnsName wyt.vm.internal`. With the Default Switch the DNS comes from this PC. If it fails, set the DNS server on the VM's adapter by hand
    or add a line to `C:\Windows\System32\drivers\etc\hosts`.
 2. **Trust your local CA inside the VM** (step-ca root certificate), as an administrator:
    `Import-Certificate -FilePath root_ca.crt -CertStoreLocation Cert:\LocalMachine\Root`. Without it the
