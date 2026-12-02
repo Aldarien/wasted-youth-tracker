@@ -1,0 +1,22 @@
+[package]
+name = "wyt-setup"
+description = "Wasted Youth Tracker client: setup launcher (asks for administrator rights, then runs the MSI it carries)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+name = "wyt_setup"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wyt-setup"
+path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

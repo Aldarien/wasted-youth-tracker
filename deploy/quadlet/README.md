@@ -278,14 +278,20 @@ the devices tab, with its SHA-256 and an "unsigned installer" hint.
 `CLIENT_MSI_DIR=/srv/client` (the unit creates the folder on start). To publish a build:
 
 1. In GitHub Actions open the run that built the client and download the artifact
-   `wasted-youth-tracker-msi-UNSIGNED` (a zip with `wasted-youth-tracker-X.Y.Z.msi`); unzip it.
-2. Copy the `.msi` to the host: `scp wasted-youth-tracker-0.1.2.msi host:wyt/client/`.
-   It must be world-readable (`chmod 644`); no restart is needed.
+   `wasted-youth-tracker-msi-UNSIGNED` (a zip with `wasted-youth-tracker.msi` and
+   `wasted-youth-tracker-setup.exe`); unzip it. A GitHub Release has both files, already named
+   `wasted-youth-tracker-X.Y.Z.msi` and `wasted-youth-tracker-X.Y.Z-setup.exe`.
+2. Copy them to the host, named with the version: `scp wasted-youth-tracker-0.1.3.msi
+   wasted-youth-tracker-0.1.3-setup.exe host:wyt/client/`. They must be world-readable
+   (`chmod 644`); no restart is needed. The **setup `.exe`** is what a parent double-clicks (it asks
+   Windows for administrator rights itself); the plain `.msi` needs an administrator PowerShell.
 3. Open the devices tab as a parent: the card shows file name, version, size and SHA-256. Compare
    the hash with `sha256sum` on the host.
 
-The version is read from the file name (`...-X.Y.Z.msi`); with several files the highest version
-wins (file date if names carry no version). Remove old files when you like. Without a file, or
+The version is read from the file name (`...-X.Y.Z.msi` or `...-X.Y.Z-setup.exe`); with several
+files the highest version wins, and at the same version the setup `.exe` is the one offered (file
+date if names carry no version). The "Add device" page names the newest `.msi` in its PowerShell
+command. `wyt-fetch-client` downloads both files of the latest release. Remove old files when you like. Without a file, or
 without `CLIENT_MSI_DIR`, no card is shown and the download URL answers 404. To switch the feature
 off delete `CLIENT_MSI_DIR` from the env file and the `Volume=` line from `wyt-php.container`.
 

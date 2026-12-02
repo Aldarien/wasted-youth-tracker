@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Downloads the newest Windows client MSI from a private GitHub repository's latest release into
+"""Downloads the newest Windows client installer (the MSI and, when the release has one, the setup .exe) from a private GitHub repository's latest release into
 CLIENT_MSI_DIR, so the app's download page can offer it (deploy/quadlet/README.md).
 
 Needs a fine-grained token with read access to "Contents" of that one repository, in the file
@@ -24,6 +24,8 @@ REPO = os.environ.get("GITHUB_REPO", "")
 TOKEN_FILE = os.environ.get("GITHUB_TOKEN_FILE", "/run/secrets/github_token")
 DEST = os.environ.get("CLIENT_MSI_DIR", "/srv/client")
 NAME = re.compile(r"^wasted-youth-tracker[A-Za-z0-9_.-]*-\d+\.\d+\.\d+\.msi$")
+# The setup launcher (one file that asks for administrator rights, then installs the MSI it carries).
+SETUP = re.compile(r"^wasted-youth-tracker-\d+\.\d+\.\d+-setup\.exe$")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -99,7 +101,15 @@ def main():
     if len(msis) != 1:
         fail("expected exactly one wasted-youth-tracker-X.Y.Z.msi in release %s, found %d"
              % (release.get("tag_name"), len(msis)))
-    name = msis[0]
+    setups = [n for n in assets if SETUP.match(n)]
+    if len(setups) > 1:
+        fail("expected at most one wasted-youth-tracker-X.Y.Z-setup.exe in release %s, found %d"
+             % (release.get("tag_name"), len(setups)))
+    for name in msis + setups:
+        install(release, assets, name, token)
+
+
+def install(release, assets, name, token):
     if name + ".sha256" not in assets:
         fail("release %s has no %s.sha256: refusing to install an unchecked file"
              % (release.get("tag_name"), name))
@@ -107,7 +117,7 @@ def main():
     with get_asset(assets[name + ".sha256"], token) as r:
         m = re.match(r"([0-9a-fA-F]{64})\b", r.read(4096).decode("ascii", "replace"))
     if not m:
-        fail("cannot read the checksum file")
+        fail("cannot read the checksum file of %s" % name)
     want = m.group(1).lower()
 
     target = os.path.join(DEST, name)
@@ -127,7 +137,6 @@ def main():
     os.chmod(tmp, 0o644)
     os.replace(tmp, target)  # atomic: the app never sees a half-written file
     print("fetch-client: installed %s (%s)" % (name, release.get("tag_name")))
-
 
 if __name__ == "__main__":
     main()

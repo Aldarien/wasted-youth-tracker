@@ -106,6 +106,29 @@ final class ClientPackageServiceTest extends TestCase
         rmdir($this->dir . '/folder-9.9.9.msi');
     }
 
+    public function testTheSetupLauncherWinsAtTheSameVersionAndOtherExesAreNeverOffered(): void
+    {
+        $this->msi('wasted-youth-tracker-0.2.0.msi');
+        $this->msi('wasted-youth-tracker-0.2.0-setup.exe');
+        $this->msi('evil.exe');
+        $this->msi('wasted-youth-tracker-9.9.9.exe'); // not a -setup.exe name
+
+        $latest = $this->service()->latest();
+        $this->assertSame('wasted-youth-tracker-0.2.0-setup.exe', $latest?->fileName);
+        $this->assertSame('setup', $latest?->kind);
+        $this->assertSame('0.2.0', $latest?->version);
+        $this->assertSame('wasted-youth-tracker-0.2.0.msi', $this->service()->latest(ClientPackageService::KIND_MSI)?->fileName);
+        $this->assertSame('wasted-youth-tracker-0.2.0-setup.exe', $this->service()->latest(ClientPackageService::KIND_SETUP)?->fileName);
+    }
+
+    public function testANewerMsiBeatsAnOlderLauncher(): void
+    {
+        $this->msi('wasted-youth-tracker-0.2.0-setup.exe');
+        $this->msi('wasted-youth-tracker-0.3.0.msi');
+
+        $this->assertSame('wasted-youth-tracker-0.3.0.msi', $this->service()->latest()?->fileName);
+    }
+
     public function testIgnoresASymlinkThatEscapesTheDirectory(): void
     {
         file_put_contents($this->outside . '/secret-9.9.9.msi', 'secret');

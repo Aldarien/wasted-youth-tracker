@@ -1,6 +1,6 @@
 name: Client MSI
 
-# Builds the Windows installer with candle.exe and light.exe of WiX 3 (preinstalled on
+# Builds the Windows installer (and the setup launcher that carries it) with candle.exe and light.exe of WiX 3 (preinstalled on
 # windows-latest, found through %WIX%; crates/installer/scripts/build-msi.ps1).
 # Signing needs two repository secrets, kept in the CI secret store only (never in the server):
 #   WINDOWS_SIGN_PFX_BASE64    base64 of the code signing .pfx
@@ -57,6 +57,18 @@ jobs:
           workspaces: client-rs
       - name: Build, sign and package
         run: ./crates/installer/scripts/build-msi.ps1
+      # One file for parents: it asks for administrator rights itself and runs the MSI it carries
+      # (an MSI cannot ask for them, and has no "Run as administrator" entry).
+      - name: Build the setup launcher
+        run: ./crates/setup/scripts/build-setup.ps1
+      - name: Check the setup launcher
+        run: |
+          $exe = 'target\wix\wasted-youth-tracker-setup.exe'
+          $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path $exe)))
+          if (-not $text.Contains('requireAdministrator')) { throw 'the manifest asking for administrator rights is not in the launcher' }
+          # an option that is not allowed must be refused (exit code 1) without starting the installer
+          $p = Start-Process -FilePath $exe -ArgumentList '/qn', 'TRANSFORMS=evil.mst' -Wait -PassThru
+          if ($p.ExitCode -ne 1) { throw "the launcher accepted a forbidden option (exit code $($p.ExitCode))" }
       - name: Label the artifact
         id: label
         run: |
@@ -65,7 +77,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.label.outputs.name }}
-          path: client-rs/target/wix/wasted-youth-tracker.msi
+          path: |
+            client-rs/target/wix/wasted-youth-tracker.msi
+            client-rs/target/wix/wasted-youth-tracker-setup.exe
           if-no-files-found: error
       # Only for windows-checks.yml: newer MSIs for the upgrade/downgrade rows (MI-10..MI-12),
       # same binaries, version bumped with build-msi.ps1 -InstallVersion, and the raw binaries.

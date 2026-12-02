@@ -13,6 +13,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BODY = b"fake msi bytes" * 1000
 GOOD = hashlib.sha256(BODY).hexdigest()
 NAME = "wasted-youth-tracker-0.1.0.msi"
+SETUP = "wasted-youth-tracker-0.1.0-setup.exe"
+SETUP_BODY = b"fake setup bytes" * 1000
 state = {"sha": GOOD, "assets": None, "api_auth": [], "store_auth": []}
 
 
@@ -38,6 +40,9 @@ class Stub(http.server.BaseHTTPRequestHandler):
         elif self.path in ("/store/1", "/store/2"):
             state["store_auth"].append(auth)
             self.reply(BODY if self.path == "/store/1" else (state["sha"] + "  " + NAME + "\n").encode())
+        elif self.path in ("/store/3", "/store/4"):
+            state["store_auth"].append(auth)
+            self.reply(SETUP_BODY if self.path == "/store/3" else (hashlib.sha256(SETUP_BODY).hexdigest() + "  " + SETUP + "\n").encode())
         else:
             self.send_response(404)
             self.end_headers()
@@ -91,6 +96,17 @@ check(r.returncode == 1 and "has no " + NAME + ".sha256" in r.stderr, "a release
 state["assets"] = [{"id": 1, "name": "evil.msi"}, {"id": 2, "name": "evil.msi.sha256"}]
 r = run()
 check(r.returncode == 1 and "found 0" in r.stderr, "only wasted-youth-tracker-X.Y.Z.msi names are accepted")
+# the setup launcher is fetched next to the msi when the release has one, with its own checksum
+state["assets"] = [{"id": 1, "name": NAME}, {"id": 2, "name": NAME + ".sha256"},
+                   {"id": 3, "name": SETUP}, {"id": 4, "name": SETUP + ".sha256"}]
+r = run()
+check(r.returncode == 0 and os.path.isfile(os.path.join(dest, SETUP)) and os.path.isfile(os.path.join(dest, NAME)),
+      "the setup launcher is installed next to the msi " + r.stderr)
+with open(os.path.join(dest, SETUP), "rb") as f:
+    check(f.read() == SETUP_BODY, "the setup launcher is intact")
+state["assets"] = [{"id": 1, "name": NAME}, {"id": 2, "name": NAME + ".sha256"}, {"id": 3, "name": SETUP}]
+r = run()
+check(r.returncode == 1 and "has no " + SETUP + ".sha256" in r.stderr, "a setup launcher without a checksum file is refused")
 state["assets"] = None
 wrong = os.path.join(tmp, "wrong")
 with open(wrong, "w") as f:
