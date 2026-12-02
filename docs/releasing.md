@@ -46,7 +46,15 @@ Note: the current `server/Dockerfile` only provides the PHP runtime (the compose
 source at `/app`); it does not copy application code. Extend it with `COPY` and
 `composer install --no-dev` before relying on the published image to run standalone.
 
-Attaching the signed MSI to the release is tracked separately (P5-4.3).
+## Windows client release (MSI)
+
+The client has its own tag, `client-vX.Y.Z`, and its version must equal `version` in
+`client-rs/Cargo.toml` (the workflow fails otherwise). Pushing it runs `client-msi.yml`: build the
+MSI, then create a GitHub Release "Windows client X.Y.Z" with `wasted-youth-tracker-X.Y.Z.msi` and
+its `.sha256` attached; the notes are the `## X.Y.Z` section of `CHANGELOG.md` (keep that
+heading), plus an "unsigned" notice when no signing secrets are set. Copy the `.msi` into the
+server's `CLIENT_MSI_DIR` folder so parents can download it from the app. The release is only
+verified by running it once: push `client-v0.1.0` and check the Releases page.
 
 ## Dependency audit policy
 
