@@ -79,3 +79,13 @@ test('clicking a tab remembers it for the next page load', () => {
   tabs[2].listeners.click();
   assert.equal(store.get('wyt.tab'), 'sites-panel');
 });
+
+test('a child page remembers its tab apart from the console', () => {
+  const { context, tabs, store } = tabPage('rules-panel');
+  context.location = { pathname: '/children/kevin' };
+  context.setup();
+  assert.equal(store.get('wyt.tab'), 'rules-panel', 'the console tab is left alone');
+  tabs[2].listeners.click();
+  assert.equal(store.get('wyt.tab'), 'rules-panel');
+  assert.equal(store.get('wyt.tab/children/kevin'), 'sites-panel');
+});
