@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.1.7
+
+Fixes and more layout work on the console. The Windows client code is unchanged (the installer is
+rebuilt as 0.1.7 so the release tag matches the version).
+
+### Fixes
+- Every save on a child's page failed (HTTP 500 in the log: its forms post to the page itself and
+  only GET was routed). The server now accepts them and returns to the page.
+- The "how long" choice of the block and allow form only shows for "Allow for a while".
+
+### Server console
+- One header (title, navigation with the current page marked, status, sign out) on every signed-in
+  page; a panel with one block of content uses the whole width (alerts, report).
+- A child's page sections are real tabs, remembered per page.
+- Recent window titles are a feed with a "Sort or block" box; unsorted windows are grouped by app
+  on the dashboard.
+- The block and allow switches, the Dismiss button and the chart time range are laid out as aligned
+  rows and joined buttons.
+
 ## 0.1.6
 
 Console layout fixes and image pinning in `wyt-deploy`. The Windows client code is unchanged (the
