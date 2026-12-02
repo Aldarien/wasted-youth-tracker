@@ -219,7 +219,11 @@ function setupAutoRefresh() {
     }
     const activeTab = document.querySelector('.section-tab[aria-selected="true"]');
     const focused = document.activeElement;
-    const typing = focused && (focused.tagName === 'INPUT' || focused.tagName === 'SELECT' || focused.tagName === 'TEXTAREA' || focused.tagName === 'BUTTON');
+    // An open "sort or block" box would vanish with the reload.
+    if (document.querySelector('.sort-popover:popover-open')) {
+      return;
+    }
+    const typing = focused &&(focused.tagName === 'INPUT' || focused.tagName === 'SELECT' || focused.tagName === 'TEXTAREA' || focused.tagName === 'BUTTON');
     if (activeTab && activeTab.dataset.tab === 'dashboard' && !typing) {
       location.reload();
     }
