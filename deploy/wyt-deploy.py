@@ -431,6 +431,12 @@ def dir_warnings(vars_):
     return out
 
 
+def podman_names():
+    """Names of the running containers, for picking DB_HOST. Empty when podman is not available."""
+    rc, out = run(["podman", "ps", "--format", "{{.Names}}"])
+    return sorted(n for n in out.split() if re.fullmatch(r"[A-Za-z0-9_.-]+", n)) if rc == 0 else []
+
+
 def image_for(repo, ref):
     m = re.fullmatch(r"v(\d+\.\d+\.\d+)", ref)
     if not m:
@@ -753,8 +759,8 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             scr.refresh()
             return scr.getstr(h - 1, min(len(prompt), w - 2), 200).decode("utf-8", "replace")
 
-        def choose(options, title):
-            i = 0
+        def choose(options, title, start=0):
+            i = min(max(start, 0), len(options) - 1)
             while True:
                 scr.erase()
                 bar(0, title)
@@ -769,6 +775,117 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                     return options[i]
                 elif k in (ord("q"), 27):
                     return None
+
+        def browse(start, title):
+            """Pick a folder: Enter opens, Backspace goes up, s chooses the folder shown, m makes one."""
+            path = Path(start).expanduser()
+            while not path.is_dir() and path != path.parent:
+                path = path.parent
+            hidden, i, top = False, 0, 0
+            msg = "Enter open  Backspace up  s choose this folder  m new folder  / type a path  . hidden  q cancel"
+            while True:
+                h, w = scr.getmaxyx()
+                try:
+                    subs = sorted(c.name for c in path.iterdir() if c.is_dir() and (hidden or not c.name.startswith(".")))
+                except OSError as err:
+                    subs, msg = [], "cannot read %s: %s" % (path, err.strerror)
+                names = ([".."] if path.parent != path else []) + subs
+                i = max(0, min(i, len(names) - 1))
+                rows = max(1, h - 3)
+                top = min(top, i)
+                if i >= top + rows:
+                    top = i - rows + 1
+                scr.erase()
+                bar(0, title)
+                scr.addnstr(1, 0, str(path), w - 1, curses.A_BOLD)
+                for r, n in enumerate(names[top:top + rows]):
+                    scr.addnstr(2 + r, 2, n + ("" if n == ".." else "/"), w - 3, curses.A_REVERSE if top + r == i else 0)
+                if not names:
+                    scr.addnstr(2, 2, "(no sub-folders)", w - 3, curses.A_DIM)
+                bar(h - 1, msg)
+                k = scr.getch()
+                if k in (ord("q"), 27):
+                    return None
+                if k in (curses.KEY_UP, ord("k")):
+                    i -= 1
+                elif k in (curses.KEY_DOWN, ord("j")):
+                    i += 1
+                elif k == curses.KEY_NPAGE:
+                    i += rows
+                elif k == curses.KEY_PPAGE:
+                    i -= rows
+                elif k == curses.KEY_HOME:
+                    i = 0
+                elif k == curses.KEY_END:
+                    i = len(names) - 1
+                elif k in (curses.KEY_BACKSPACE, 127, 8, curses.KEY_LEFT):
+                    path, i = path.parent, 0
+                elif k in (10, 13, curses.KEY_RIGHT) and names:
+                    path, i = (path.parent if names[i] == ".." else path / names[i]), 0
+                elif k == ord("."):
+                    hidden = not hidden
+                elif k == ord("s"):
+                    return str(path)
+                elif k == ord("m"):
+                    name = ask("New folder name: ")
+                    if name and re.fullmatch(r"[A-Za-z0-9_.@ -]+", name) and name not in (".", ".."):
+                        try:
+                            (path / name).mkdir()
+                            path, i = path / name, 0
+                            msg = "created; s chooses it"
+                        except OSError as err:
+                            msg = "cannot create it: %s" % err.strerror
+                    elif name:
+                        msg = "a plain folder name, no slashes"
+                elif k == ord("/"):
+                    typed = Path(ask("Path: ")).expanduser()
+                    if typed.is_dir():
+                        path, i = typed, 0
+                    elif str(typed) not in (".", ""):
+                        msg = "%s is not a folder (m makes one in the folder you are in)" % typed
+
+        def folders_screen():
+            """The five folders as a list: Enter browses, t types, r resets one, w saves and plans again."""
+            defaults = variables(None)
+            current = {key: ctx["vars"][name] for key, name in DIR_KEYS.items()}
+            chosen, i = dict(current), 0
+            keys = list(DIR_KEYS)
+            msg = "Enter browse  t type a path  r default  w save  q back"
+            while True:
+                h, w = scr.getmaxyx()
+                scr.erase()
+                bar(0, "folders  (saved in the deploy settings)")
+                for r, key in enumerate(keys):
+                    name = DIR_KEYS[key]
+                    line = "%-40s %s%s" % (DIR_LABELS[name].split(" (")[0], chosen[key], "  *" if chosen[key] != current[key] else "")
+                    scr.addnstr(1 + r, 0, line, w - 1, curses.A_REVERSE if r == i else 0)
+                scr.addnstr(h - 2, 0, DIR_LABELS[DIR_KEYS[keys[i]]], w - 1, curses.A_DIM)
+                bar(h - 1, msg)
+                k = scr.getch()
+                key = keys[i]
+                if k in (ord("q"), 27):
+                    return None, None
+                if k in (curses.KEY_UP, ord("k")):
+                    i = max(0, i - 1)
+                elif k in (curses.KEY_DOWN, ord("j")):
+                    i = min(len(keys) - 1, i + 1)
+                elif k in (10, 13, curses.KEY_ENTER):
+                    got = browse(chosen[key], DIR_LABELS[DIR_KEYS[key]].split(" (")[0])
+                    if got:
+                        chosen[key] = got
+                elif k == ord("t"):
+                    got = ask("%s: " % DIR_LABELS[DIR_KEYS[key]].split(" (")[0])
+                    if got:
+                        chosen[key] = got
+                elif k == ord("r"):
+                    chosen[key] = defaults[DIR_KEYS[key]]
+                elif k == ord("w"):
+                    try:
+                        new_items = repath_fn(chosen)
+                    except DeployError as err:
+                        msg = str(err)
+                        continue
+                    return new_items, "; ".join(dir_warnings(ctx["vars"])) or "folders saved and plan updated"
 
         def pager(text, title):
             lines, pos = text.splitlines() or [""], 0
@@ -848,8 +965,14 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 elif c in (ord("f"), ord("S")):
                     context = env_context(e["key"])
                     if c == ord("f"):
-                        name = ask("File for the %s settings [%s]: " % (context, vars_["ENV_FILES"][context]))
-                        if not name:
+                        existing = sorted(c.name for c in Path(vars_["APP"]).glob("*.env"))
+                        options = existing + ["(a new file name)"]
+                        cur_name = vars_["ENV_FILES"][context]
+                        pick = choose(options, "File for the %s settings  (now: %s)" % (context, cur_name), options.index(cur_name) if cur_name in options else 0)
+                        if pick is None:
+                            continue
+                        name = ask("File name (ends in .env): ") if pick == "(a new file name)" else pick
+                        if not name or name == cur_name:
                             continue
                         new_map = dict(vars_["ENV_FILES"], **{context: name})
                     else:
@@ -873,7 +996,22 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                             except DeployError as err:
                                 msg = str(err)
                         continue
-                    val = ask("%s [%s]: " % (e["key"], pending.get(e["key"], current.get(e["key"], ""))))
+                    now = pending.get(e["key"], current.get(e["key"], ""))
+                    kind = e.get("kind", "str")
+                    if kind in ("bool", "choice"):
+                        options = (["true", "false"] if kind == "bool" else list(e["choices"])) + ["(unset)"]
+                        pick = choose(options, "%s  (now: %s)" % (e["key"], now or "unset"), options.index(now) if now in options else 0)
+                        if pick is None:
+                            continue
+                        val = "-" if pick == "(unset)" else pick
+                    elif e["key"] == "DB_HOST" and podman_names():
+                        options = podman_names() + ["(type a value)"]
+                        pick = choose(options, "DB_HOST: a running container  (now: %s)" % (now or "unset"), options.index(now) if now in options else 0)
+                        if pick is None:
+                            continue
+                        val = ask("DB_HOST [%s]: " % now) if pick == "(type a value)" else pick
+                    else:
+                        val = ask("%s [%s]: " % (e["key"], now))
                     if val == "":
                         continue
                     new = None if val == "-" else val
@@ -955,18 +1093,10 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 if "items" in ctx:
                     items = ctx.pop("items")
             elif k == ord("p"):
-                current = {key: ctx["vars"][name] for key, name in DIR_KEYS.items()}
-                chosen = dict(current)
-                for key, name in DIR_KEYS.items():
-                    v = ask("%s [%s]: " % (DIR_LABELS[name].split(" (")[0], current[key]))
-                    if v:
-                        chosen[key] = v
-                try:
-                    items = repath_fn(chosen)
-                    cur, top = 0, 0
-                    status = "; ".join(dir_warnings(ctx["vars"])) or "folders saved and plan updated"
-                except DeployError as e:
-                    status = str(e)
+                new_items, note = folders_screen()
+                if new_items is not None:
+                    items, cur, top = new_items, 0, 0
+                status = note or "folders unchanged"
             elif k == ord("v"):
                 new = choose(releases + ["(type a ref)"], "Version")
                 if new == "(type a ref)":
