@@ -1477,3 +1477,35 @@ label,
 .access-add:not(:has(select[name="ruleMode"] option[value="except"]:checked)) select[name="ruleMinutes"] {
   display: none;
 }
+
+/* Block and allow switches: one table-like grid, a row per setting (label, value, button). */
+.access-switches {
+  display: grid;
+  grid-template-columns: minmax(14rem, 26rem) 13rem auto;
+  justify-content: start;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 12px 0 20px;
+}
+.access-switches form {
+  display: contents;
+}
+.access-switches .switch-label {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+.access-switches .switch-value {
+  font-weight: 700;
+}
+.access-switches select {
+  width: 100%;
+}
+.access-switches input[type="submit"] {
+  justify-self: start;
+  min-width: 6.5rem;
+}
+@media (max-width: 640px) {
+  .access-switches { grid-template-columns: 1fr auto; }
+  .access-switches .switch-label { grid-column: 1 / -1; }
+}

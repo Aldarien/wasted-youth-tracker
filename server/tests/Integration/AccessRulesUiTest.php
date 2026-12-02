@@ -102,7 +102,7 @@ final class AccessRulesUiTest extends WebTestCase
 
         $html = $this->page();
         $this->assertMatchesRegularExpression('#<option value="logoff" selected>log the child off</option>#', $html);
-        $this->assertStringContainsString('Only allow sites on the allowed list: <strong>on</strong>', $html);
+        $this->assertMatchesRegularExpression('~Only allow sites on the allowed list.*?<strong class="switch-value">On</strong>~s', $html);
     }
 
     public function testATemporaryExceptionIsListedWithItsEndAndExpiresByItself(): void
@@ -164,6 +164,17 @@ final class AccessRulesUiTest extends WebTestCase
             'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'block', 'rulePattern' => 'tiktok.com',
         ], true, ['Referer' => 'http://localhost/children/kevin']);
         $this->assertSame('/children/kevin', $response->getHeaderLine('Location'));
+    }
+
+    /** The forms on the child page have no action, so a browser posts them to the page itself. */
+    public function testAFormPostedToTheChildPageIsHandled(): void
+    {
+        $response = $this->request($this->app, 'POST', '/children/kevin', [
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'block', 'rulePattern' => 'tiktok.com',
+        ], true, ['Referer' => 'http://localhost/children/kevin']);
+        $this->assertSame(303, $response->getStatusCode());
+        $this->assertSame('/children/kevin', $response->getHeaderLine('Location'));
+        $this->assertStringContainsString('tiktok.com', (string) $this->request($this->app, 'GET', '/children/kevin')->getBody());
     }
 
     public function testAnUnknownChildIsNotFound(): void
