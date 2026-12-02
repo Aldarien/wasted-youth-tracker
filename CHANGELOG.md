@@ -18,6 +18,9 @@ client code is unchanged (the installer is rebuilt as 0.1.1 so the release tag m
   go to `~/.config/systemd/user` (Quadlet ignores them), and `wyt-alerts` no longer needs the SMTP
   secret (`smtp.conf.example` drop-in for email, `ntfy.conf.example` for the ntfy token).
 - Traefik label example in `wyt-web.container`, `AUTH_MODE=session` in `wyt.env.example`.
+- `wyt-deploy`, a terminal UI run on the server that fetches the deployment files of a release and
+  places them where `deploy/manifest.json` says, with diffs, backups and no silent overwrite of
+  local edits.
 - Optional `wyt-fetch-client` unit that downloads the MSI from a private GitHub release into the
   client download folder.
 - One `vX.Y.Z` tag now builds and publishes the image and creates the GitHub Release with the MSI
