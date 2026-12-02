@@ -55,6 +55,7 @@ grep -vE '^\s*(#|$)' deploy/quadlet/wyt.env.example | sed "s/^DB_HOST=.*/DB_HOST
 echo "DB_PASS=$PW" >> "$ENVF"
 echo "CLIENT_MSI_DIR=/srv/client" >> "$ENVF"   # P-new: installer download from the app
 sed -i 's/^FORCE_HTTPS=.*/FORCE_HTTPS=false/' "$ENVF"   # TLS is terminated in front in production
+sed -i 's/^AUTH_MODE=.*/AUTH_MODE=proxy/' "$ENVF"   # the example says session; this script drives the web UI without a login
 
 docker network create "$NET" >/dev/null
 docker volume create "$VOL_PUBLIC" >/dev/null
