@@ -90,7 +90,7 @@ off delete `CLIENT_MSI_DIR` from the env file and the `Volume=` line from `wyt-p
 ### Fetching the client from a private GitHub release
 
 Instead of copying the file by hand, a one-shot unit can download it from the repository's
-latest release (the `client-vX.Y.Z` tag creates one with the `.msi` and its `.sha256`). The token
+latest release (the `vX.Y.Z` tag creates one with the `.msi` and its `.sha256`). The token
 stays on the host as a Podman secret, only the fetch container reads it, and the web containers
 never see it. Optional; nothing here changes the app.
 
