@@ -8,7 +8,7 @@ export MSYS_NO_PATHCONV=1
 
 S="${E2E_SUFFIX:-$$-$RANDOM}"
 NET="wyte2e-net-$S"; DB="wyte2e-db-$S"; PHP="wyte2e-php-$S"; WEB="wyte2e-web-$S"
-VOL_PUBLIC="wyte2e-public-$S"; VOL_TARGET="wyte2e-target-$S"; VOL_DATA="wyte2e-data-$S"
+VOL_CLIENT="wyte2e-client-$S"; VOL_PUBLIC="wyte2e-public-$S"; VOL_TARGET="wyte2e-target-$S"; VOL_DATA="wyte2e-data-$S"
 IMG="wyte2e-prod:$S"
 PW="throwaway-$S"
 RUST_IMAGE="${RUST_IMAGE:-rust:1}"
@@ -23,7 +23,7 @@ cleanup() {
   rm -f "$JAR" "$ENVF"
   docker rm -f "$WEB" "$PHP" "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
-  docker volume rm "$VOL_PUBLIC" "$VOL_TARGET" "$VOL_DATA" >/dev/null 2>&1 || true
+  docker volume rm "$VOL_CLIENT" "$VOL_PUBLIC" "$VOL_TARGET" "$VOL_DATA" >/dev/null 2>&1 || true
   docker image rm "$IMG" >/dev/null 2>&1 || true
   exit $rc
 }
@@ -53,6 +53,7 @@ step "start MySQL, migrate, publish assets, start php-fpm and nginx (same harden
 # Environment: deploy/quadlet/wyt.env.example with DB_HOST pointing at the throwaway database.
 grep -vE '^\s*(#|$)' deploy/quadlet/wyt.env.example | sed "s/^DB_HOST=.*/DB_HOST=$DB/" > "$ENVF"
 echo "DB_PASS=$PW" >> "$ENVF"
+echo "CLIENT_MSI_DIR=/srv/client" >> "$ENVF"   # P-new: installer download from the app
 sed -i 's/^FORCE_HTTPS=.*/FORCE_HTTPS=false/' "$ENVF"   # TLS is terminated in front in production
 
 docker network create "$NET" >/dev/null
@@ -69,7 +70,10 @@ done
 
 docker run --rm --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" php bin/migrate.php
 docker run --rm "${HARDEN[@]}" -v "$VOL_PUBLIC:/srv/public" "$IMG" sh -c 'cp -a /app/public/. /srv/public/'
-docker run -d --name "$PHP" --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" "$IMG" >/dev/null
+docker volume create "$VOL_CLIENT" >/dev/null
+MSI_BYTES="fake-msi-for-e2e-$S"
+docker run --rm --user 0 "${HARDEN[@]}" -v "$VOL_CLIENT:/c" "$IMG" sh -c "printf %s \"$MSI_BYTES\" > /c/wasted-youth-tracker-9.9.9.msi; printf old > /c/wasted-youth-tracker-1.0.0.msi; chmod 644 /c/*.msi"
+docker run -d --name "$PHP" --network "$NET" --env-file "$ENVF_ARG" "${HARDEN[@]}" -v "$VOL_CLIENT:/srv/client:ro" "$IMG" >/dev/null
 docker run -d --name "$WEB" --network "$NET" "${HARDEN[@]}" --tmpfs /etc/nginx/conf.d:uid=101,gid=101 \
   -e PHP_UPSTREAM="$PHP:9000" -v "$VOL_PUBLIC:/srv/public:ro" \
   -v "$HOST_PWD/deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro" \
@@ -321,6 +325,17 @@ sql "UPDATE uninstall_codes SET expires_at = UNIX_TIMESTAMP() - 10 WHERE device_
 OUT="$(dcd uninstall-expired uninstall --code "$EX_CODE" 2>&1 || true)"; echo "$OUT"
 check "expired code -> 403 uninstall_code_expired" has "$OUT" '"code":"uninstall_code_expired"'
 check "an expired code keeps the device and its key" test "$(sql "SELECT revoked_at IS NULL FROM devices WHERE id=$EX_ID")" = 1
+
+step "download the Windows client from the app (CLIENT_MSI_DIR, read-only mount)"
+# AUTH_MODE=proxy here, so there is no parent login to test: the session gate is covered by
+# server/tests/Integration/ClientDownloadTest.php. This checks the real image, mount and nginx path.
+MSI_HDR="$(curl -s -D - -o /dev/null "$BASE/downloads/windows-client" || true)"
+check "the newest installer (9.9.9, not 1.0.0) is served with 200" has "$MSI_HDR" ' 200'
+check "served as an attachment named after the file" has "$MSI_HDR" 'filename="wasted-youth-tracker-9.9.9.msi"'
+check "Content-Type is application/octet-stream" has "$(tr 'A-Z' 'a-z' <<<"$MSI_HDR")" 'content-type: application/octet-stream'
+check "the bytes are exactly the file" test "$(curl -s "$BASE/downloads/windows-client")" = "$MSI_BYTES"
+check "the devices tab shows its sha256" has "$(curl -s "$BASE/")" "$(printf %s "$MSI_BYTES" | sha256sum | cut -d' ' -f1)"
+check "a file name in the path reaches nothing" test "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/downloads/windows-client/wasted-youth-tracker-1.0.0.msi")" != 200
 
 step "result"
 echo "passed: $PASS, failed: $FAIL"
