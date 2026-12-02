@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
+
+### Deployment
+- `wyt-deploy` lists the drop-in `.conf` files you made yourself next to the units and timers
+  (group `yours`, never touched) and lets you keep your own unit edits line by line as overrides.
 
 ### Windows client
 - **Setup launcher** `wasted-youth-tracker-X.Y.Z-setup.exe`: one file that asks Windows for

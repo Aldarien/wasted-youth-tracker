@@ -44,7 +44,7 @@ mkdir -p ~/.config/wyt ~/.local/bin
 printf '%s' 'github_pat_...' > ~/.config/wyt/github_token && chmod 600 ~/.config/wyt/github_token
 echo '{"repo": "Aldarien/wasted-youth-tracker", "token_file": "~/.config/wyt/github_token"}' > ~/.config/wyt/deploy.json
 curl -fsSL -H "Authorization: Bearer $(cat ~/.config/wyt/github_token)" -H "Accept: application/vnd.github.raw" \
-  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.2" \
+  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.3" \
   -o ~/.local/bin/wyt-deploy && chmod +x ~/.local/bin/wyt-deploy
 wyt-deploy
 ```
@@ -162,7 +162,7 @@ systemd, restart the changed units that are running, and pull the matching image
 (`wyt-web.container.d/*.conf`) so updates do not conflict.
 
 Without a terminal: `wyt-deploy --plan` (print only), `--plain` (list and ask once), `--yes`
-(apply new and updated files, never conflicts), `--ref v0.1.2` (a release or branch). The tool
+(apply new and updated files, never conflicts), `--ref v0.1.3` (a release or branch). The tool
 never uses a path from the downloaded archive (only the manifest's), refuses world-writable
 modes and `..`, and sends the token only to the GitHub API. `deploy/test-wyt-deploy.py` tests it
 against a stub GitHub; it has not run against GitHub itself.
