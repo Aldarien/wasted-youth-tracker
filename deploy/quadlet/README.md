@@ -28,6 +28,46 @@ host reverse proxy (TLS, basic auth) -> 127.0.0.1:8081 wyt-web (nginx) -> wyt-ph
 | `wyt.env.example` | non-secret settings |
 | `../nginx/default.conf.template` | nginx config template (copied next to the units on install) |
 
+## Deploying with `wyt-deploy` (terminal UI)
+
+Instead of copying files by hand, `deploy/wyt-deploy.py` fetches the deployment files of a
+release from GitHub and puts each one where `deploy/manifest.json` says: the Quadlet units to
+`~/.config/containers/systemd`, the timers to `~/.config/systemd/user`, the nginx template,
+`backup.sh` and `fetch-client.py` to `~/.config/wyt`, and the tool itself to `~/.local/bin`. It
+needs only Python 3 (standard library), which Ubuntu Server has.
+
+First time (a private repository needs the read-only token of the "fetch client" section, in a
+file; a public one needs nothing):
+
+```sh
+mkdir -p ~/.config/wyt ~/.local/bin
+printf '%s' 'github_pat_...' > ~/.config/wyt/github_token && chmod 600 ~/.config/wyt/github_token
+echo '{"repo": "Aldarien/wasted-youth-tracker", "token_file": "~/.config/wyt/github_token"}' > ~/.config/wyt/deploy.json
+curl -fsSL -H "Authorization: Bearer $(cat ~/.config/wyt/github_token)" -H "Accept: application/vnd.github.raw" \
+  "https://api.github.com/repos/Aldarien/wasted-youth-tracker/contents/deploy/wyt-deploy.py?ref=v0.1.1" \
+  -o ~/.local/bin/wyt-deploy && chmod +x ~/.local/bin/wyt-deploy
+wyt-deploy
+```
+
+Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
+destination and a state: **new**, **update** (the repository changed, your copy did not),
+**EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**
+(your `wyt.env`, copied once and never touched again). Keys: up/down, Space toggles, `d` shows
+the diff, `a` selects the safe ones, `n` none, `v` picks another release or a branch, Enter
+writes, `q` quits. Optional files (the database unit, the report and fetch-client units, the
+email and ntfy drop-ins) are not selected by default.
+
+Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
+systemd, restart the changed units that are running, and pull the matching image
+(`ghcr.io/<owner>/wasted-youth-tracker:<version>`). Your local edits belong in drop-ins
+(`wyt-web.container.d/*.conf`) so updates do not conflict.
+
+Without a terminal: `wyt-deploy --plan` (print only), `--plain` (list and ask once), `--yes`
+(apply new and updated files, never conflicts), `--ref v0.1.1` (a release or branch). The tool
+never uses a path from the downloaded archive (only the manifest's), refuses world-writable
+modes and `..`, and sends the token only to the GitHub API. `deploy/test-wyt-deploy.py` tests it
+against a stub GitHub; it has not run against GitHub itself.
+
 ## Install (rootless)
 
 ```sh
