@@ -635,6 +635,25 @@ return [
                 $configManagementService->clearGlobalConfig($command->key);
             });
 
+            // Block and allow lists of sites and apps are config entries (global or per child).
+            $bus->register(\Zieren\WYT\Application\Command\AddAccessRuleCommand::class, static function (\Zieren\WYT\Application\Command\AddAccessRuleCommand $command) use ($configManagementService): void {
+                if ($command->userId === null) {
+                    $configManagementService->setGlobalConfig($command->rule->configKey(), $command->rule->pattern);
+                } else {
+                    $configManagementService->setUserConfig($command->userId, $command->rule->configKey(), $command->rule->pattern);
+                }
+            });
+            $bus->register(\Zieren\WYT\Application\Command\RemoveAccessRuleCommand::class, static function (\Zieren\WYT\Application\Command\RemoveAccessRuleCommand $command) use ($configManagementService): void {
+                if (preg_match('/^(block|allow)_(site|app)_[0-9a-f]{8}$/', $command->key) !== 1) {
+                    throw new \InvalidArgumentException('That is not an entry of a block or allow list.');
+                }
+                if ($command->userId === null) {
+                    $configManagementService->clearGlobalConfig($command->key);
+                } else {
+                    $configManagementService->clearUserConfig($command->userId, $command->key);
+                }
+            });
+
             $bus->register(\Zieren\WYT\Application\Command\AddUserCommand::class, static function (\Zieren\WYT\Application\Command\AddUserCommand $command) use ($userManagementService): void {
                 $userManagementService->addUser($command->userId);
             });

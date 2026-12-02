@@ -1,0 +1,102 @@
+<?php
+
+namespace Zieren\WYT\Tests\Integration;
+
+use Slim\App;
+use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
+
+/** The "Block & allow" tab: lists of sites and programs, per child or for everyone. */
+final class AccessRulesUiTest extends WebTestCase
+{
+    private App $app;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $parent = $this->createParent();
+        $this->app = $this->buildApp('session');
+        $this->session->login((int) $parent->id);
+        $this->app->getContainer()?->get(UserManagementServiceInterface::class)->addUser('kevin');
+    }
+
+    private function page(): string
+    {
+        return (string) $this->request($this->app, 'GET', '/')->getBody();
+    }
+
+    /** @param array<string, string> $form */
+    private function post(array $form): int
+    {
+        return $this->request($this->app, 'POST', '/', $form)->getStatusCode();
+    }
+
+    public function testTheTabListsEveryoneAndEachChild(): void
+    {
+        $html = $this->page();
+
+        $this->assertStringContainsString('id="tab-access"', $html);
+        $this->assertStringContainsString('id="access"', $html);
+        $this->assertStringContainsString('Nothing listed yet.', $html);
+        $this->assertSame(2, substr_count($html, 'class="access-scope"'), 'everyone and kevin');
+    }
+
+    public function testASiteIsAddedNormalizedAndRemoved(): void
+    {
+        $this->assertSame(303, $this->post([
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'block',
+            'rulePattern' => 'https://www.YouTube.com/shorts/abc?x=1',
+        ]));
+
+        $html = $this->page();
+        $this->assertStringContainsString('<code>youtube.com/shorts/abc</code>', $html);
+        $this->assertStringContainsString('Blocked site', $html);
+        $this->assertSame(1, preg_match('#name="ruleKey" value="(block_site_[0-9a-f]{8})"#', $html, $key));
+
+        $this->assertSame(303, $this->post(['removeAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKey' => $key[1]]));
+        $this->assertStringNotContainsString('youtube.com/shorts/abc', $this->page());
+    }
+
+    public function testAnEntryForEveryoneIsStoredGlobally(): void
+    {
+        $this->assertSame(303, $this->post([
+            'addAccessRule' => '1', 'accessScope' => '', 'ruleKind' => 'app', 'ruleMode' => 'allow', 'rulePattern' => 'Calculator',
+        ]));
+
+        $html = $this->page();
+        $this->assertStringContainsString('<code>calculator.exe</code>', $html);
+        $this->assertStringContainsString('Always allowed program', $html);
+    }
+
+    public function testABadEntryIsRefusedAndNothingIsStored(): void
+    {
+        $this->assertSame(400, $this->post([
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'block', 'rulePattern' => 'not a site',
+        ]));
+        $this->assertSame(400, $this->post([
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'app', 'ruleMode' => 'block', 'rulePattern' => 'run.bat',
+        ]));
+        $this->assertStringNotContainsString('<code>not', $this->page());
+    }
+
+    public function testOnlyAccessEntriesCanBeRemovedThisWay(): void
+    {
+        $this->post(['setGlobalConfig' => '1', 'configKey' => 'grace_period_seconds', 'configValue' => '45']);
+
+        $this->assertSame(400, $this->post(['removeAccessRule' => '1', 'accessScope' => '', 'ruleKey' => 'grace_period_seconds']));
+        $this->assertStringContainsString('grace_period_seconds', $this->page(), 'the setting is still there');
+    }
+
+    public function testTheSwitchesAndActionsUseTheNormalConfigForms(): void
+    {
+        $this->assertSame(303, $this->post([
+            'setUserConfig' => '1', 'selectedUser' => 'kevin', 'configKey' => 'time_up_action', 'configValue' => 'logoff',
+        ]));
+        $this->assertSame(303, $this->post([
+            'setUserConfig' => '1', 'selectedUser' => 'kevin', 'configKey' => 'only_allowed_sites', 'configValue' => 'true',
+        ]));
+
+        $html = $this->page();
+        $this->assertMatchesRegularExpression('#<option value="logoff" selected>log the child off</option>#', $html);
+        $this->assertStringContainsString('Only allow sites on the allowed list: <strong>on</strong>', $html);
+    }
+}

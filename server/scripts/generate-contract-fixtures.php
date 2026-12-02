@@ -172,6 +172,9 @@ $configState = [
 $config = static fn (array $c): array => $c + ['method' => 'GET', 'target' => '/v1/config?sid=' . $sid, 'device' => 1];
 $configSettings = ['sample_interval_seconds' => 15, 'grace_period_seconds' => 45, 'kill_after_seconds' => 10, 'offline_grace_period_seconds' => 60, 'warn_seconds' => 120];
 $ignore = ['explorer.exe', 'AutoHotkey.exe', 'Wasted Youth Tracker.exe', 'LogiOverlay.exe'];
+// Block and allow lists and what happens at the end of the time: empty/none unless configured.
+$access = ['block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [], 'only_allowed_sites' => false, 'only_allowed_apps' => false];
+$enforcement = ['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null];
 
 $files['config'] = [
     'description' => 'GET /v1/config (docs/api/v1.md section 4.2). Signed by an enrolled device.',
@@ -182,7 +185,7 @@ $files['config'] = [
             'nonce' => 1,
             'response' => ['status' => 200, 'body' => [
                 'server_time' => NOW, 'account' => ['status' => 'mapped'], 'settings' => $configSettings,
-                'ignore_processes' => $ignore, 'watch_processes' => [],
+                'ignore_processes' => $ignore, 'watch_processes' => [], 'access' => $access, 'enforcement' => $enforcement,
             ]],
         ]),
         $config([
@@ -192,7 +195,7 @@ $files['config'] = [
             'response' => ['status' => 200, 'body' => [
                 'server_time' => NOW, 'account' => ['status' => 'unassigned', 'default_limit' => ['daily_seconds' => 1800]],
                 'settings' => array_replace($configSettings, ['grace_period_seconds' => 30]),
-                'ignore_processes' => $ignore, 'watch_processes' => [],
+                'ignore_processes' => $ignore, 'watch_processes' => [], 'access' => $access, 'enforcement' => $enforcement,
             ]],
         ]),
         $config([
@@ -205,7 +208,7 @@ $files['config'] = [
             'response' => ['status' => 200, 'body' => [
                 'server_time' => NOW, 'account' => ['status' => 'unassigned', 'default_limit' => ['daily_seconds' => 2700]],
                 'settings' => array_replace($configSettings, ['grace_period_seconds' => 30]),
-                'ignore_processes' => $ignore, 'watch_processes' => [],
+                'ignore_processes' => $ignore, 'watch_processes' => [], 'access' => $access, 'enforcement' => $enforcement,
             ]],
         ]),
         $config([
@@ -218,7 +221,7 @@ $files['config'] = [
             'response' => ['status' => 200, 'body' => [
                 'server_time' => NOW, 'account' => ['status' => 'untracked'],
                 'settings' => array_replace($configSettings, ['grace_period_seconds' => 30]),
-                'ignore_processes' => $ignore, 'watch_processes' => [],
+                'ignore_processes' => $ignore, 'watch_processes' => [], 'access' => $access, 'enforcement' => $enforcement,
             ]],
         ]),
         $config([
@@ -227,7 +230,7 @@ $files['config'] = [
             'state' => ['global_config' => ['warn_seconds' => '120', 'ignore_process' => 'foo.exe', 'watch_process1' => 'spotify.exe=Spotify (no window)']],
             'response' => ['status' => 200, 'body' => [
                 'server_time' => NOW, 'account' => ['status' => 'mapped'], 'settings' => $configSettings,
-                'ignore_processes' => ['foo.exe'], 'watch_processes' => [['process' => 'spotify.exe', 'title' => 'Spotify (no window)']],
+                'ignore_processes' => ['foo.exe'], 'watch_processes' => [['process' => 'spotify.exe', 'title' => 'Spotify (no window)']], 'access' => $access, 'enforcement' => $enforcement,
             ]],
         ]),
         $config([
@@ -272,7 +275,7 @@ $files['config'] = [
             'nonce' => 11, 'timestamp' => NOW - WINDOW,
             'response' => ['status' => 200, 'body' => [
                 'server_time' => NOW, 'account' => ['status' => 'mapped'], 'settings' => $configSettings,
-                'ignore_processes' => $ignore, 'watch_processes' => [],
+                'ignore_processes' => $ignore, 'watch_processes' => [], 'access' => $access, 'enforcement' => $enforcement,
             ]],
         ]),
         $config([
