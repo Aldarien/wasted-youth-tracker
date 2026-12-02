@@ -89,6 +89,41 @@ impl<C: Clock> DoomTracker<C> {
         true
     }
 
+    /// Like [`doom_window`](Self::doom_window) with its own grace period (a blocked site or
+    /// program is closed after a few seconds, not after the usual `grace_period_seconds`). A window
+    /// that is already doomed keeps its timeline, but never a later one than this.
+    pub fn doom_window_after(&mut self, id: u64, title: &str, grace_seconds: i64) -> bool {
+        let close_at = self.clock.now() + grace_seconds;
+        match self.windows.get_mut(&id) {
+            Some(d) => {
+                if let Stage::Grace { close_at: current } = &mut d.stage {
+                    *current = (*current).min(close_at);
+                }
+                false
+            }
+            None => {
+                self.windows.insert(
+                    id,
+                    Doomed {
+                        title: title.to_owned(),
+                        stage: Stage::Grace { close_at },
+                    },
+                );
+                true
+            }
+        }
+    }
+
+    /// Doom a watched process after `grace_seconds` plus the kill period, like a blocked window.
+    pub fn doom_process_after(&mut self, pid: u32, grace_seconds: i64) -> bool {
+        if self.processes.contains_key(&pid) {
+            return false;
+        }
+        let kill_at = self.clock.now() + grace_seconds + self.settings.kill_after_seconds;
+        self.processes.insert(pid, (kill_at, false));
+        true
+    }
+
     /// Doom a watched process. The kill lands when a window kill would (CB-083, CB-084).
     pub fn doom_process(&mut self, pid: u32) -> bool {
         self.doom_process_inner(pid, false)

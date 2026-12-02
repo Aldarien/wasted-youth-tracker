@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Access lists and ending the session
+- Server: per child, block and allow lists for sites (by URL: `youtube.com` or `youtube.com/shorts`)
+  and programs, optional "only allowed" modes, and what happens at the end of the time (nothing,
+  lock, sign out) and when the account signs in again after the time was used up (nothing, lock,
+  sign out, shut down). Served as `access` and `enforcement` in `GET /v1/config`.
+- Client: blocked windows are announced and closed after 5 seconds; allowed ones are counted but
+  never closed for a time limit; the session is locked, signed out or shut down through the helper.
+  A shutdown becomes a sign-out while other accounts are signed in. Sites are matched by the host
+  of the window; matching a page path needs the address-bar reader, which is not built yet.
+
 ## 0.1.4
 
 Deployment fixes found while installing 0.1.3. Server and Windows client code are unchanged (the

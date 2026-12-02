@@ -78,6 +78,21 @@ pub struct ConfigResponse {
     pub ignore_processes: Vec<String>,
     #[serde(default)]
     pub watch_processes: Vec<WatchProcess>,
+    #[serde(default)]
+    pub access: crate::access::Access,
+    #[serde(default)]
+    pub enforcement: Enforcement,
+}
+
+/// What happens at the end of the time (`enforcement` in `/v1/config`): `time_up` after the total
+/// limit ran out and the warning and close period passed, `on_return` when the account signs in
+/// again while that limit is still used up. `total_limit_id` is the limit both look at.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Enforcement {
+    pub time_up: crate::action::SessionEnd,
+    pub on_return: crate::action::SessionEnd,
+    pub total_limit_id: Option<u32>,
 }
 
 /// Account identity sent with every `/v1/rx`.
