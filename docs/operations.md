@@ -172,6 +172,21 @@ or `none` (port 25); certificates are verified. `SMTP_USERNAME` enables AUTH PLA
 these, `bin/send-weekly-report.php` fails with "Email is not configured" (exit 1) and alerts stay
 in the UI.
 
+**ntfy push settings** (`server/.env.example`): push is on when `NTFY_URL` (the full topic URL, http or
+https, no credentials in it) is set; it is independent of email. `NTFY_TOKEN` (or `NTFY_TOKEN_FILE`)
+is an optional bearer token for a protected topic; `NTFY_USERNAME` + `NTFY_PASSWORD(_FILE)` give basic
+auth instead (not together with a token). A token or credentials without `NTFY_URL` is a configuration
+error. `NTFY_TIMEOUT_SECONDS` (default 10) and `NTFY_PRIORITY` (1-5, default 3; alerts have no
+severity, so every alert uses it) are optional. `bin/evaluate-alerts.php` POSTs each new alert once
+(title = alert type, body = the alert text, headers `Title`, `Priority`, `Tags`, `Authorization`) and
+records it in `alerts.pushed_at`, separate from `emailed_at` (the column is added by `migrate.php`, so
+run it on upgrade). Per run at most 10 alerts are sent individually, newest first, followed by one
+"N more alerts" message; alerts older than 24 h are never pushed, so an ntfy outage cannot flood
+the phone afterwards. A failing ntfy call (timeout, 4xx/5xx) logs a warning without the token,
+leaves the alerts pending for the next run and never affects evaluation or email. Check the setup
+with `php bin/test-notification.php`, which sends one test message through every configured channel
+(exit 1 if one fails).
+
 **Alert rules** (edited on `/alerts`, stored in the global config; 0 switches a rule off):
 
 | Rule | Default | Raised when | One alert per |

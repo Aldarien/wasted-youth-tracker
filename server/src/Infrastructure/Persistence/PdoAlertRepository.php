@@ -64,6 +64,22 @@ class PdoAlertRepository implements AlertRepositoryInterface
         }
     }
 
+    public function pendingPush(int $sinceTs, int $limit = 50): array
+    {
+        return $this->map($this->connection->query(
+            'SELECT * FROM alerts WHERE pushed_at IS NULL AND created_at >= %i ORDER BY created_at DESC, id DESC LIMIT %i',
+            $sinceTs,
+            $limit
+        ));
+    }
+
+    public function markPushed(array $ids, int $now): void
+    {
+        if ($ids !== []) {
+            $this->connection->update('alerts', ['pushed_at' => $now], 'id IN %li', $ids);
+        }
+    }
+
     public function pruneAcknowledgedBefore(int $cutoff): void
     {
         $this->connection->delete('alerts', 'acknowledged_at IS NOT NULL AND created_at < %i', $cutoff);
