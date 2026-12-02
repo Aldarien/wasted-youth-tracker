@@ -89,7 +89,10 @@
                     {% endfor %}
                 {% endfor %}
                 {% for row in dashboard.unclassified|slice(0, 5) %}
-                    <li class="attention-rule"><strong>{{ row.user }}</strong> spent {{ row.seconds // 60 }} min in <strong>{{ row.app }}</strong>, which no activity covers yet</li>
+                    <li class="attention-rule attention-row" data-dismiss-key="{{ row.user }}|{{ row.app }}">
+                        <span><strong>{{ row.user }}</strong> spent {{ row.seconds // 60 }} min in <strong>{{ row.app }}</strong>, which no activity covers yet</span>
+                        <button type="button" class="attention-dismiss" hidden aria-label="Hide {{ row.app }} for today">Dismiss</button>
+                    </li>
                 {% endfor %}
             </ul>
         </section>
@@ -164,7 +167,11 @@
         {% endif %}
 
         <h3>Recent window titles (last 24 hours)</h3>
-        <div class="activity-feed">
+        <p class="list-controls"><label for="feed-rows">Show</label>
+            <select id="feed-rows" class="row-limit" data-items="#recent-feed .activity-feed-item">
+                <option value="10" selected>10</option><option value="25">25</option><option value="50">50</option>
+            </select> windows</p>
+        <div class="activity-feed scroll-box" id="recent-feed">
             {% for row in dashboard.recentActivity %}
             <div class="activity-feed-item">
                 <div class="feed-row">
@@ -495,6 +502,11 @@
         <h3>Parent activity</h3>
         <p class="help-text">The latest 50 changes made in this admin UI. Read-only.</p>
         {% if auditEntries|default([]) is not empty %}
+        <p class="list-controls"><label for="audit-rows">Show</label>
+            <select id="audit-rows" class="row-limit" data-items="#audit-scroll tbody tr">
+                <option value="10" selected>10</option><option value="25">25</option><option value="50">50</option>
+            </select> rows</p>
+        <div class="scroll-box" id="audit-scroll">
         <table class="config-table audit-log">
             <thead><tr><th>When</th><th>Parent</th><th>Action</th><th>Subject</th></tr></thead>
             <tbody>
@@ -503,12 +515,16 @@
             {% endfor %}
             </tbody>
         </table>
+        </div>
         {% else %}
         <p class="empty-state">No activity recorded yet.</p>
         {% endif %}
         {% if clientSettings|default(null) %}
         <h3>Client settings (read-only)</h3>
-        <p class="help-text">Served to the installed client by <code>/v1/config</code>. Change them with the <code>global_config</code> keys of the same name.</p>
+        <p class="help-text">What the installed client gets from <code>/v1/config</code>. These are built-in defaults, so they do not appear in the global configuration above until you set them there.
+            To <strong>ignore</strong> a program, add a global setting such as <code>ignore_process_1</code> = <code>notepad.exe</code> (any name starting with <code>ignore_process</code>; once you add one, your list replaces the default list shown here, so include <code>explorer.exe</code> and the others you still want).
+            To <strong>watch</strong> a program, add <code>watch_process_1</code> = <code>chrome.exe=Chrome</code> (program, then <code>=</code>, then the name to count it under).
+            Numbers such as the check-in interval are set the same way with their own key.{{ ui.tip("Settings for everyone are in the Settings tab, under Global configuration. A child can have their own value under Technical settings on their page.") }}</p>
         <table class="config-table">
             <tbody>
             {% for key, value in clientSettings.settings %}

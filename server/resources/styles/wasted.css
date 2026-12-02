@@ -52,7 +52,7 @@ a:hover {
   justify-content: space-between;
   align-items: flex-start;
   gap: 24px;
-  padding: 48px max(24px, calc((100% - 1180px) / 2)) 40px;
+  padding: 48px max(24px, calc((100% - 1400px) / 2)) 40px;
   background: linear-gradient(135deg, #1d2a52, #314a9d);
   color: #fff;
 }
@@ -116,7 +116,7 @@ h2 {
 }
 
 main {
-  width: min(1180px, calc(100% - 48px));
+  width: min(1400px, calc(100% - 48px));
   margin: 32px auto 56px;
 }
 
@@ -1671,4 +1671,182 @@ label,
 .chart-ranges a[aria-current="true"] {
   background: var(--primary);
   color: #fff;
+}
+
+/* Header menu: the links, status and sign-out sit in a row on a wide screen and fold into a
+   Menu button below 1400px (a checkbox, so no script is needed). */
+.header-nav {
+  position: relative;
+  flex: none;
+}
+.header-menu {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.menu-toggle {
+  display: none;
+}
+.menu-check {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 1400px) {
+  .app-header,
+  .app-header > div {
+    box-sizing: border-box;
+  }
+  .app-header {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    padding-top: 32px;
+    padding-bottom: 28px;
+  }
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid rgba(255, 255, 255, .5);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, .08);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .menu-check:focus-visible + .menu-toggle {
+    outline: 3px solid rgba(255, 255, 255, .6);
+    outline-offset: 2px;
+  }
+  .header-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    z-index: 40;
+    min-width: 16rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid rgba(255, 255, 255, .25);
+    border-radius: 10px;
+    background: #1d2a52;
+    box-shadow: 0 14px 40px rgba(10, 14, 30, .45);
+  }
+  .menu-check:checked ~ .header-menu {
+    display: flex;
+  }
+  .header-menu .header-links {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .header-menu .status-pill,
+  .header-menu > form {
+    align-self: flex-start;
+    margin: 0;
+  }
+}
+
+/* Sign out keeps its quiet look and one line inside the menu; links never wrap on a wide screen. */
+.header-menu > form {
+  margin: 0;
+}
+.header-menu > form button {
+  height: 40px;
+  padding: 0 16px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .5);
+  color: #fff;
+  white-space: nowrap;
+}
+.header-menu > form button:hover {
+  background: rgba(255, 255, 255, .15);
+}
+.header-menu .header-links a,
+.header-menu .status-pill {
+  white-space: nowrap;
+}
+@media (min-width: 1401px) {
+  .header-menu .header-links {
+    flex-wrap: nowrap;
+  }
+}
+
+/* The last row of a table keeps its header cell and value cell in line. */
+.config-table tr:last-child th {
+  border-bottom: 0;
+}
+
+/* Long lists scroll inside a box with the header row kept in view. */
+.scroll-box {
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.scroll-box .config-table {
+  margin: 0;
+}
+.scroll-box thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+}
+.list-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.list-controls select {
+  width: auto;
+}
+
+/* Needs attention: the unsorted-app lines have the same quiet Dismiss as the error line. */
+.attention-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.attention-row > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.attention-dismiss {
+  flex: none;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid #cbd3df;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.attention-dismiss:hover {
+  background: #f1f3f8;
+  color: var(--ink);
+}
+.attention-dismiss[hidden],
+.attention-row[hidden],
+.needs-attention[hidden] {
+  display: none;
+}
+.scroll-box .activity-feed-item:last-child .feed-row {
+  border-bottom: 0;
 }
