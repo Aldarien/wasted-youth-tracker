@@ -699,6 +699,16 @@ return [
             );
         }),
 
+    // Windows client installer dropped into CLIENT_MSI_DIR by the operator; empty = feature off.
+    \Zieren\WYT\Application\Service\ClientPackageService::class => static function (
+        EnvironmentConfig $config
+    ): \Zieren\WYT\Application\Service\ClientPackageService {
+        return new \Zieren\WYT\Application\Service\ClientPackageService(
+            rtrim($config->getString('CLIENT_MSI_DIR') ?? '', '/\\'),
+            ($config->getString('TWIG_CACHE_DIR') ?: sys_get_temp_dir() . '/wyt') . '/client-msi-hash.json'
+        );
+    },
+
     // PHP-DI skips optional constructor parameters, so the optional collaborators are named here.
     \Zieren\WYT\Application\Action\GetIndex::class =>
         \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
@@ -713,7 +723,8 @@ return [
             ->constructorParameter(
                 'deviceAccounts',
                 get(\Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface::class)
-            ),
+            )
+            ->constructorParameter('clientPackages', get(\Zieren\WYT\Application\Service\ClientPackageService::class)),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)
