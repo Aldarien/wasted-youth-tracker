@@ -2,6 +2,7 @@
 
 namespace Zieren\WYT\Tests\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zieren\WYT\Infrastructure\Config\EnvironmentConfig;
 use Zieren\WYT\Infrastructure\Push\NtfyPushSender;
@@ -95,9 +96,9 @@ final class NtfySettingsTest extends TestCase
     }
 
     /**
-     * @dataProvider invalid
      * @param array<string, string> $env
      */
+    #[DataProvider('invalid')]
     public function testInvalidSettingsAreRejected(array $env, string $message): void
     {
         foreach ($env as $k => $v) {

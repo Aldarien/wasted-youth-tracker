@@ -49,7 +49,7 @@ final class NtfyPushSender implements PushSender
         if ($response === false) {
             throw new PushSendException('ntfy request failed (server unreachable, timed out or TLS error).');
         }
-        $status = self::statusCode($http_response_header ?? []);
+        $status = self::statusCode($http_response_header);
         if ($status < 200 || $status >= 300) {
             throw new PushSendException('ntfy answered HTTP ' . $status . '.');
         }
