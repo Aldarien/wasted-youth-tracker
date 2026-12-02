@@ -133,15 +133,17 @@ def variables(dirs=None, files=None):
 
 def render(entry, data, vars_):
     """Units keep their systemd specifiers (%E, %h) exactly as in the repository. The only change is
-    the EnvironmentFile= line, which becomes one line per settings file the unit reads."""
+    the EnvironmentFile= line, which becomes one line per settings file the unit reads. No `-` prefix:
+    that is systemd's [Service] syntax, Quadlet hands the [Container] value to `podman --env-file`
+    as a path, so every listed file has to exist (env_entries creates the missing ones, empty)."""
     if not entry.render:
         return data
     if entry.env:
-        files = {}
+        names = []
         for c in entry.env:
-            name = vars_["ENV_FILES"][c]
-            files[name] = files.get(name, False) or c in ENV_REQUIRED
-        lines = b"".join(b"EnvironmentFile=%s%%E/wyt/%s\n" % (b"" if req else b"-", n.encode()) for n, req in files.items())
+            if vars_["ENV_FILES"][c] not in names:
+                names.append(vars_["ENV_FILES"][c])
+        lines = b"".join(b"EnvironmentFile=%%E/wyt/%s\n" % n.encode() for n in names)
         data = data.replace(b"EnvironmentFile=%E/wyt/wyt.env\n", lines)
     return data
 
@@ -209,6 +211,23 @@ def local_entries(settings, entries):
                     raise DeployError("overrides %s: %r is not one Key=Value line" % (unit, ln))
                 body += ln + "\n"
         add(unit, "50-local.conf", body, unit in base and base[unit].optional)
+    return out, contents
+
+
+def env_entries(entries, vars_):
+    """Empty settings files for the contexts the units read (email.env, ntfy.env, ...): a unit lists
+    every file it reads and Quadlet cannot skip a missing one, so each must exist. Create-only: a
+    file that is there is never touched. Returns (entries, contents) like local_entries."""
+    have = {Path(e.dest).name for e in entries}
+    out, contents = [], {}
+    for e in entries:
+        for c in e.env:
+            name = vars_["ENV_FILES"][c]
+            src = "generated:env:" + name
+            if name in have or src in contents:
+                continue
+            out.append(Entry(src, "${APP}/" + name, "config", 0o640, "create-only", False))
+            contents[src] = ("# Settings of the %s part of Wasted Youth Tracker (KEY=value per line), read by the units that need it.\n" % c).encode()
     return out, contents
 
 
@@ -1473,7 +1492,8 @@ def main(argv=None):
                 cache[r] = fetch(gh, r)
             entries, contents = cache[r]
             extra, extra_contents = local_entries(settings, entries)
-            plan = make_plan(entries + extra, dict(contents, **extra_contents), state, ctx["vars"])
+            envs, env_contents = env_entries(entries, ctx["vars"])
+            plan = make_plan(entries + envs + extra, dict(contents, **env_contents, **extra_contents), state, ctx["vars"])
             return plan + found_dropins(plan)
 
         def repath(new_dirs):
