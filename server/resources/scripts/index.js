@@ -5,8 +5,75 @@ function toggleCollapsed(tr) {
     tr.classList.add("expanded");
   }
 };
+// A list with a "Show N rows" choice: rows beyond N are hidden, the rest scroll in their box.
+function setupRowLimits() {
+  if (typeof document.querySelectorAll !== "function") {
+    return;
+  }
+  document.querySelectorAll(".row-limit").forEach(function(select) {
+    const apply = function() {
+      const limit = parseInt(select.value, 10);
+      document.querySelectorAll(select.dataset.items).forEach(function(row, index) {
+        row.hidden = index >= limit;
+      });
+    };
+    select.addEventListener("change", apply);
+    apply();
+  });
+}
+
+// "Needs attention" lines about unsorted apps can be dismissed for the rest of the day. This is
+// remembered in this browser only; the app stays in "Apps not sorted yet" below.
+const DISMISS_KEY = "wyt.dismissedAttention";
+function setupAttentionDismiss() {
+  if (typeof document.querySelectorAll !== "function") {
+    return;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  let stored = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(DISMISS_KEY) || "{}") || {};
+  } catch (e) {
+    stored = {};
+  }
+  const rows = document.querySelectorAll(".attention-row");
+  const section = document.querySelector(".needs-attention");
+  const refresh = function() {
+    if (!section) {
+      return;
+    }
+    const visible = section.querySelectorAll("li:not([hidden])").length;
+    section.hidden = visible === 0;
+  };
+  rows.forEach(function(row) {
+    const key = row.dataset.dismissKey + "@" + today;
+    const button = row.querySelector(".attention-dismiss");
+    if (stored[key]) {
+      row.hidden = true;
+      return;
+    }
+    if (!button) {
+      return;
+    }
+    button.hidden = false;
+    button.addEventListener("click", function() {
+      row.hidden = true;
+      stored = { [key]: 1 };
+      try {
+        localStorage.setItem(DISMISS_KEY, JSON.stringify(stored));
+      } catch (e) {
+        // hidden until the next page load
+      }
+      refresh();
+    });
+  });
+  refresh();
+}
+
 function setup() {
   setupTabs();
+  setupAttentionDismiss();
+  setupRowLimits();
   const tableActivity = document.querySelector("#idTableActivity");
   if (!tableActivity) {
     return; // activity table is not present on every page

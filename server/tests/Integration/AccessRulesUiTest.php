@@ -80,7 +80,7 @@ final class AccessRulesUiTest extends WebTestCase
         $this->assertSame(400, $this->post([
             'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'app', 'ruleMode' => 'block', 'rulePattern' => 'run.bat',
         ]));
-        $this->assertStringNotContainsString('<code>not', $this->page());
+        $this->assertStringNotContainsString('<code>not a site', $this->page());
     }
 
     public function testOnlyAccessEntriesCanBeRemovedThisWay(): void

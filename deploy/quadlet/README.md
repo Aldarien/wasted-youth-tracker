@@ -54,6 +54,12 @@ variables in `Image=`. When you deploy a release (`vX.Y.Z`), `wyt-deploy` theref
 exact version into the units (`:0.1.5`) and pulls that tag, so a deploy always runs what you chose
 and never a stale local `latest`. A branch deploy keeps `:latest`.
 
+`wyt-deploy` looks for the container runtime of the host (podman, then docker, then kubectl) and
+prints it as a note. You can set it with `--runtime`, the `WYT_RUNTIME` variable or `"runtime"` in
+`deploy.json`. Only **podman** (these Quadlet units) is installed for so far; with `docker` or
+`k8s` the tool stops with a message. For Kubernetes use the manifests in `deploy/k8s`
+(`kubectl apply -k`).
+
 Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
 destination and a state: **new**, **update** (the repository changed, your copy did not),
 **EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**

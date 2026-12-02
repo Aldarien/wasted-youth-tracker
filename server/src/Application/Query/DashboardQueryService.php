@@ -97,7 +97,7 @@ class DashboardQueryService
             $todayStartTs = $todayStart->getTimestamp();
             $nowTs = $to->getTimestamp();
             $perSiteByHostname = [];
-            foreach (array_slice($rows, 0, 10) as $row) {
+            foreach (array_slice($rows, 0, 50) as $row) {
                 $rowStart = \DateTimeImmutable::createFromFormat('U', (string) $row[0]);
                 $durationSeconds = $row[1] - $row[0];
                 $durationMinutes = (int) round($durationSeconds / 60);

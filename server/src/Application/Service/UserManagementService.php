@@ -44,6 +44,26 @@ class UserManagementService implements UserManagementServiceInterface
         return $limitId;
     }
 
+    public function renameUser(string $id, string $newId): void
+    {
+        $newId = trim($newId);
+        if ($newId === '' || mb_strlen($newId) > 32 || str_contains($newId, '/')) {
+            throw new \InvalidArgumentException('A name has 1 to 32 characters and no slash.');
+        }
+        if ($newId === $id) {
+            return;
+        }
+        $this->transactionManager->run(function () use ($id, $newId): void {
+            if ($this->userRepository->findById($id) === null) {
+                throw new \InvalidArgumentException("Unknown child: $id");
+            }
+            if ($this->userRepository->findById($newId) !== null) {
+                throw new \InvalidArgumentException("There is already a child called $newId.");
+            }
+            $this->userRepository->rename($id, $newId);
+        });
+    }
+
     public function removeUser(string $id): void
     {
         $this->transactionManager->run(function () use ($id): void {

@@ -109,6 +109,12 @@
         <section class="workspace-panel" id="technical" hidden>
         <div class="panel-content">
             <header class="panel-header"><strong>Technical settings</strong><small>Rarely needed</small></header>
+            <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
+                <input type="hidden" name="userId" value="{{ child.id }}">
+                <label for="childName">Name{{ ui.tip("The name this child has here. Renaming keeps their history, limits, lists and Windows accounts. The Windows account names do not change.") }}</label>
+                <input id="childName" type="text" name="newName" maxlength="32" required value="{{ child.id }}">
+                <input type="submit" name="renameUser" value="Rename" onclick="return submitWithUiState(this);">
+            </form>
             <details>
                 <summary>Check-in interval, theme and raw settings of {{ child.id }}</summary>
                 <form method="post" class="settings-form">{{ csrf_field() }}

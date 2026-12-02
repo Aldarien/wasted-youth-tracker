@@ -508,4 +508,23 @@ plain_entry = wd.Entry("deploy/quadlet/wyt-migrate.container", "${UNITS}/wyt-mig
 check(b":0.1.5" in wd.render(plain_entry, app_unit, default_vars, "v0.1.5"), "pinned even when the entry has nothing else to render")
 check(wd.images_to_pull(wd.make_plan([mig], {mig.src: app_unit}, {}, default_vars, "v0.1.5"), "Aldarien/wasted-youth-tracker", "v0.1.5") == ["ghcr.io/aldarien/wasted-youth-tracker:0.1.5"], "the pull asks for the pinned tag")
 
+# the container runtime: detected, or set; only Podman is installed for so far
+only = lambda *names: (lambda prog: "/usr/bin/" + prog if prog in names else None)
+check(wd.detect_runtime(None, only("podman", "docker"))[0] == "podman", "podman wins when both are installed")
+check(wd.detect_runtime("auto", only("docker"))[0] == "docker", "docker is found when there is no podman")
+check(wd.detect_runtime("", only("kubectl"))[0] == "k8s", "kubectl means k8s")
+check(wd.detect_runtime(None, only())[0] == "podman", "nothing found keeps podman")
+check(wd.detect_runtime("DOCKER", only("podman")) == ("docker", "set by you"), "a setting beats detection")
+try:
+    wd.detect_runtime("nomad", only())
+    check(False, "an unknown runtime is refused")
+except wd.DeployError:
+    check(True, "an unknown runtime is refused")
+wd.ensure_supported("podman")
+try:
+    wd.ensure_supported("docker")
+    check(False, "docker is refused for now")
+except wd.DeployError as e:
+    check("not supported" in str(e) and "deploy/k8s" in str(e), "docker is refused for now, with a pointer")
+
 print("all passed")

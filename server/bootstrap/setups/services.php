@@ -668,6 +668,9 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\AddUserCommand::class, static function (\Zieren\WYT\Application\Command\AddUserCommand $command) use ($userManagementService): void {
                 $userManagementService->addUser($command->userId);
             });
+            $bus->register(\Zieren\WYT\Application\Command\RenameUserCommand::class, static function (\Zieren\WYT\Application\Command\RenameUserCommand $command) use ($userManagementService): void {
+                $userManagementService->renameUser($command->userId, $command->newId);
+            });
             $bus->register(\Zieren\WYT\Application\Command\DismissClientErrorCommand::class, static function (\Zieren\WYT\Application\Command\DismissClientErrorCommand $command) use ($userManagementService): void {
                 $userManagementService->dismissError($command->userId);
             });
