@@ -21,6 +21,12 @@ class WeeklyReportMailer
     public function send(): WeeklyReport
     {
         $report = $this->query->build();
+        $this->sendReport($report);
+        return $report;
+    }
+
+    public function sendReport(WeeklyReport $report): void
+    {
         $env = $this->twig->getEnvironment();
         $this->sender->send(new EmailMessage(
             $this->recipients,
@@ -28,6 +34,5 @@ class WeeklyReportMailer
             $env->render('report-body.twig', ['report' => $report]),
             $env->render('report-email.txt.twig', ['report' => $report])
         ));
-        return $report;
     }
 }

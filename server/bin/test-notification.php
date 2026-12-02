@@ -49,4 +49,14 @@ if (!$mail instanceof MailSettings) {
         echo 'email: FAILED - ' . $error->getMessage() . "\n";
     }
 }
+// The weekly report job uses the same channels: confirm its wiring resolves (nothing is sent).
+try {
+    $notifier = $container->get(\Zieren\WYT\Application\Report\WeeklyReportNotifier::class);
+    echo 'weekly report: ' . ($notifier->hasChannel()
+        ? "wired to the configured channel(s) above\n"
+        : "no channel configured, the job would only log and exit 0 (report at /report)\n");
+} catch (Throwable $error) {
+    $failed = true;
+    echo 'weekly report: FAILED - ' . $error->getMessage() . "\n";
+}
 exit($failed ? 1 : 0);

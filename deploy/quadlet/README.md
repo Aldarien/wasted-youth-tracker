@@ -22,7 +22,7 @@ host reverse proxy (TLS, basic auth) -> 127.0.0.1:8081 wyt-web (nginx) -> wyt-ph
 | `wyt-assets.container` | one-shot copy of `public/` from the image into `wyt-public` |
 | `wyt-php.container`, `wyt-web.container` | the application |
 | `wyt-prune.container`, `wyt-prune.timer` | daily `php bin/prune.php` (03:10): expired sessions, retention pruning |
-| `wyt-report.container`, `wyt-report.timer` | weekly report email (Mondays 07:00); needs SMTP settings and the `wyt-smtp-password` secret |
+| `wyt-report.container`, `wyt-report.timer` | weekly report (Mondays 07:00) by email and/or ntfy; both optional, with neither it just logs and exits 0 |
 | `wyt-alerts.container`, `wyt-alerts.timer` | `php bin/evaluate-alerts.php` every 10 minutes: offline alerts, email digest |
 | `wyt-backup.container`, `wyt-backup.timer`, `backup.sh` | daily `mysqldump` (03:30), 14 days kept |
 | `wyt.env.example` | non-secret settings |
@@ -75,14 +75,14 @@ SMTP is optional. Without it the alerts appear in the UI and the weekly report i
 `wyt-alerts` runs fine without any secret. To send email: set `SMTP_HOST`, `MAIL_FROM` and `MAIL_TO` in
 `wyt.env`, create the secret (`podman secret create wyt-smtp-password -`) and add the drop-in
 `smtp.conf.example` to the unit as `~/.config/containers/systemd/wyt-alerts.container.d/smtp.conf`
-(same for `wyt-report.container.d`; `wyt-report` always needs it). Then `systemctl --user daemon-reload`.
+(same for `wyt-report.container.d` when the weekly report should be emailed). Then `systemctl --user daemon-reload`.
 
 ## Notifications: ntfy (optional)
 
 Besides email, new alerts can be pushed to an [ntfy](https://ntfy.sh) topic on your own server.
 Set `NTFY_URL` in `wyt.env` to the full topic URL (`https://ntfy.vm.internal/wyt-alerts`; no
 credentials in it). For a protected topic create an access token in ntfy and store it as a Podman
-secret, then add the drop-in `ntfy.conf.example` to `wyt-alerts`:
+secret, then add the drop-in `ntfy.conf.example` to `wyt-alerts` (and `wyt-report.container.d` for the weekly report summary):
 
 ```sh
 printf '%s' "tk_yourtoken" | podman secret create wyt-ntfy-token -
