@@ -175,6 +175,10 @@ with the repository version and your lines survive. Repository lines you removed
 removed by a drop-in and are listed in red. Without a terminal: `wyt-deploy --adopt UNIT` shows
 the numbered lines and asks which to keep (`all`, `none` or `1,3`); with `--yes` it keeps all.
 
+**Your own drop-ins.** Any `*.conf` you created in `<unit>.container.d/` or `<unit>.service.d/` (and
+`<timer>.timer.d/`) next to a unit of the release is listed in the screen as group `yours`, marked
+`keep`: you can read it with `d`, and the tool never selects, writes or removes it.
+
 ## Install (rootless)
 
 ```sh
