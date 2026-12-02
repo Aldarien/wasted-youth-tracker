@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.1.6
+
+Console layout fixes and image pinning in `wyt-deploy`. The Windows client code is unchanged (the
+installer is rebuilt as 0.1.6 so the release tag matches the version).
+
+### Server console
+- Static files carry a version in their URL, so a new release's styles and scripts load at once
+  instead of after the one-week browser cache (stale styles left the alert toasts unstyled).
+- A client error in "Needs attention", on the child cards and on the child page has a **Dismiss**
+  button; it shows again only when the client reports a different error.
+- One height and text size for every field and button; the header links, status and Sign out line
+  up; the limit, exception, switch and mapping forms use label/field/button columns; the rule
+  suggestions are one block per app.
+- A **?** tooltip explains each setting (limits, one-off changes, block and allow lists, time-up
+  actions, activities, patterns, global settings, retention, check-in interval), and the
+  "Everything else" activity says what it holds and what Count it / Stop counting do.
+
 ### Deployment
 - `wyt-deploy` pins the image: deploying release `vX.Y.Z` writes `Image=...:X.Y.Z` into the units
   and pulls that tag, instead of leaving `:latest` (a stale local `latest` kept the old version
