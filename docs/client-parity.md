@@ -220,9 +220,9 @@ every helper over IPC (`ShowErrors`), so the error window with the would-be-acti
 
 | # | What | CB ids | Steps | Expected | Result (pass/fail, Windows version, notes) |
 |---|---|---|---|---|---|
-| UI-1 | Time-low window | CB-138, CB-051 | Send `ShowWarning` with one row | Window `Wasted Youth Tracker <ver> - Time Low` at about X42 Y42, caption `Time is low for:`, `Limit`/`Title` table, always on top, does **not** steal the focus from the app being typed into; one 523 Hz beep of 0.5 s |  |
+| UI-1 | Time-low window | CB-138, CB-051 | Send `ShowWarning` with one row | Window `Wasted Youth Tracker <ver> - Time is almost up` at about X42 Y42, caption `Your time is almost up for:`, one bullet per window title, always on top, does **not** steal the focus from the app being typed into; one 523 Hz beep of 0.5 s |  |
 | UI-2 | Time-low destroy | CB-055 | Then send `ShowWarning` with no rows | Window disappears; no sound |  |
-| UI-3 | Time-up window | CB-139, CB-047, CB-057 | Send `ShowTimeUp` with two rows | Window `... - Time Up`, `Time is up for:`, both rows listed, horizontally centred near the top, always on top, no focus steal; three 1000 Hz beeps |  |
+| UI-3 | Time-up window | CB-139, CB-047, CB-057 | Send `ShowTimeUp` with two rows | Window `... - Time is up`, `Your time is up for:`, each title once as a bullet, an **Ask for more time** button, horizontally centred near the top, always on top, no focus steal; three 1000 Hz beeps |  |
 | UI-4 | Time-up replace and destroy | CB-056, CB-057 | Send `ShowTimeUp` again with a different row, then with no rows and no message | The window is replaced (one window only), beeps again; the empty message closes it |  |
 | UI-5 | Offline notice | CB-109 | `ShowTimeUp` with no rows and a message | Window with the message and no table; three beeps |  |
 | UI-6 | Status window | CB-140, CB-144, CB-135..137 | `ShowStatus` with 3 limits (one locked, one without a title, two sharing a name) and then with 25 rows | Columns Lock/Limit/Title/Now Left/Current Slot/Next Slot/Total Left, `L` on the locked row, `H:MM:SS` times, titled rows first by name, untitled last; shared names both present; 20 rows visible, scrollbar for the rest; normal window (not on top), takes focus, silent |  |
