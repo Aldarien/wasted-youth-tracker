@@ -9,17 +9,19 @@ name: Client MSI
 
 on:
   workflow_dispatch:
-  # Used by windows-checks.yml, which also needs the binaries and two newer packages (upgrade,
-  # downgrade checks). Secrets are not passed: that run is always UNSIGNED.
+  # Used by windows-checks.yml (which also needs the binaries and two newer packages for the
+  # upgrade/downgrade checks; secrets are not passed, that run is always UNSIGNED) and by
+  # client-release.yml (client-vX.Y.Z tags; secrets inherited, so the MSI is signed if configured).
   workflow_call:
+    outputs:
+      label:
+        description: "Artifact name of the MSI: wasted-youth-tracker-msi-signed or -UNSIGNED"
+        value: ${{ jobs.msi.outputs.label }}
     inputs:
       test-versions:
         description: "Also build 0.x.(y+1) and 0.x.(y+2) MSIs and upload the binaries (for client-rs/ci)"
         type: boolean
         default: false
-  push:
-    tags:
-      - 'client-v*'
   pull_request:
     paths:
       - 'client-rs/**'
@@ -85,42 +87,3 @@ jobs:
             client-rs/target/release/wyt-helper.exe
             client-rs/target/release/wyt_installer.dll
           if-no-files-found: error
-
-  # A `client-vX.Y.Z` tag publishes a GitHub Release with the MSI and its SHA-256 attached
-  # (docs/releasing.md). The notes are the matching `## X.Y.Z` section of CHANGELOG.md.
-  release:
-    if: startsWith(github.ref, 'refs/tags/client-v')
-    needs: msi
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    defaults:
-      run:
-        shell: bash
-        working-directory: .
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.msi.outputs.label }}
-          path: dist
-      - name: Create the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LABEL: ${{ needs.msi.outputs.label }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          version="${TAG#client-v}"
-          cp dist/wasted-youth-tracker.msi "dist/wasted-youth-tracker-${version}.msi"
-          rm dist/wasted-youth-tracker.msi
-          (cd dist && sha256sum "wasted-youth-tracker-${version}.msi" > "wasted-youth-tracker-${version}.msi.sha256")
-          {
-            awk -v v="$version" '$0 ~ "^## " v "( |$)" {p=1; next} /^## / {p=0} p' CHANGELOG.md
-            echo
-            if [ "$LABEL" = "wasted-youth-tracker-msi-UNSIGNED" ]; then
-              echo "**This installer is unsigned**: Windows may show an unknown-publisher warning. Check the SHA-256 below against the \`.sha256\` file before installing."
-            fi
-            echo
-            echo '```'; cat "dist/wasted-youth-tracker-${version}.msi.sha256"; echo '```'
-          } > notes.md
-          gh release create "$TAG" dist/* --title "Windows client $version" --notes-file notes.md --verify-tag
