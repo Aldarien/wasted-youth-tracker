@@ -24,6 +24,23 @@ function setup() {
   setupRuleTemplates();
   setupAutoRefresh();
 }
+const TAB_KEY = "wyt.tab";
+function rememberTab(id) {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(TAB_KEY, id);
+    }
+  } catch (e) {
+    // storage can be blocked; the page then simply opens on its default tab
+  }
+}
+function recalledTab() {
+  try {
+    return typeof sessionStorage !== "undefined" ? sessionStorage.getItem(TAB_KEY) : null;
+  } catch (e) {
+    return null;
+  }
+}
 function setupTabs() {
   if (typeof document.querySelectorAll !== "function") {
     return;
@@ -44,6 +61,7 @@ function setupTabs() {
       const selected = panel.id === selectedId;
       panel.hidden = !selected;
     });
+    rememberTab(selectedId);
   };
   tabs.forEach(function(tab, index) {
     tab.addEventListener("click", function() { selectTab(tab); });
@@ -57,7 +75,10 @@ function setupTabs() {
       selectTab(tabs[nextIndex]);
     });
   });
-  const initiallySelected = document.querySelector('.section-tab[aria-selected="true"]') || tabs[0];
+  // A form action reloads the page: come back to the tab the parent was on, not the default one.
+  const remembered = recalledTab();
+  const initiallySelected = Array.from(tabs).find(function(tab) { return tab.dataset.tab === remembered; })
+    || document.querySelector('.section-tab[aria-selected="true"]') || tabs[0];
   selectTab(initiallySelected);
 
   document.querySelectorAll('.tab-link').forEach(function(link) {

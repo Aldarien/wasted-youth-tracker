@@ -17,6 +17,14 @@ await build({
 });
 
 await build({
+  entryPoints: ['resources/scripts/toasts.js'],
+  outfile: 'public/assets/js/toasts.js',
+  bundle: true,
+  minify: true,
+  legalComments: 'none',
+});
+
+await build({
   entryPoints: ['resources/styles/wasted.css'],
   outfile: 'public/assets/css/wasted.css',
   minify: true,
