@@ -19,7 +19,13 @@ final class AccessRulesUiTest extends WebTestCase
         $this->app->getContainer()?->get(UserManagementServiceInterface::class)->addUser('kevin');
     }
 
+    /** The console and kevin's own page: the lists of everyone are on the first, kevin's on the second. */
     private function page(): string
+    {
+        return $this->index() . (string) $this->request($this->app, 'GET', '/children/kevin')->getBody();
+    }
+
+    private function index(): string
     {
         return (string) $this->request($this->app, 'GET', '/')->getBody();
     }
@@ -34,8 +40,7 @@ final class AccessRulesUiTest extends WebTestCase
     {
         $html = $this->page();
 
-        $this->assertStringContainsString('id="tab-access"', $html);
-        $this->assertStringContainsString('id="access"', $html);
+        $this->assertStringContainsString('href="/children/kevin"', $this->index());
         $this->assertStringContainsString('Nothing listed yet.', $html);
         $this->assertSame(2, substr_count($html, 'class="access-scope"'), 'everyone and kevin');
     }
@@ -137,14 +142,32 @@ final class AccessRulesUiTest extends WebTestCase
         ]));
     }
 
-    public function testEachChildCardLinksToWhereThatChildIsManagedAndTheNavigationIsInOnePlace(): void
+    public function testEachChildCardLinksToTheChildPageAndTheNavigationIsInOnePlace(): void
     {
-        $html = $this->page();
+        $html = $this->index();
 
-        $this->assertStringContainsString('Manage kevin:', $html);
+        $this->assertStringContainsString("Open kevin's page", $html);
         $this->assertSame(1, substr_count($html, 'href="/report"'), 'one link to the weekly report');
         $this->assertSame(1, substr_count($html, 'href="/alerts"'), 'one link to the alerts');
         $this->assertSame(1, substr_count($html, '<h3>Children</h3>'), 'the dashboard no longer repeats the Children heading');
-        $this->assertSame(0, substr_count($html, 'class="setup-steps"') > 1 ? 1 : 0, 'the first-steps list is not repeated');
+    }
+
+    public function testTheChildPageHasTheLimitsTheListsAndReturnsToItselfAfterAnAction(): void
+    {
+        $html = (string) $this->request($this->app, 'GET', '/children/kevin')->getBody();
+        $this->assertStringContainsString('<h1>kevin</h1>', $html);
+        $this->assertStringContainsString('id="limits"', $html);
+        $this->assertStringContainsString('class="access-scope"', $html);
+        $this->assertStringContainsString('name="addLimit"', $html);
+
+        $response = $this->request($this->app, 'POST', '/', [
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'block', 'rulePattern' => 'tiktok.com',
+        ], true, ['Referer' => 'http://localhost/children/kevin']);
+        $this->assertSame('/children/kevin', $response->getHeaderLine('Location'));
+    }
+
+    public function testAnUnknownChildIsNotFound(): void
+    {
+        $this->assertSame(404, $this->request($this->app, 'GET', '/children/nobody')->getStatusCode());
     }
 }

@@ -51,9 +51,9 @@ abstract class WebTestCase extends IntegrationTestCase
      *
      * @param array<string, string>|null $form
      */
-    protected function request(App $app, string $method, string $path, ?array $form = null, bool $csrf = true): ResponseInterface
+    protected function request(App $app, string $method, string $path, ?array $form = null, bool $csrf = true, array $headers = []): ResponseInterface
     {
-        $request = new ServerRequest($method, $path);
+        $request = new ServerRequest($method, $path, $headers);
         if ($csrf && $method === 'POST') {
             // Behave like a browser that loaded the form: send this session's token.
             $form = ($form ?? []) + ['_csrf' => $this->session->csrfToken()];
