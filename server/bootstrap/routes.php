@@ -38,6 +38,7 @@ return static function (App $app) {
     $csrf = static fn ($route) => $route->add(CsrfMiddleware::class);
     $adminRoute = static fn ($route) => $sessionAuth ? $route->add(RequireParentSession::class) : $route;
     $adminRoute($csrf($app->get('/', GetIndex::class)));
+    $adminRoute($csrf($app->get('/children/{id}', \Zieren\WYT\Application\Action\GetChildAction::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
     $adminRoute($csrf($app->post('/devices', PostDeviceAction::class)));
     // P3-12.6: the one-time code that lets a device's Windows client be uninstalled.

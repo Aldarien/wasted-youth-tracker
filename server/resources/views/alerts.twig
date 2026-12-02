@@ -50,7 +50,7 @@
                     <form method="post" action="/alerts" class="settings-form">{{ csrf_field() }}
                         <p><label><input type="checkbox" name="limitReached" value="1" {{ rules.limitReached ? 'checked' }}> A daily time limit runs out (once per limit per day)</label></p>
                         <p><label>A PC that reported before is silent for <input type="number" name="offlineMinutes" min="0" max="10080" value="{{ rules.offlineMinutes }}"> minutes (0 = never)</label></p>
-                        <p><label>A child spends <input type="number" name="unclassifiedMinutes" min="0" max="1440" value="{{ rules.unclassifiedMinutes }}"> minutes a day on windows no app group matches (0 = never)</label></p>
+                        <p><label>A child spends <input type="number" name="unclassifiedMinutes" min="0" max="1440" value="{{ rules.unclassifiedMinutes }}"> minutes a day on windows no activity matches (0 = never)</label></p>
                         <p><input type="submit" name="saveAlertRules" value="Save"></p>
                     </form>
                     <p class="help-text">{{ emailConfigured ? 'Alerts are also emailed (bin/evaluate-alerts.php).' : 'Email is not configured (see SMTP_* in .env.example); alerts show here only.' }}</p>

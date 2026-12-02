@@ -286,7 +286,7 @@ impl<C: WindowCloser, W: Write> Ui for PlaceholderUi<C, W> {
     fn show_time_up(&mut self, rows: &[LimitRow], message: Option<&str>) -> Result<(), String> {
         self.line(&format!(
             "TIME UP: {} {}",
-            message.unwrap_or("Time is up for:"),
+            message.unwrap_or("Your time is up for:"),
             Self::rows(rows)
         ))
     }

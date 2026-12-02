@@ -76,7 +76,7 @@ class TimeRequestService
         [, $userId, $limitId] = explode(':', $alert->conditionKey);
         $timeLeft = $this->rx->snapshot($userId)->timeLeftByLimit[(int) $limitId] ?? null;
         if ($timeLeft === null) {
-            throw new InvalidArgumentException('The time budget of this request no longer exists.');
+            throw new InvalidArgumentException('The time limit of this request no longer exists.');
         }
         // The allowance of the day plus what was already used beyond it (a child can overrun by the
         // grace period), plus the minutes granted.

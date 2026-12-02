@@ -113,7 +113,7 @@ class AlertEvaluator
                 AlertType::LimitReached,
                 "limit:{$command->userId}:{$limitId}:{$date}",
                 sprintf(
-                    '%s used up the time budget "%s" today.',
+                    '%s used up the time limit "%s" today.',
                     $command->userId,
                     $command->result->limitNames[$limitId] ?? $limitId
                 )
@@ -150,7 +150,7 @@ class AlertEvaluator
             AlertType::UnclassifiedSpike,
             $key,
             sprintf(
-                '%s spent %d minutes or more today on windows no app group matches. Check the dashboard for new apps.',
+                '%s spent %d minutes or more today on windows no activity matches. Check the dashboard for new apps.',
                 $command->userId,
                 $minutes
             )

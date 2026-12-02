@@ -1,0 +1,94 @@
+{# The time limits of one child. Expects `user` and `limits`. #}
+                <div class="child-budgets-card">
+                    <header>
+                        <h4>{{ user.id }}</h4>
+                        <form method="post" class="form-inline">{{ csrf_field() }}
+                            <input type="hidden" name="userId" value="{{ user.id }}">
+                            <input type="text" name="limitName" required placeholder="New limit name">
+                            <input type="submit" name="addLimit" value="Add limit">
+                        </form>
+                    </header>
+                    {% if limits[user.id] %}
+                        <div class="budget-card-list">
+                        {% for limitId, limit in limits[user.id] %}
+                            <div class="budget-card {{ limit.is_total ? 'total-budget' : '' }}">
+                                <form method="post" class="budget-title-form">{{ csrf_field() }}
+                                    <input type="hidden" name="userId" value="{{ user.id }}">
+                                    <input type="hidden" name="limitId" value="{{ limitId }}">
+                                    {% if limit.is_total %}
+                                        <strong class="budget-name">{{ limit.name }} (Total)</strong>
+                                    {% else %}
+                                        <input type="text" name="limitName" value="{{ limit.name }}" required>
+                                        <input type="submit" name="renameLimit" value="Rename">
+                                        <input type="submit" name="removeLimit" value="Delete"
+                                            onclick="return submitWithUiState(this, 'Delete limit {{ limit.name }}?');">
+                                    {% endif %}
+                                </form>
+
+                                <table class="config-table compact">
+                                    <thead>
+                                        <tr><th>Setting</th><th>Value</th><th></th></tr>
+                                    </thead>
+                                    <tbody>
+                                    {% set hasSettings = false %}
+                                    {% for key, value in limit %}
+                                        {% if key != 'name' and key != 'is_total' %}
+                                            {% set hasSettings = true %}
+                                            <tr>
+                                                <td><code>{{ key }}</code></td>
+                                                <td>{{ value }}</td>
+                                                <td>
+                                                    <form method="post" class="form-inline">{{ csrf_field() }}
+                                                        <input type="hidden" name="userId" value="{{ user.id }}">
+                                                        <input type="hidden" name="limitId" value="{{ limitId }}">
+                                                        <input type="hidden" name="configKey" value="{{ key }}">
+                                                        <input type="submit" name="clearLimitConfig" value="Delete"
+                                                            onclick="return submitWithUiState(this, 'Delete setting {{ key }}?');">
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        {% endif %}
+                                    {% endfor %}
+                                    {% if not hasSettings %}
+                                        <tr>
+                                            <td colspan="3">No settings yet. Add one below to control the limit.</td>
+                                        </tr>
+                                    {% endif %}
+                                    </tbody>
+                                </table>
+
+                                <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
+                                    <input type="hidden" name="userId" value="{{ user.id }}">
+                                    <input type="hidden" name="limitId" value="{{ limitId }}">
+                                    <input type="hidden" name="configKey" value="minutes_day">
+                                    <label>Daily minutes</label>
+                                    <input type="number" name="configValue" min="0" value="{{ limit.minutes_day ?? '' }}" placeholder="unlimited">
+                                    <input type="submit" name="setLimitConfig" value="Set daily minutes">
+                                </form>
+                                <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
+                                    <input type="hidden" name="userId" value="{{ user.id }}">
+                                    <input type="hidden" name="limitId" value="{{ limitId }}">
+                                    <input type="hidden" name="configKey" value="times">
+                                    <label>Allowed time windows</label>
+                                    <input type="text" name="configValue" value="{{ limit.times ?? '' }}" placeholder="14:00-16:00, 19:00-20:00">
+                                    <input type="submit" name="setLimitConfig" value="Set time windows">
+                                </form>
+
+                                <form method="post" class="inline-form override-form">{{ csrf_field() }}
+                                    <input type="hidden" name="userId" value="{{ user.id }}">
+                                    <input type="hidden" name="limitId" value="{{ limitId }}">
+                                    <input type="date" name="overrideDate" required>
+                                    <input type="number" name="minutes" min="0" placeholder="minutes">
+                                    <input type="text" name="slots" placeholder="slots (e.g. 14:00-16:00)">
+                                    <input type="submit" name="setOverrideMinutes" value="Set minutes">
+                                    <input type="submit" name="setOverrideSlots" value="Set slots">
+                                    <input type="submit" name="unlockOverride" value="Unlock">
+                                    <input type="submit" name="clearOverrides" value="Clear">
+                                </form>
+                            </div>
+                        {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="empty">No limits yet. Add one above.</p>
+                    {% endif %}
+                </div>

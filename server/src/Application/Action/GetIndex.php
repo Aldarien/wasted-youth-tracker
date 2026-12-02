@@ -35,8 +35,18 @@ class GetIndex
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
+        return $this->view->render($response, 'index.twig', $this->variables());
+    }
+
+    /**
+     * Everything the console pages show; the page of one child (GetChildAction) reuses it.
+     *
+     * @return array<string, mixed>
+     */
+    public function variables(): array
+    {
         $pageData = $this->adminViewService->getPageData();
-        return $this->view->render($response, 'index.twig', array_merge(
+        return array_merge(
             $pageData->toArray(),
             ['accessScopes' => $this->accessScopes($pageData->users)],
             [
@@ -51,7 +61,7 @@ class GetIndex
                     ? null
                     : intdiv($this->clientConfigService->getUnassignedDailySeconds(), 60),
             ]
-        ));
+        );
     }
 
     /**

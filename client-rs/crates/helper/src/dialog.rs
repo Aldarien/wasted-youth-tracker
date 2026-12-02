@@ -78,18 +78,23 @@ fn title(suffix: &str) -> String {
     format!("{APP_NAME} {} - {suffix}", env!("CARGO_PKG_VERSION"))
 }
 
+/// The windows the message is about, one per line (each title once), for the child to read.
 fn limit_rows_body(rows: &[LimitRow]) -> (String, usize) {
-    if rows.is_empty() {
+    let mut titles: Vec<&str> = Vec::new();
+    for r in rows {
+        if !titles.contains(&r.title.as_str()) {
+            titles.push(&r.title);
+        }
+    }
+    if titles.is_empty() {
         return (String::new(), 0);
     }
-    let cells: Vec<Vec<String>> = rows
+    let body = titles
         .iter()
-        .map(|r| vec![r.limit_id.to_string(), r.title.clone()])
-        .collect();
-    (
-        render_table(&["Limit", "Title"], &cells),
-        visible_rows(cells.len()) + 1,
-    )
+        .map(|t| format!("  \u{2022} {t}"))
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    (body, visible_rows(titles.len()))
 }
 
 /// CB-138.
@@ -97,8 +102,8 @@ pub fn time_low_spec(rows: &[LimitRow]) -> DialogSpec {
     let (body, visible_lines) = limit_rows_body(rows);
     DialogSpec {
         kind: DialogKind::TimeLow,
-        title: title("Time Low"),
-        message: Some("Time is low for:".into()),
+        title: title("Time is almost up"),
+        message: Some("Your time is almost up for:".into()),
         body,
         visible_lines,
         always_on_top: true,
@@ -114,15 +119,16 @@ pub fn time_up_spec(rows: &[LimitRow], message: Option<&str>) -> DialogSpec {
     let (body, visible_lines) = limit_rows_body(rows);
     DialogSpec {
         kind: DialogKind::TimeUp,
-        title: title("Time Up"),
-        message: Some(message.unwrap_or("Time is up for:").to_owned()),
+        title: title("Time is up"),
+        message: Some(message.unwrap_or("Your time is up for:").to_owned()),
+        // Something to ask for only when windows are about to close.
+        extra_button: (!rows.is_empty()).then(|| "Ask for more &time".to_owned()),
         body,
         visible_lines,
         always_on_top: true,
         placement: Placement::TopCenter,
         activate: false,
         wide: false,
-        extra_button: None,
     }
 }
 
@@ -367,24 +373,27 @@ mod tests {
         assert_eq!(
             s.title,
             format!(
-                "Wasted Youth Tracker {} - Time Low",
+                "Wasted Youth Tracker {} - Time is almost up",
                 env!("CARGO_PKG_VERSION")
             )
         );
-        assert_eq!(s.message.as_deref(), Some("Time is low for:"));
+        assert_eq!(s.message.as_deref(), Some("Your time is almost up for:"));
         assert!(s.always_on_top && !s.activate);
         assert_eq!(s.placement, Placement::TopLeft);
-        assert!(s.body.contains("3      Game"), "{}", s.body);
+        assert!(s.body.contains("\u{2022} Game"), "{}", s.body);
     }
 
     #[test]
     fn time_up_dialog_lists_every_doomed_window() {
         // CB-139, CB-047
         let s = time_up_spec(&[lr(1, "T"), lr(2, "T")], None);
-        assert_eq!(s.message.as_deref(), Some("Time is up for:"));
+        assert_eq!(s.message.as_deref(), Some("Your time is up for:"));
         assert_eq!(s.placement, Placement::TopCenter);
         assert!(s.always_on_top && !s.activate);
-        assert_eq!(s.body.lines().count(), 3);
+        // the same title twice is one line, and the child can ask for more time
+        assert_eq!(s.body.lines().count(), 1);
+        assert!(s.extra_button.is_some());
+        assert!(time_up_spec(&[], Some("offline")).extra_button.is_none());
         assert_eq!(
             time_up_spec(&[], Some("offline")).message.as_deref(),
             Some("offline")
