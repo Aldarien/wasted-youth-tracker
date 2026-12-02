@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.8
+
 ### Server console
 - A child can be renamed (Technical settings on their page). History, limits, block and allow lists,
   settings and Windows accounts move with the name; a name in use is refused.
