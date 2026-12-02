@@ -169,18 +169,18 @@ class DashboardQueryServiceTest extends TestCase
         $this->assertSame('Editor Pro', $rows[1]['app']);
     }
 
-    /** P0-2.6: recent activity feed is capped at 10 rows per child and formatted for humans. */
-    public function testRecentActivityIsCappedAtTenRowsPerChild(): void
+    /** P0-2.6: recent activity feed is capped at 50 rows per child and formatted for humans. */
+    public function testRecentActivityIsCappedAtFiftyRowsPerChild(): void
     {
         $rows = [];
-        for ($i = 0; $i < 12; $i++) {
+        for ($i = 0; $i < 60; $i++) {
             $rows[] = [$this->ts('10:00:00') + $i * 60, $this->ts('10:00:30') + $i * 60, 'Work', "T$i", null];
         }
         $this->activity->titleSequence['kid'] = $rows;
 
         $feed = $this->service->getView([new User('kid')])->recentActivity;
 
-        $this->assertCount(10, $feed);
+        $this->assertCount(50, $feed);
     }
 
     public function testRecentActivityFormatsTimeAndDuration(): void
