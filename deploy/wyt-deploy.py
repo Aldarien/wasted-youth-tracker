@@ -725,6 +725,22 @@ def adopt_diff(local_text, repo_text):
     return keep, lost
 
 
+def pick_lines(keep, answer):
+    """The lines chosen by an answer: '' or 'all' = every line, 'none' = no line, '1,3' or '1 3' = those numbers."""
+    a = answer.strip().lower()
+    if a in ("", "all", "a"):
+        return list(keep)
+    if a in ("none", "n", "0"):
+        return []
+    try:
+        nums = {int(x) for x in re.split(r"[ ,]+", a) if x}
+    except ValueError:
+        raise DeployError("answer all, none or line numbers like 1,3")
+    if not nums or any(n < 1 or n > len(keep) for n in nums):
+        raise DeployError("line numbers go from 1 to %d" % len(keep))
+    return [x for n, x in enumerate(keep, 1) if n in nums]
+
+
 def merge_overrides(overrides, unit, keep):
     out = {u: {sec: list(lines) for sec, lines in secs.items()} for u, secs in (overrides or {}).items()}
     for sec, ln, _ in keep:
@@ -736,7 +752,7 @@ def merge_overrides(overrides, unit, keep):
 
 def adopt_report(unit, keep, lost):
     out = ["Your edits in %s that become override lines (a drop-in, kept across updates):" % unit, ""]
-    out += ["  [%s] %s    (%s)" % (sec, ln, note) for sec, ln, note in keep] or ["  (none)"]
+    out += ["  %d. [%s] %s    (%s)" % (n, sec, ln, note) for n, (sec, ln, note) in enumerate(keep, 1)] or ["  (none)"]
     if lost:
         out += ["", "Repository lines you removed or replaced (a drop-in cannot remove them; for list settings the repository's",
                 "line stays and yours is added, so check the result):"] + ["  [%s] %s" % x for x in lost]
@@ -1045,6 +1061,46 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                         continue
                     return "local settings saved; the generated drop-ins are in the list (group local)"
 
+        def adopt_screen(name, keep, lost):
+            """Line by line: Space keeps or ignores a changed line, Enter saves the kept ones."""
+            chosen = [True] * len(keep)
+            i, top = 0, 0
+            help_text = "Space keep/ignore  a all  n none  Enter save the kept lines  q cancel"
+            msg = "Kept lines go to %s.d/50-local.conf; ignored lines are dropped when the file is replaced" % name
+            while True:
+                h, w = scr.getmaxyx()
+                scr.erase()
+                bar(0, "your edits of %s: which lines to keep as overrides?" % name)
+                visible = max(1, h - 4 - (len(lost) + 2 if lost else 0))
+                top = min(top, i)
+                if i >= top + visible:
+                    top = i - visible + 1
+                for r, (sec, ln, note) in enumerate(keep[top:top + visible]):
+                    text = "[%s] [%s] %s   (%s)" % ("x" if chosen[top + r] else " ", sec, ln, note)
+                    scr.addnstr(1 + r, 0, text, w - 1, curses.A_REVERSE if top + r == i else 0)
+                y = 1 + min(visible, len(keep)) + 1
+                if lost:
+                    scr.addnstr(y, 0, "Repository lines you removed (a drop-in cannot remove them, they come back):", w - 1, curses.A_DIM)
+                    for r, (sec, ln) in enumerate(lost[:max(0, h - y - 4)]):
+                        scr.addnstr(y + 1 + r, 2, "[%s] %s" % (sec, ln), w - 3, curses.color_pair(3))
+                footer(help_text, msg)
+                msg = ""
+                k = scr.getch()
+                if k in (ord("q"), 27):
+                    return None
+                if k in (curses.KEY_UP, ord("k")):
+                    i = max(0, i - 1)
+                elif k in (curses.KEY_DOWN, ord("j")):
+                    i = min(len(keep) - 1, i + 1)
+                elif k == ord(" "):
+                    chosen[i] = not chosen[i]
+                elif k == ord("a"):
+                    chosen = [True] * len(keep)
+                elif k == ord("n"):
+                    chosen = [False] * len(keep)
+                elif k in (10, 13, curses.KEY_ENTER):
+                    return [x for x, c in zip(keep, chosen) if c]
+
         def pager(text, title):
             lines, pos = text.splitlines() or [""], 0
             while True:
@@ -1264,9 +1320,12 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 if not keep:
                     status = "nothing of yours to keep as override lines" + ("; %d repository line(s) were removed" % len(lost) if lost else "")
                     continue
-                pager(adopt_report(name, keep, lost), "keep my edits of %s" % name)
-                if ask("Save %d line(s) as overrides for %s? (y/N) " % (len(keep), name)).lower() != "y":
+                keep = adopt_screen(name, keep, lost)
+                if keep is None:
                     status = "cancelled"
+                    continue
+                if not keep:
+                    status = "no line kept: the file is left as it is"
                     continue
                 st = ctx["settings"]
                 try:
@@ -1430,11 +1489,15 @@ def main(argv=None):
                 return 0
             keep, lost = adopt_diff(it.path.read_text(encoding="utf-8"), it.content.decode("utf-8", "replace"))
             print(adopt_report(args.adopt, keep, lost))
-            if keep and args.yes:
-                localset(list(settings.get("requires_mounts_for") or []), merge_overrides(settings.get("overrides"), args.adopt, keep))
-                print("\nsaved. Run wyt-deploy and select %s to replace it with the repository version." % args.adopt)
+            if keep and (args.yes or sys.stdin.isatty()):
+                chosen = keep if args.yes else pick_lines(keep, input("\nKeep which lines? [all, none or numbers like 1,3] "))
+                if chosen:
+                    localset(list(settings.get("requires_mounts_for") or []), merge_overrides(settings.get("overrides"), args.adopt, chosen))
+                    print("\nsaved %d line(s). Run wyt-deploy and select %s to replace it with the repository version." % (len(chosen), args.adopt))
+                else:
+                    print("\nnothing kept; nothing changed")
             elif keep:
-                print("\nAdd --yes to save these lines as overrides.")
+                print("\nAdd --yes to keep all of these lines as overrides, or run it in a terminal to choose.")
             return 0
         use_tui = sys.stdin.isatty() and sys.stdout.isatty() and not (args.plain or args.plan or args.yes)
         if not use_tui:

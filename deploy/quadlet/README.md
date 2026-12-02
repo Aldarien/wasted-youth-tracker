@@ -167,6 +167,14 @@ never uses a path from the downloaded archive (only the manifest's), refuses wor
 modes and `..`, and sends the token only to the GitHub API. `deploy/test-wyt-deploy.py` tests it
 against a stub GitHub; it has not run against GitHub itself.
 
+**Keeping your own edits of a unit.** On an edited Quadlet unit (conflict) press `m`: the tool
+compares it with the repository version and lists every line you changed, one per row. Space keeps
+or ignores a line (`a` all, `n` none), Enter saves the kept ones as `overrides` in the settings
+(written to `<unit>.d/50-local.conf`) and selects the unit, so the next apply replaces the file
+with the repository version and your lines survive. Repository lines you removed cannot be
+removed by a drop-in and are listed in red. Without a terminal: `wyt-deploy --adopt UNIT` shows
+the numbered lines and asks which to keep (`all`, `none` or `1,3`); with `--yes` it keeps all.
+
 ## Install (rootless)
 
 ```sh
