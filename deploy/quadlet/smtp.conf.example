@@ -1,0 +1,8 @@
+# Drop-in that gives a unit the SMTP password. Only needed to send email (SMTP_HOST, MAIL_FROM and
+# MAIL_TO in wyt.env). Install for wyt-alerts (optional) and wyt-report (needs it):
+#   podman secret create wyt-smtp-password -        # then type or pipe the password
+#   d=~/.config/containers/systemd/wyt-alerts.container.d; mkdir -p "$d"; cp smtp.conf.example "$d/smtp.conf"
+#   same for wyt-report.container.d; then: systemctl --user daemon-reload
+[Container]
+Secret=wyt-smtp-password,type=mount,target=smtp_password
+Environment=SMTP_PASSWORD_FILE=/run/secrets/smtp_password
