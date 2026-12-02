@@ -202,12 +202,22 @@ final class FormCommandFactory
             return new PruneCommand($this->requiredDate($body, 'datePrune'));
         }
         if (isset($body['addAccessRule'])) {
+            $mode = $this->requiredString($body, 'ruleMode');
+            $until = null;
+            if ($mode === AccessRule::MODE_EXCEPT) {
+                $minutes = filter_var($body['ruleMinutes'] ?? null, FILTER_VALIDATE_INT);
+                if ($minutes === false || $minutes < 1 || $minutes > AccessRule::MAX_EXCEPTION_MINUTES) {
+                    throw new InvalidArgumentException('Choose for how long, between 1 minute and 24 hours.');
+                }
+                $until = time() + $minutes * 60;
+            }
             return new AddAccessRuleCommand(
                 $this->accessScope($body),
                 new AccessRule(
                     $this->requiredString($body, 'ruleKind'),
-                    $this->requiredString($body, 'ruleMode'),
-                    $this->requiredString($body, 'rulePattern')
+                    $mode,
+                    $this->requiredString($body, 'rulePattern'),
+                    $until
                 )
             );
         }

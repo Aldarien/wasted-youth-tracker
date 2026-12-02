@@ -690,8 +690,11 @@ impl Mock {
                     "allow_sites": [],
                     "block_apps": [],
                     "allow_apps": [],
+                    "except_sites": [],
+                    "except_apps": [],
                     "only_allowed_sites": false,
                     "only_allowed_apps": false,
+                    "expires_at": null,
                 },
                 "enforcement": {
                     "time_up": "none",

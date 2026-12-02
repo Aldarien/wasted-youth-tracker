@@ -20,8 +20,8 @@ use wyt_core::{
     ProcessFilter, RawWindow, SessionEnd, Verdict, Window, WindowLookup,
 };
 use wyt_platform::{
-    hostname_for, sample_with_watch, AddressBarSource, CloseOutcome, ProcessKiller, ProcessLister,
-    WindowCloser, WindowEnumerator,
+    host_from_url_text, hostname_for, path_from_url_text, sample_with_watch, AddressBarSource,
+    CloseOutcome, ProcessKiller, ProcessLister, WindowCloser, WindowEnumerator,
 };
 
 use crate::api::{ApiClient, ApiError};
@@ -193,6 +193,20 @@ pub trait HelperUi {
     /// The service runs with `disable_enforcement` (P3-9.5): helpers show error windows only
     /// then. Called at startup; helpers that connect later are told by the hub.
     fn set_show_errors(&self, _enabled: bool) {}
+    /// Accounts whose child pressed "ask for more time" since the last call (verified accounts,
+    /// each at most once).
+    fn take_time_requests(&self) -> Vec<AccountRef> {
+        Vec::new()
+    }
+    /// The address-bar text of a browser window as its helper read it (the service cannot: the
+    /// window is in another session).
+    fn window_url(&self, _id: u64) -> Option<String> {
+        None
+    }
+    /// Show a message to the child of `sid`; false when it has no helper.
+    fn notify(&self, _sid: &str, _text: &str) -> bool {
+        false
+    }
     /// The helpers enumerate the windows (the service itself runs in session 0 and cannot see a
     /// user's desktop). When false, the loop enumerates through the [`Desktop`] (development,
     /// `--console`, tests).
@@ -459,6 +473,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     pub fn step_by_account(&mut self) -> Vec<(String, Vec<Action>)> {
         if let Some(ui) = self.ui {
             ui.poll();
+            self.send_time_requests(ui);
         }
         let now = self.clock.now();
         self.detect_resume(now);
@@ -568,6 +583,20 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         }
     }
 
+    /// Pass on the children's "ask for more time" to the server and tell them what happened.
+    fn send_time_requests(&mut self, ui: &dyn HelperUi) {
+        for account in ui.take_time_requests() {
+            let text = match self.api.time_request(&account) {
+                Ok(status) => time_request_text(&status),
+                Err(e) => {
+                    log::warn!("time request of {} failed: {e}", account.sid);
+                    "Your request could not be sent right now. Please ask your parent.".to_owned()
+                }
+            };
+            ui.notify(&account.sid, &text);
+        }
+    }
+
     fn refresh_config(&mut self, sid: &str, now: i64) {
         match self.api.config(sid) {
             Ok(resp) => {
@@ -619,6 +648,10 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         let interval_changed = fresh.sample_interval_seconds != st.config.sample_interval_seconds;
         st.config = fresh;
         st.access = resp.access.clone();
+        if let Some(until) = resp.access.expires_at {
+            // Fetch again when the first temporary exception ends, so it stops on time.
+            st.next_config_at = st.next_config_at.min(until + 1);
+        }
         let policy = Policy {
             time_up: resp.enforcement.time_up,
             on_return: resp.enforcement.on_return,
@@ -772,6 +805,21 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         }
     }
 
+    /// Host and page path of a browser window: from the address bar the helper read when there is
+    /// one (exact, and the only source of a path), else the host from the service's own source or
+    /// the title.
+    fn site_of(&self, w: &Window) -> (Option<String>, Option<String>) {
+        let id = w.ids.first().copied();
+        let url = id.and_then(|id| self.ui.and_then(|ui| ui.window_url(id)));
+        if let Some(url) = url {
+            if let Some(host) = host_from_url_text(&url) {
+                return (Some(host), path_from_url_text(&url));
+            }
+        }
+        let host = id.and_then(|id| hostname_for(id, &w.title, &w.process, self.bars));
+        (host, None)
+    }
+
     /// Split a sample by the block and allow lists: `(all that count, those the time limits may
     /// close, blocked)`. The blocked windows are in neither of the first two.
     fn split_by_access(
@@ -786,11 +834,8 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         let mut enforce = Vec::new();
         let mut blocked = Vec::new();
         for w in windows {
-            let host = w
-                .ids
-                .first()
-                .and_then(|&id| hostname_for(id, &w.title, &w.process, self.bars));
-            match access.verdict(&w.process, host.as_deref(), None) {
+            let (host, path) = self.site_of(&w);
+            match access.verdict(&w.process, host.as_deref(), path.as_deref()) {
                 Verdict::Blocked => blocked.push(w),
                 Verdict::Allowed => counted.push(w),
                 Verdict::Neutral => {
@@ -918,10 +963,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 .iter()
                 .map(|w| RxWindow {
                     title: w.title.clone(),
-                    hostname: w
-                        .ids
-                        .first()
-                        .and_then(|&id| hostname_for(id, &w.title, &w.process, self.bars)),
+                    hostname: self.site_of(w).0,
                     process: w.process.clone(),
                 })
                 .collect(),
@@ -1045,6 +1087,15 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 Action::Skipped(msg) => log::info!("{msg}"),
             }
         }
+    }
+}
+
+/// What the child is told after asking for more time.
+pub fn time_request_text(status: &str) -> String {
+    match status {
+        "sent" => "Your parent was asked. If they agree, you get more time.".to_owned(),
+        "already_sent" => "You asked a moment ago. Please wait for your parent.".to_owned(),
+        _ => "This account has no one to ask. Please talk to your parent.".to_owned(),
     }
 }
 

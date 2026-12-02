@@ -69,8 +69,8 @@ final class ConfigV1Test extends IntegrationTestCase
         );
         $this->assertSame([], $r['watch_processes']);
         $this->assertSame([
-            'block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [],
-            'only_allowed_sites' => false, 'only_allowed_apps' => false,
+            'block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [], 'except_sites' => [], 'except_apps' => [],
+            'only_allowed_sites' => false, 'only_allowed_apps' => false, 'expires_at' => null,
         ], $r['access']);
         $this->assertSame(['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null], $r['enforcement']);
     }

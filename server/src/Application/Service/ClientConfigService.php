@@ -4,13 +4,20 @@ namespace Zieren\WYT\Application\Service;
 
 use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Domain\ClientDefaults;
+use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 
 class ClientConfigService
 {
     public function __construct(
-        private readonly ConfigRepositoryInterface $configRepository
+        private readonly ConfigRepositoryInterface $configRepository,
+        private readonly ?Clock $clock = null
     ) {
+    }
+
+    private function now(): int
+    {
+        return $this->clock?->now()->getTimestamp() ?? time();
     }
 
     /**
@@ -51,12 +58,17 @@ class ClientConfigService
     {
         $config = $userId === null ? $this->configRepository->getGlobalConfig() : $this->configRepository->getUserConfig($userId);
         $lists = [];
-        foreach (['block_site', 'allow_site', 'block_app', 'allow_app'] as $name) {
+        $now = $this->now();
+        foreach (['block_site', 'allow_site', 'block_app', 'allow_app', 'except_site', 'except_app'] as $name) {
             [$mode, $kind] = explode('_', $name);
             $lists[$name] = [];
             foreach ($config as $key => $value) {
                 if (AccessRule::isKey((string) $key, $mode, $kind)) {
-                    $lists[$name][] = ['key' => (string) $key, 'pattern' => trim((string) $value)];
+                    $parsed = AccessRule::parseStored((string) $value);
+                    if ($mode === AccessRule::MODE_EXCEPT && ($parsed['until'] ?? 0) <= $now) {
+                        continue; // over: nothing to show
+                    }
+                    $lists[$name][] = ['key' => (string) $key, 'pattern' => $parsed['pattern'], 'until' => $parsed['until']];
                 }
             }
             usort($lists[$name], static fn (array $a, array $b): int => strcmp($a['pattern'], $b['pattern']));
@@ -81,7 +93,8 @@ class ClientConfigService
      *
      * @return array{
      *   block_sites: string[], allow_sites: string[], block_apps: string[], allow_apps: string[],
-     *   only_allowed_sites: bool, only_allowed_apps: bool
+     *   except_sites: string[], except_apps: string[],
+     *   only_allowed_sites: bool, only_allowed_apps: bool, expires_at: ?int
      * }
      */
     public function getAccess(?string $userId = null): array
@@ -89,25 +102,43 @@ class ClientConfigService
         $config = $userId === null
             ? $this->configRepository->getGlobalConfig()
             : $this->configRepository->getClientConfig($userId);
-        $list = static function (string $mode, string $kind) use ($config): array {
+        $now = $this->now();
+        $expires = [];
+        $list = static function (string $mode, string $kind) use ($config, $now, &$expires): array {
             $out = [];
             foreach ($config as $key => $value) {
-                if (AccessRule::isKey((string) $key, $mode, $kind) && trim((string) $value) !== '') {
-                    $out[] = trim((string) $value);
+                if (!AccessRule::isKey((string) $key, $mode, $kind)) {
+                    continue;
                 }
+                $parsed = AccessRule::parseStored((string) $value);
+                if ($parsed['pattern'] === '') {
+                    continue;
+                }
+                if ($mode === AccessRule::MODE_EXCEPT) {
+                    if (($parsed['until'] ?? 0) <= $now) {
+                        continue;
+                    }
+                    $expires[] = $parsed['until'];
+                }
+                $out[] = $parsed['pattern'];
             }
             sort($out);
             return array_values(array_unique($out));
         };
         $flag = static fn (string $key): bool => in_array(strtolower(trim((string) ($config[$key] ?? ''))), ['1', 'true', 'yes', 'on'], true);
-        return [
+        $access = [
             'block_sites' => $list('block', 'site'),
             'allow_sites' => $list('allow', 'site'),
             'block_apps' => $list('block', 'app'),
             'allow_apps' => $list('allow', 'app'),
+            'except_sites' => $list('except', 'site'),
+            'except_apps' => $list('except', 'app'),
             'only_allowed_sites' => $flag('only_allowed_sites'),
             'only_allowed_apps' => $flag('only_allowed_apps'),
         ];
+        // The client asks again when the first exception ends, so it stops applying on time.
+        $access['expires_at'] = $expires === [] ? null : min($expires);
+        return $access;
     }
 
     /**

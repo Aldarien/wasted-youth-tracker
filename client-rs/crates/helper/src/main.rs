@@ -29,7 +29,7 @@ fn main() {
         }
     }
 
-    let mut ui = match platform::ui() {
+    let mut ui = match platform::ui(&pipe) {
         Ok(ui) => ui,
         Err(e) => {
             eprintln!("cannot start the helper UI: {e}");
@@ -72,7 +72,15 @@ mod platform {
     use wyt_platform::win::Win32Control;
     use wyt_platform::win_token::{current_session_id, Token};
 
-    pub fn ui() -> Result<Box<dyn Ui>, String> {
+    pub fn ui(pipe: &str) -> Result<Box<dyn Ui>, String> {
+        // The button opens a connection of its own: the main one is busy reading, and a second
+        // operation on a synchronous pipe handle would wait for it.
+        let pipe = pipe.to_owned();
+        wyt_helper::win::set_request_hook(Box::new(move || {
+            if let Err(e) = wyt_helper::send_time_request(&pipe) {
+                log_line(&format!("could not ask for more time: {e}"));
+            }
+        }));
         Ok(Box::new(GuiUi {
             surface: Win32Surface::start()?,
             sounder: BeepSounder::start(),
@@ -101,7 +109,7 @@ mod platform {
     use wyt_helper::dialog::{LogSurface, Silent};
     use wyt_platform::FakeDesktop;
 
-    pub fn ui() -> Result<Box<dyn Ui>, String> {
+    pub fn ui(_pipe: &str) -> Result<Box<dyn Ui>, String> {
         Ok(Box::new(GuiUi {
             surface: LogSurface(std::io::stderr()),
             sounder: Silent,

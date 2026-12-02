@@ -38,8 +38,8 @@
             <button class="section-tab" id="tab-dashboard" type="button" role="tab" aria-controls="dashboard" aria-selected="true" data-tab="dashboard">Dashboard</button>
             <button class="section-tab" id="tab-config" type="button" role="tab" aria-controls="config" aria-selected="false" data-tab="config">Settings</button>
             <button class="section-tab" id="tab-users" type="button" role="tab" aria-controls="users" aria-selected="false" data-tab="users">Children</button>
-            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">App Groups</button>
-            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Time Budgets</button>
+            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">Activity groups</button>
+            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Daily time</button>
             <button class="section-tab" id="tab-sites" type="button" role="tab" aria-controls="sites" aria-selected="false" data-tab="sites">Sites</button>
             <button class="section-tab" id="tab-access" type="button" role="tab" aria-controls="access" aria-selected="false" data-tab="access">Block &amp; allow</button>
             <button class="section-tab" id="tab-advanced" type="button" role="tab" aria-controls="advanced" aria-selected="false" data-tab="advanced">Advanced</button>
@@ -393,7 +393,7 @@
         <p class="help-text">An <em>app group</em> is a bucket (e.g., <code>Games</code>). A <em>title pattern</em> is a regular expression that puts window titles into that bucket.
             Lower priority numbers are checked first; the Default group catches everything else. Example pattern: <code>minecraft|steam|epic</code>.
             After adding an app group, assign it to a child's time budget so its activity counts against the budget.</p>
-        <h3>App groups and title patterns</h3>
+        <h3>Activity groups: which windows count as what</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
                 <input type="text" name="className" required placeholder="New app group name">
@@ -476,7 +476,7 @@
                 <p class="empty-state">No app groups yet. Create one above, or use the <em>Create rule</em> button on a recent window title in the Dashboard.</p>
             {% endif %}
         {% else %}
-            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating app groups.</p>
+            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating activity groups.</p>
         {% endif %}
 
         <form method="post" class="inline-form form-spaced">{{ csrf_field() }}
@@ -493,7 +493,7 @@
         <header class="panel-header"><strong>Time Budgets</strong><small>Daily/weekly allowances and one-off overrides</small></header>
         <p class="help-text">Every child starts with a built-in <strong>Total</strong> time budget. Add extra budgets (e.g., <code>Games</code>, <code>Homework</code>) and configure them with settings like
             <code>minutes_day</code> or <code>times</code>. Use overrides to temporarily allow or block access on a specific date.</p>
-        <h3>Time budgets</h3>
+        <h3>Daily time limits</h3>
         {% if users %}
             <section class="child-budgets-list">
             {% for user in users %}
@@ -593,7 +593,7 @@
             {% endfor %}
             </section>
         {% else %}
-            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating time budgets.</p>
+            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before setting daily time.</p>
         {% endif %}
 
         </div>
@@ -685,6 +685,7 @@
         <p class="help-text">
             <strong>Blocked</strong> sites and programs are closed on the child's PC as soon as they open, whatever time is left.
             <strong>Always allowed</strong> ones are never closed, not even when the time is up (for example school sites).
+            <strong>Allow for a while</strong> lifts a block for the time you pick (for example 30 minutes for homework research); it ends by itself.
             A site matches its subdomains too (<code>youtube.com</code> also covers <code>m.youtube.com</code>); add a path to
             cover only part of a site (<code>youtube.com/shorts</code>). A program is its file name (<code>spotify.exe</code>).
             The browser must show the address for sites to be recognized.
@@ -731,14 +732,14 @@
                 <table class="config-table">
                     <thead><tr><th>List</th><th>Entry</th><th></th></tr></thead>
                     <tbody>
-                    {% set labels = {block_site: 'Blocked site', allow_site: 'Always allowed site', block_app: 'Blocked program', allow_app: 'Always allowed program'} %}
+                    {% set labels = {block_site: 'Blocked site', allow_site: 'Always allowed site', block_app: 'Blocked program', allow_app: 'Always allowed program', except_site: 'Allowed for now: site', except_app: 'Allowed for now: program'} %}
                     {% set shown = 0 %}
                     {% for name, entries in scope.lists %}
                         {% for entry in entries %}
                             {% set shown = shown + 1 %}
                             <tr>
                                 <td>{{ labels[name] }}</td>
-                                <td><code>{{ entry.pattern }}</code></td>
+                                <td><code>{{ entry.pattern }}</code>{% if entry.until %} <small>until {{ entry.until|date('H:i') }}</small>{% endif %}</td>
                                 <td>
                                     <form method="post" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="accessScope" value="{{ scope.id }}">
@@ -756,7 +757,10 @@
 
                 <form method="post" class="form-inline">{{ csrf_field() }}
                     <input type="hidden" name="accessScope" value="{{ scope.id }}">
-                    <select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option></select>
+                    <select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
+                    <select name="ruleMinutes" aria-label="How long (only for 'Allow for a while')">
+                        {% for m, text in {15: '15 minutes', 30: '30 minutes', 60: '1 hour', 120: '2 hours', 480: '8 hours'} %}<option value="{{ m }}">{{ text }}</option>{% endfor %}
+                    </select>
                     <select name="ruleKind" aria-label="Site or program"><option value="site">site</option><option value="app">program</option></select>
                     <input type="text" name="rulePattern" placeholder="youtube.com or spotify.exe" aria-label="Site address or program name" required>
                     <input type="submit" name="addAccessRule" value="Add" onclick="return submitWithUiState(this);">

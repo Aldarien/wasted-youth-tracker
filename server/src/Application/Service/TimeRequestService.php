@@ -1,0 +1,102 @@
+<?php
+
+namespace Zieren\WYT\Application\Service;
+
+use InvalidArgumentException;
+use Zieren\WYT\Domain\Alert\Alert;
+use Zieren\WYT\Domain\Alert\AlertType;
+use Zieren\WYT\Domain\Clock;
+use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
+use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
+
+/**
+ * A child asks for more time ("extension request", docs/api/v1.md `POST /v1/time-request`).
+ *
+ * The request is an alert of the type `time_request`, so it reaches the parent through the
+ * channels alerts already use (the console, email, ntfy). Its condition key names the child, the
+ * total limit and a ten-minute window: asking again inside that window raises nothing new, so a
+ * child cannot flood the parent. The parent approves with a number of minutes (the day's override
+ * of that limit is raised) or dismisses the alert, which is the refusal.
+ */
+class TimeRequestService
+{
+    public const PREFIX = 'time_request';
+    public const WINDOW_SECONDS = 600;
+    public const MAX_MINUTES = 240;
+
+    public function __construct(
+        private readonly DeviceAccountService $accounts,
+        private readonly LimitRepositoryInterface $limits,
+        private readonly AlertRepositoryInterface $alerts,
+        private readonly RxService $rx,
+        private readonly OverrideManagementService $overrides,
+        private readonly Clock $clock
+    ) {
+    }
+
+    /**
+     * @return string `sent`, `already_sent` (asked a moment ago) or `not_tracked` (nobody to ask for)
+     */
+    public function request(Device $device, string $sid, string $accountName): string
+    {
+        $account = $this->accounts->resolve($device, $sid, $accountName);
+        if (!$account->isTracked() || $account->userId === null) {
+            return 'not_tracked';
+        }
+        $limit = $this->limits->findTotalLimitForUser($account->userId);
+        if ($limit === null) {
+            return 'not_tracked';
+        }
+        $now = $this->clock->now()->getTimestamp();
+        $key = implode(':', [self::PREFIX, $account->userId, $limit->id, intdiv($now, self::WINDOW_SECONDS)]);
+        $who = $account->userId;
+        $raised = $this->alerts->raise(new Alert(
+            null,
+            AlertType::TimeRequest,
+            $key,
+            sprintf('%s asks for more time (%s).', $who, $limit->name),
+            $now
+        ));
+        return $raised ? 'sent' : 'already_sent';
+    }
+
+    /**
+     * Gives the child `$minutes` more minutes of the limit the request was about, for today, and
+     * closes the alert.
+     *
+     * @throws InvalidArgumentException when the alert is not an open request or the minutes are out of range
+     */
+    public function approve(int $alertId, int $minutes): void
+    {
+        if ($minutes < 1 || $minutes > self::MAX_MINUTES) {
+            throw new InvalidArgumentException('Give between 1 and ' . self::MAX_MINUTES . ' minutes.');
+        }
+        $alert = $this->openRequest($alertId);
+        [, $userId, $limitId] = explode(':', $alert->conditionKey);
+        $timeLeft = $this->rx->snapshot($userId)->timeLeftByLimit[(int) $limitId] ?? null;
+        if ($timeLeft === null) {
+            throw new InvalidArgumentException('The time budget of this request no longer exists.');
+        }
+        // The allowance of the day plus what was already used beyond it (a child can overrun by the
+        // grace period), plus the minutes granted.
+        $allowedMinutes = intdiv($timeLeft->totalSeconds() + 59, 60);
+        $this->overrides->setMinutes(
+            $userId,
+            $this->clock->now()->format('Y-m-d'),
+            (int) $limitId,
+            $allowedMinutes + $minutes
+        );
+        $this->alerts->acknowledge($alertId, $this->clock->now()->getTimestamp());
+    }
+
+    private function openRequest(int $alertId): Alert
+    {
+        foreach ($this->alerts->unacknowledged(200) as $alert) {
+            if ($alert->id === $alertId && $alert->type === AlertType::TimeRequest) {
+                return $alert;
+            }
+        }
+        throw new InvalidArgumentException('This request is no longer open.');
+    }
+}

@@ -226,6 +226,7 @@ fn helper(pipe: &FakePipeHandle, session: u32, sid: &str, name: &str) -> FakeCli
         id: u64::from(session),
         title: "Super Game".into(),
         process: "game.exe".into(),
+        url: None,
     }]);
     c
 }

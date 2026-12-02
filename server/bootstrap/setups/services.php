@@ -380,7 +380,10 @@ return [
 
     \Zieren\WYT\Application\Service\ClientConfigService::class =>
         create(\Zieren\WYT\Application\Service\ClientConfigService::class)
-            ->constructor(get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class)),
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Clock::class)
+            ),
 
     \Zieren\WYT\Application\Service\ConfigManagementService::class =>
         create(\Zieren\WYT\Application\Service\ConfigManagementService::class)
@@ -549,6 +552,7 @@ return [
             \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
+            \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger
@@ -638,13 +642,13 @@ return [
             // Block and allow lists of sites and apps are config entries (global or per child).
             $bus->register(\Zieren\WYT\Application\Command\AddAccessRuleCommand::class, static function (\Zieren\WYT\Application\Command\AddAccessRuleCommand $command) use ($configManagementService): void {
                 if ($command->userId === null) {
-                    $configManagementService->setGlobalConfig($command->rule->configKey(), $command->rule->pattern);
+                    $configManagementService->setGlobalConfig($command->rule->configKey(), $command->rule->storedValue());
                 } else {
-                    $configManagementService->setUserConfig($command->userId, $command->rule->configKey(), $command->rule->pattern);
+                    $configManagementService->setUserConfig($command->userId, $command->rule->configKey(), $command->rule->storedValue());
                 }
             });
             $bus->register(\Zieren\WYT\Application\Command\RemoveAccessRuleCommand::class, static function (\Zieren\WYT\Application\Command\RemoveAccessRuleCommand $command) use ($configManagementService): void {
-                if (preg_match('/^(block|allow)_(site|app)_[0-9a-f]{8}$/', $command->key) !== 1) {
+                if (preg_match('/^(block|allow|except)_(site|app)_[0-9a-f]{8}$/', $command->key) !== 1) {
                     throw new \InvalidArgumentException('That is not an entry of a block or allow list.');
                 }
                 if ($command->userId === null) {
@@ -706,6 +710,9 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\EvaluateAlertsCommand::class, $alertEvaluator(...));
             $bus->register(\Zieren\WYT\Application\Command\AcknowledgeAlertCommand::class, $alertCommandHandler->acknowledge(...));
             $bus->register(\Zieren\WYT\Application\Command\SetAlertRulesCommand::class, $alertCommandHandler->setRules(...));
+            $bus->register(\Zieren\WYT\Application\Command\ApproveTimeRequestCommand::class, static function (\Zieren\WYT\Application\Command\ApproveTimeRequestCommand $command) use ($timeRequestService): void {
+                $timeRequestService->approve($command->alertId, $command->minutes);
+            });
 
             // Every successful command is recorded in the parent activity log, in this one place.
             return new \Zieren\WYT\Application\Audit\AuditingCommandBus(

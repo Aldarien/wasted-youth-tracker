@@ -323,7 +323,11 @@ Build first: `cd client-rs; ./crates/installer/scripts/build-msi.ps1` (or take t
 | AL-03 | Allowed program with no time left | Allow `calc.exe`, use up the total limit, open Calculator | It stays open; other windows are closed as usual |  |
 | AL-04 | Sign out at the end of the time | Set "when the time is up" to sign out, run the total limit out with a window open | Warning, windows close, the account is signed out |  |
 | AL-05 | Shut down on return | Set "on return" to shut down, use the time up, sign out and in again | A 30 s warning, then the PC shuts down (a sign-out if another account is signed in) |  |
-| AL-06 | Path rule | Block `youtube.com/shorts` | Not enforced yet: the client does not read the address bar path, only the host (backlog) |  |
+| AL-06 | Path rule | Block `youtube.com/shorts`, open `youtube.com/shorts/x` and then `youtube.com/watch?v=x` in Chrome, Edge and Firefox | Only the Shorts page is blocked (the helper reads the address bar with UI Automation; Chrome and Edge show it without `https://`, which is fine) |  |
+| AL-07 | Address bar not readable | Block `youtube.com/shorts`, open YouTube in a browser that hides or does not expose its address bar | Nothing is blocked by the path rule; a host rule still works through the window title |  |
+| AL-08 | Temporary exception | Block `youtube.com`, add "Allow for a while: 15 minutes" for it, wait for the next config refresh (at most 5 minutes) | The site opens; after 15 minutes it is blocked again by itself |  |
+| AL-09 | Ask for more time | Set "when the time is up" to sign out, run the time out, press **Ask for more time** in the message | "Your parent was asked" appears; the parent gets an alert (console, email, ntfy), taps *Give 15 min*, and the child can keep going before the sign-out (the next sample brings the time) |  |
+| AL-10 | Asking twice | Press the button again within 10 minutes | "You asked a moment ago" and only one alert for the parent |  |
 | MI-45 | Setup launcher unpack folder | While the launcher runs the wizard, as a standard user try to overwrite or delete `%ProgramData%\wyt-setup-*\wasted-youth-tracker.msi` | Access denied (the folder is created by the administrator; users can create files in `%ProgramData%` but not change an administrator's) |  |
 
 Open points to decide after the first run: whether the `WytSecureDataDir` action leaves exactly

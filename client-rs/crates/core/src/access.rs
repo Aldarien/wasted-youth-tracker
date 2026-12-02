@@ -34,8 +34,13 @@ pub struct Access {
     pub allow_sites: Vec<String>,
     pub block_apps: Vec<String>,
     pub allow_apps: Vec<String>,
+    /// Temporary exceptions that are active now: they win over blocks.
+    pub except_sites: Vec<String>,
+    pub except_apps: Vec<String>,
     pub only_allowed_sites: bool,
     pub only_allowed_apps: bool,
+    /// Unix time the first exception ends: the configuration is fetched again then.
+    pub expires_at: Option<i64>,
 }
 
 impl Access {
@@ -58,6 +63,9 @@ impl Access {
         };
         let app_in = |list: &[String]| list.iter().any(|a| a.eq_ignore_ascii_case(&process));
 
+        if app_in(&self.except_apps) || site_in(&self.except_sites) {
+            return Verdict::Allowed;
+        }
         if app_in(&self.block_apps) || site_in(&self.block_sites) {
             return Verdict::Blocked;
         }
@@ -197,6 +205,24 @@ mod tests {
             Verdict::Allowed
         );
         assert_eq!(a.verdict("x.exe", None, None), Verdict::Blocked);
+    }
+
+    #[test]
+    fn a_temporary_exception_wins_over_a_block() {
+        let a = Access {
+            block_sites: s(&["youtube.com"]),
+            block_apps: s(&["game.exe"]),
+            except_sites: s(&["youtube.com"]),
+            except_apps: s(&["game.exe"]),
+            expires_at: Some(100),
+            ..Access::default()
+        };
+        assert_eq!(
+            a.verdict("chrome.exe", Some("m.youtube.com"), None),
+            Verdict::Allowed
+        );
+        assert_eq!(a.verdict("game.exe", None, None), Verdict::Allowed);
+        assert!(!a.is_empty());
     }
 
     #[test]

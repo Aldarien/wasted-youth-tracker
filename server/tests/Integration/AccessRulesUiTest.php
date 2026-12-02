@@ -99,4 +99,41 @@ final class AccessRulesUiTest extends WebTestCase
         $this->assertMatchesRegularExpression('#<option value="logoff" selected>log the child off</option>#', $html);
         $this->assertStringContainsString('Only allow sites on the allowed list: <strong>on</strong>', $html);
     }
+
+    public function testATemporaryExceptionIsListedWithItsEndAndExpiresByItself(): void
+    {
+        $this->assertSame(303, $this->post([
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'except',
+            'ruleMinutes' => '30', 'rulePattern' => 'youtube.com',
+        ]));
+
+        $html = $this->page();
+        $this->assertStringContainsString('Allowed for now: site', $html);
+        $this->assertMatchesRegularExpression('#<code>youtube.com</code> <small>until \d\d:\d\d</small>#', $html);
+
+        $service = $this->app->getContainer()?->get(\Zieren\WYT\Application\Service\ClientConfigService::class);
+        $access = $service->getAccess('kevin');
+        $this->assertSame(['youtube.com'], $access['except_sites']);
+        $this->assertEqualsWithDelta(time() + 1800, $access['expires_at'], 5);
+
+        $clock = new \Zieren\WYT\Infrastructure\Clock\FrozenClock(new \DateTimeImmutable('@' . (time() + 3600)));
+        $later = new \Zieren\WYT\Application\Service\ClientConfigService(
+            $this->app->getContainer()?->get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
+            $clock
+        );
+        $this->assertSame([], $later->getAccess('kevin')['except_sites'], 'an hour later it is over');
+        $this->assertNull($later->getAccess('kevin')['expires_at']);
+    }
+
+    public function testAnExceptionNeedsAReasonableDuration(): void
+    {
+        $this->assertSame(400, $this->post([
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'except',
+            'ruleMinutes' => '99999', 'rulePattern' => 'youtube.com',
+        ]));
+        $this->assertSame(400, $this->post([
+            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'except',
+            'rulePattern' => 'youtube.com',
+        ]));
+    }
 }

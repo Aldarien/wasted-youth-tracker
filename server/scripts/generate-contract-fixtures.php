@@ -173,7 +173,7 @@ $config = static fn (array $c): array => $c + ['method' => 'GET', 'target' => '/
 $configSettings = ['sample_interval_seconds' => 15, 'grace_period_seconds' => 45, 'kill_after_seconds' => 10, 'offline_grace_period_seconds' => 60, 'warn_seconds' => 120];
 $ignore = ['explorer.exe', 'AutoHotkey.exe', 'Wasted Youth Tracker.exe', 'LogiOverlay.exe'];
 // Block and allow lists and what happens at the end of the time: empty/none unless configured.
-$access = ['block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [], 'only_allowed_sites' => false, 'only_allowed_apps' => false];
+$access = ['block_sites' => [], 'allow_sites' => [], 'block_apps' => [], 'allow_apps' => [], 'except_sites' => [], 'except_apps' => [], 'only_allowed_sites' => false, 'only_allowed_apps' => false, 'expires_at' => null];
 $enforcement = ['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null];
 
 $files['config'] = [
