@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Action;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Zieren\WYT\Application\Command\AcknowledgeAlertCommand;
+use Zieren\WYT\Application\Command\ApproveTimeRequestCommand;
 use Zieren\WYT\Application\Command\CommandBus;
 use Zieren\WYT\Application\Command\SetAlertRulesCommand;
 
@@ -26,6 +27,13 @@ final class PostAlertsAction
                     return $this->bad($response, 'alertId must be a number.');
                 }
                 $this->commandBus->dispatch(new AcknowledgeAlertCommand($id));
+            } elseif (isset($body['approveTimeRequest'])) {
+                $id = filter_var($body['alertId'] ?? null, FILTER_VALIDATE_INT);
+                $minutes = filter_var($body['minutes'] ?? null, FILTER_VALIDATE_INT);
+                if ($id === false || $minutes === false) {
+                    return $this->bad($response, 'alertId and minutes must be numbers.');
+                }
+                $this->commandBus->dispatch(new ApproveTimeRequestCommand($id, $minutes));
             } elseif (isset($body['acknowledgeAllAlerts'])) {
                 $this->commandBus->dispatch(new AcknowledgeAlertCommand(null));
             } elseif (isset($body['saveAlertRules'])) {
