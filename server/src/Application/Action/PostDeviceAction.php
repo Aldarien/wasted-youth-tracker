@@ -52,7 +52,7 @@ final class PostDeviceAction
             'deviceName' => trim($name),
             'child' => $child !== null && trim($child) !== '' ? trim($child) : null,
             'serverUrl' => $uri->getScheme() . '://' . $uri->getAuthority(),
-            'msiFile' => $this->packages?->latest()?->fileName ?? 'wasted-youth-tracker-X.Y.Z.msi',
+            'msiFile' => $this->packages?->latest()->fileName ?? 'wasted-youth-tracker-X.Y.Z.msi',
             'ttlHours' => intdiv(EnrollmentTokenService::TTL_SECONDS, 3600),
         ]);
         return $page
