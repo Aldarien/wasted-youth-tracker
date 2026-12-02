@@ -426,7 +426,12 @@ merged = wd.merge_overrides({"wyt-web.container": {"Container": ["Label=x=1"]}},
 check(merged["wyt-web.container"] == {"Container": ["Label=x=1"]} and merged["wyt-db.container"]["Unit"] == ["RequiresMountsFor=/VialdelaMaza"]
       and len(merged["wyt-db.container"]["Container"]) == 4 and wd.merge_overrides(merged, "wyt-db.container", keep) == merged, "merge keeps other overrides and is idempotent")
 rep = wd.adopt_report("wyt-db.container", keep, lost)
-check("[Container] Image=docker.io/library/mariadb:13.1" in rep and "cannot remove" in rep, "the report lists both parts")
+check("1. [Unit] RequiresMountsFor=/VialdelaMaza" in rep and "2. [Container] Image=docker.io/library/mariadb:13.1" in rep and "cannot remove" in rep,
+      "the report numbers the lines and lists both parts")
+check([x[1] for x in wd.pick_lines(keep, "")] == [x[1] for x in keep] and wd.pick_lines(keep, "none") == []
+      and [x[1] for x in wd.pick_lines(keep, "2, 5")] == ["Image=docker.io/library/mariadb:13.1", "HealthCmd=healthcheck.sh --connect --innodb_initialized"],
+      "pick_lines: all, none or numbers")
+check(raises(lambda: wd.pick_lines(keep, "9"), "1 to 5") and raises(lambda: wd.pick_lines(keep, "x"), "all, none"), "pick_lines refuses bad answers")
 
 rc, out = cli2("--split-env")
 check(rc == 0 and "DB_HOST" in out and (sdir / "db.env").read_text().strip().endswith("DB_HOST=db")
