@@ -65,4 +65,30 @@ class PdoUserRepository implements UserRepositoryInterface
         $this->connection->update('users', ['acked_error' => $ackedError], 'id = %s', $id);
     }
 
+    /**
+     * The foreign keys do not cascade on update, so the new user row comes first, then every row that
+     * points at the old one is moved, then the old row goes (nothing references it any more).
+     */
+    public function rename(string $id, string $newId): void
+    {
+        $row = $this->connection->queryFirstRow(
+            'SELECT total_limit_id, last_error, acked_error FROM users WHERE id = %s',
+            $id
+        );
+        if ($row === null) {
+            throw new \InvalidArgumentException("Unknown child: $id");
+        }
+        $this->connection->insert('users', [
+            'id' => $newId,
+            'total_limit_id' => $row['total_limit_id'],
+            'last_error' => $row['last_error'] ?? '',
+            'acked_error' => $row['acked_error'] ?? '',
+        ]);
+        foreach ([['activity', 'user'], ['limits', 'user'], ['user_config', 'user'], ['overrides', 'user'],
+                  ['devices', 'default_user_id'], ['device_accounts', 'user_id']] as [$table, $column]) {
+            $this->connection->update($table, [$column => $newId], "$column = %s", $id);
+        }
+        $this->connection->delete('users', 'id = %s', $id);
+    }
+
 }

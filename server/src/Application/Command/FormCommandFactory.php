@@ -148,6 +148,9 @@ final class FormCommandFactory
         if (isset($body['addUser'])) {
             return new AddUserCommand($this->requiredString($body, 'userId'));
         }
+        if (isset($body['renameUser'])) {
+            return new RenameUserCommand($this->requiredString($body, 'userId'), $this->requiredString($body, 'newName'));
+        }
         if (isset($body['dismissClientError'])) {
             return new DismissClientErrorCommand($this->requiredString($body, 'userId'));
         }
