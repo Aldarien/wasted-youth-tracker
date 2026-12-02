@@ -178,9 +178,12 @@ for public open-source repositories) in the workflow instead.
 
 ## Update
 
-Double-click the newer `.msi`. The wizard asks nothing (the PC already knows your server) and
-keeps its identity: no new token is needed and it stays in the web interface as the same device.
-Silent: `msiexec /i wasted-youth-tracker.msi /qn`.
+Double-click the newer `wasted-youth-tracker-X.Y.Z-setup.exe` and accept the Windows prompt for
+administrator rights. It asks nothing (the PC already knows your server) and keeps its identity: no
+new token is needed and it stays in the web interface as the same device.
+Do not double-click the `.msi` itself: Windows does not give it administrator rights.
+Silent, from an administrator PowerShell: `msiexec /i wasted-youth-tracker-X.Y.Z.msi /qn`.
+Update the server first, then the PCs.
 
 ## Remove it (parents only)
 
