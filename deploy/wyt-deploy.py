@@ -365,8 +365,19 @@ class GitHub:
             raise DeployError("cannot reach GitHub: %s" % e)
 
     def releases(self, n=10):
+        """Release tags, newest first. GitHub's list endpoint can lag behind (a release that exists and
+        is answered by /releases/latest was missing from the list for minutes), so the latest release is
+        asked for separately and put first."""
         with self._open(self._req("/repos/%s/releases?per_page=%d" % (self.repo, n), "application/vnd.github+json")) as r:
-            return [x["tag_name"] for x in json.load(r) if not x.get("draft")]
+            tags = [x["tag_name"] for x in json.load(r) if not x.get("draft")]
+        try:
+            with self._open(self._req("/repos/%s/releases/latest" % self.repo, "application/vnd.github+json")) as r:
+                latest = json.load(r).get("tag_name")
+        except DeployError:
+            latest = None  # no release yet (404): the list is all there is
+        if isinstance(latest, str) and latest:
+            tags = [latest] + [t for t in tags if t != latest]
+        return tags
 
     def tarball(self, ref):
         if not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", ref):
@@ -1530,8 +1541,9 @@ def main(argv=None):
         if not releases:
             try:
                 releases = gh.releases()
-            except DeployError:
+            except DeployError as err:
                 releases = []
+                print("note: could not list the releases (%s); type a tag with v" % err, file=sys.stderr)
         if args.adopt:
             it = next((i for i in items if i.path.name == args.adopt and i.entry.group == "units"), None)
             if it is None:

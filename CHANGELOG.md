@@ -7,6 +7,9 @@
   for the optional ones. Quadlet does not know the `-` prefix (it passes the path to
   `podman --env-file`), so those units failed. The lines have no `-` now and the tool creates the
   missing (empty) settings files instead. Run `wyt-deploy` again to rewrite the units.
+- Fix: `wyt-deploy` did not offer the newest release (v0.1.3) in the version list: GitHub's release
+  list endpoint lagged behind while `releases/latest` already answered it. The latest release is now
+  asked for separately and listed first, and a failed lookup prints a note instead of an empty list.
 
 ## 0.1.3
 

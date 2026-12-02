@@ -76,6 +76,9 @@ class Stub(http.server.BaseHTTPRequestHandler):
             seen["api"].append(auth)
             if auth not in (None, "Bearer tok"):
                 return self.reply(b"{}", 401)
+            if self.path == "/repos/o/r/releases/latest":
+                # GitHub answers this one even while the list does not show the newest release yet
+                return self.reply(json.dumps({"tag_name": "v0.1.2"}).encode())
             if self.path.startswith("/repos/o/r/releases"):
                 return self.reply(json.dumps([{"tag_name": "v0.1.1"}, {"tag_name": "v0.1.0", "draft": True}]).encode())
             if self.path.startswith("/repos/o/r/tarball/"):
@@ -173,7 +176,7 @@ check(env.read_bytes() == b"DB_HOST=mine\n", "create-only files are never overwr
 
 # --- GitHub ---
 gh = wd.GitHub("o/r", "tok")
-check(gh.releases() == ["v0.1.1"], "releases skip drafts")
+check(gh.releases() == ["v0.1.2", "v0.1.1"], "releases skip drafts, and the latest release comes first even when the list lags behind")
 e2, c2 = wd.fetch(gh, "v0.1.1")
 check(len(e2) == 5 and set(c2) == {e.src for e in e2}, "fetch reads the manifest and the listed files")
 check(seen["api"] and all(a == "Bearer tok" for a in seen["api"]) and seen["store"] and all(a is None for a in seen["store"]),
