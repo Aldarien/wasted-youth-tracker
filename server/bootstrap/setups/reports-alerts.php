@@ -79,6 +79,18 @@ return [
         );
     },
 
+    // Email and/or ntfy, whichever is configured (neither is fine: the job then only logs).
+    \Zieren\WYT\Application\Report\WeeklyReportNotifier::class => static function (\Psr\Container\ContainerInterface $c) {
+        $ntfy = $c->get('ntfy.settings');
+        return new \Zieren\WYT\Application\Report\WeeklyReportNotifier(
+            $c->get(\Zieren\WYT\Application\Report\WeeklyReportQuery::class),
+            $c->get('mail.settings') === null ? null : $c->get(\Zieren\WYT\Application\Report\WeeklyReportMailer::class),
+            $ntfy instanceof NtfySettings ? $c->get(\Zieren\WYT\Domain\Notification\PushSender::class) : null,
+            $c->get(LoggerInterface::class),
+            $ntfy instanceof NtfySettings ? $ntfy->priority : 3
+        );
+    },
+
     \Zieren\WYT\Application\Service\AlertEvaluator::class =>
         create(\Zieren\WYT\Application\Service\AlertEvaluator::class)
             ->constructor(

@@ -1,7 +1,9 @@
-# Weekly report email, started by wyt-report.timer. Needs SMTP_HOST, MAIL_FROM and MAIL_TO in wyt.env
-# and the Podman secret wyt-smtp-password (see README.md); without them it fails with a clear message.
+# Weekly report, started by wyt-report.timer: emails it (SMTP_HOST, MAIL_FROM, MAIL_TO in wyt.env) and/or
+# sends a short summary to ntfy (NTFY_URL). Both optional: with neither it logs one line and exits 0.
+# Secrets are optional drop-ins (smtp.conf.example for the SMTP password, ntfy.conf.example for the
+# ntfy token), so this base unit starts without them; see README.md.
 [Unit]
-Description=Wasted Youth Tracker - email the weekly report
+Description=Wasted Youth Tracker - send the weekly report
 Requires=wyt-db.service wyt-migrate.service
 After=wyt-db.service wyt-migrate.service
 
@@ -11,8 +13,6 @@ ContainerName=wyt-report
 Network=wyt.network
 EnvironmentFile=%E/wyt/wyt.env
 Secret=wyt-db-password,type=env,target=DB_PASS
-Secret=wyt-smtp-password,type=mount,target=smtp_password
-Environment=SMTP_PASSWORD_FILE=/run/secrets/smtp_password
 Exec=php bin/send-weekly-report.php
 ReadOnly=true
 Tmpfs=/tmp
