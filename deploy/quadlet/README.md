@@ -51,7 +51,8 @@ cp deploy/quadlet/*.timer ~/.config/systemd/user/
 loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user start wyt-web.service wyt-prune.timer wyt-backup.timer
-# Optional, after configuring SMTP_* / MAIL_* in wyt.env and creating the wyt-smtp-password secret:
+# Optional. The alerts timer works without email (alerts show in the UI). For email, configure
+# SMTP_* / MAIL_* in wyt.env and add the smtp.conf.example drop-in (see "Email" below):
 # systemctl --user start wyt-report.timer wyt-alerts.timer
 ```
 
@@ -67,6 +68,14 @@ systemctl --user status wyt-web wyt-php wyt-db
 ```
 
 Put the TLS reverse proxy in front as described in `docs/tls-lan.md` and keep `FORCE_HTTPS=true`.
+
+## Email (optional)
+
+SMTP is optional. Without it the alerts appear in the UI and the weekly report is at `/report`;
+`wyt-alerts` runs fine without any secret. To send email: set `SMTP_HOST`, `MAIL_FROM` and `MAIL_TO` in
+`wyt.env`, create the secret (`podman secret create wyt-smtp-password -`) and add the drop-in
+`smtp.conf.example` to the unit as `~/.config/containers/systemd/wyt-alerts.container.d/smtp.conf`
+(same for `wyt-report.container.d`; `wyt-report` always needs it). Then `systemctl --user daemon-reload`.
 
 ## Behind Traefik
 
