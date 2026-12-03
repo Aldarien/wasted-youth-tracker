@@ -1,27 +1,27 @@
 {% import 'macros.twig' as ui %}
 {# One block and allow list. Expects `scope` (see GetIndex::accessScopes). #}
             <section class="access-scope" aria-labelledby="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">
-                <h3 id="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">{{ scope.id == '' ? 'Everyone' : scope.label }}</h3>
-                {% if scope.id == '' %}<p class="help-text">These apply to every child, in addition to the child's own entries.</p>{% endif %}
+                <h3 id="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">{{ scope.id == '' ? t('Everyone') : scope.label }}</h3>
+                {% if scope.id == '' %}<p class="help-text">{{ t('These apply to every child, in addition to the child\'s own entries.')|raw }}</p>{% endif %}
 
                 <div class="access-switches">
-                    {% for flag in [{key: 'only_allowed_sites', on: scope.only_allowed_sites, label: 'Only allow sites on the allowed list', help: 'When on, every site that is not on the allowed list is closed, even if it is not blocked.'}, {key: 'only_allowed_apps', on: scope.only_allowed_apps, label: 'Only allow programs on the allowed list', help: 'When on, every program that is not on the allowed list is closed, even if it is not blocked.'}] %}
+                    {% for flag in [{key: 'only_allowed_sites', on: scope.only_allowed_sites, label: t('Only allow sites on the allowed list'), help: t('When on, every site that is not on the allowed list is closed, even if it is not blocked.')}, {key: 'only_allowed_apps', on: scope.only_allowed_apps, label: t('Only allow programs on the allowed list'), help: t('When on, every program that is not on the allowed list is closed, even if it is not blocked.')}] %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ flag.key }}">
                             <input type="hidden" name="configValue" value="true">
                             <span class="switch-label">{{ flag.label }}{{ ui.tip(flag.help) }}</span>
-                            <strong class="switch-value">{{ flag.on ? 'On' : 'Off' }}</strong>
+                            <strong class="switch-value">{{ flag.on ? t('On') : t('Off') }}</strong>
                             {% if flag.on %}
-                                <input type="submit" name="{{ scope.id == '' ? 'clearGlobalConfig' : 'clearUserConfig' }}" value="Turn off"
+                                <input type="submit" name="{{ scope.id == '' ? 'clearGlobalConfig' : 'clearUserConfig' }}" value="{{ t('Turn off') }}"
                                     onclick="return submitWithUiState(this);">
                             {% else %}
-                                <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="Turn on"
-                                    onclick="return submitWithUiState(this, 'Everything that is not on the allowed list will be closed. Turn this on?');">
+                                <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="{{ t('Turn on') }}"
+                                    onclick="return submitWithUiState(this, '{{ t('Everything that is not on the allowed list will be closed. Turn this on?')|e('js') }}');">
                             {% endif %}
                         </form>
                     {% endfor %}
-                    {% for act in [{key: 'time_up_action', now: scope.time_up, label: 'When the time is up', help: 'What happens to the session when the time of the day is used up. Windows are always closed.', options: {none: 'close windows only', lock: 'lock the PC', logoff: 'log the child off'}}, {key: 'return_action', now: scope.on_return, label: 'When the child signs in again after that', help: 'What happens when the account signs in again after the time was already used up.', options: {none: 'nothing special', lock: 'lock the PC', logoff: 'log off again', shutdown: 'shut the PC down'}}] %}
+                    {% for act in [{key: 'time_up_action', now: scope.time_up, label: t('When the time is up'), help: t('What happens to the session when the time of the day is used up. Windows are always closed.'), options: {none: t('close windows only'), lock: t('lock the PC'), logoff: t('log the child off')}}, {key: 'return_action', now: scope.on_return, label: t('When the child signs in again after that'), help: t('What happens when the account signs in again after the time was already used up.'), options: {none: t('nothing special'), lock: t('lock the PC'), logoff: t('log off again'), shutdown: t('shut the PC down')}}] %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             {% if scope.id != '' %}<input type="hidden" name="selectedUser" value="{{ scope.id }}">{% endif %}
                             <input type="hidden" name="configKey" value="{{ act.key }}">
@@ -29,46 +29,46 @@
                             <select name="configValue" aria-label="{{ act.label }}">
                                 {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
                             </select>
-                            <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="Save"
+                            <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="{{ t('Save') }}"
                                 onclick="return submitWithUiState(this);">
                         </form>
                     {% endfor %}
                 </div>
 
                 <table class="config-table">
-                    <thead><tr><th>List{{ ui.tip("Blocked: closed after 5 seconds. Always allowed: never closed and never counted against a limit. Allowed for now: lifts a block until the time shown.") }}</th><th>Entry</th><th></th></tr></thead>
+                    <thead><tr><th>{{ t('List') }}{{ ui.tip(t("Blocked: closed after 5 seconds. Always allowed: never closed and never counted against a limit. Allowed for now: lifts a block until the time shown.")) }}</th><th>{{ t('Entry') }}</th><th></th></tr></thead>
                     <tbody>
-                    {% set labels = {block_site: 'Blocked site', allow_site: 'Always allowed site', block_app: 'Blocked program', allow_app: 'Always allowed program', except_site: 'Allowed for now: site', except_app: 'Allowed for now: program'} %}
+                    {% set labels = {block_site: t('Blocked site'), allow_site: t('Always allowed site'), block_app: t('Blocked program'), allow_app: t('Always allowed program'), except_site: t('Allowed for now: site'), except_app: t('Allowed for now: program')} %}
                     {% set shown = 0 %}
                     {% for name, entries in scope.lists %}
                         {% for entry in entries %}
                             {% set shown = shown + 1 %}
                             <tr>
                                 <td>{{ labels[name] }}</td>
-                                <td><code>{{ entry.pattern }}</code>{% if entry.until %} <small>until {{ entry.until|date('H:i') }}</small>{% endif %}</td>
+                                <td><code>{{ entry.pattern }}</code>{% if entry.until %} <small>{{ t('until {time}', {time: entry.until|date('H:i')}) }}</small>{% endif %}</td>
                                 <td>
                                     <form method="post" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="accessScope" value="{{ scope.id }}">
                                         <input type="hidden" name="ruleKey" value="{{ entry.key }}">
-                                        <input type="submit" name="removeAccessRule" value="Remove"
-                                            aria-label="Remove {{ entry.pattern }}" onclick="return submitWithUiState(this);">
+                                        <input type="submit" name="removeAccessRule" value="{{ t('Remove') }}"
+                                            aria-label="{{ t('Remove {name}', {name: entry.pattern}) }}" onclick="return submitWithUiState(this);">
                                     </form>
                                 </td>
                             </tr>
                         {% endfor %}
                     {% endfor %}
-                    {% if shown == 0 %}<tr><td colspan="3" class="empty">Nothing listed yet.</td></tr>{% endif %}
+                    {% if shown == 0 %}<tr><td colspan="3" class="empty">{{ t('Nothing listed yet.') }}</td></tr>{% endif %}
                     </tbody>
                 </table>
 
                 <form method="post" class="form-inline access-add">{{ csrf_field() }}
                     <input type="hidden" name="accessScope" value="{{ scope.id }}">
-                    {{ ui.tip("Block closes it. Always allow never closes it. Allow for a while lifts a block for a time you choose; the time only appears for that option.") }}<select name="ruleMode" aria-label="Block or allow"><option value="block">Block</option><option value="allow">Always allow</option><option value="except">Allow for a while</option></select>
-                    <select name="ruleMinutes" aria-label="How long (only for 'Allow for a while')">
-                        {% for m, text in {15: '15 minutes', 30: '30 minutes', 60: '1 hour', 120: '2 hours', 480: '8 hours'} %}<option value="{{ m }}">{{ text }}</option>{% endfor %}
+                    {{ ui.tip(t("Block closes it. Always allow never closes it. Allow for a while lifts a block for a time you choose; the time only appears for that option.")) }}<select name="ruleMode" aria-label="{{ t('Block or allow') }}"><option value="block">{{ t('Block') }}</option><option value="allow">{{ t('Always allow') }}</option><option value="except">{{ t('Allow for a while') }}</option></select>
+                    <select name="ruleMinutes" aria-label="{{ t('How long (only for \'Allow for a while\')') }}">
+                        {% for m, text in {15: t('15 minutes'), 30: t('30 minutes'), 60: t('1 hour'), 120: t('2 hours'), 480: t('8 hours')} %}<option value="{{ m }}">{{ text }}</option>{% endfor %}
                     </select>
-                    <select name="ruleKind" aria-label="Site or program"><option value="site">site</option><option value="app">program</option></select>
-                    <input type="text" name="rulePattern" placeholder="youtube.com or spotify.exe" aria-label="Site address or program name" required>{{ ui.tip("A site (youtube.com, or part of one: youtube.com/shorts) or a program file name (spotify.exe).") }}
-                    <input type="submit" name="addAccessRule" value="Add" onclick="return submitWithUiState(this);">
+                    <select name="ruleKind" aria-label="{{ t('Site or program') }}"><option value="site">{{ t('site') }}</option><option value="app">{{ t('program') }}</option></select>
+                    <input type="text" name="rulePattern" placeholder="{{ t('youtube.com or spotify.exe') }}" aria-label="{{ t('Site address or program name') }}" required>{{ ui.tip(t("A site (youtube.com, or part of one: youtube.com/shorts) or a program file name (spotify.exe).")) }}
+                    <input type="submit" name="addAccessRule" value="{{ t('Add') }}" onclick="return submitWithUiState(this);">
                 </form>
             </section>

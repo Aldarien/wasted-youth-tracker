@@ -2,17 +2,17 @@
    Expects `account` and `users`. Reused by the devices list and the dashboard card. #}
 <form method="post" class="inline-form account-actions">{{ csrf_field() }}
     <input type="hidden" name="accountId" value="{{ account.id }}">
-    <select name="userId" aria-label="Child for {{ account.name }}" required>
-        <option value="">Choose a child…</option>
+    <select name="userId" aria-label="{{ t('Child for {name}', {name: account.name == '(name not reported yet)' ? t('(name not reported yet)') : account.name}) }}" required>
+        <option value="">{{ t('Choose a child…') }}</option>
         {% for user in users %}<option value="{{ user.id }}"{{ account.childId == user.id ? ' selected' : '' }}>{{ user.id }}</option>{% endfor %}
     </select>
-    <input type="submit" name="assignAccount" value="{{ account.mode == 'tracked' ? 'Change child' : 'Assign to child' }}">
+    <input type="submit" name="assignAccount" value="{{ account.mode == 'tracked' ? t('Change child') : t('Assign to child') }}">
     {% if account.mode != 'untracked' %}
-        <input type="submit" name="untrackAccount" value="Parent / untracked" formnovalidate
-            title="Accepted but never recorded and no limits, for example your own account">
+        <input type="submit" name="untrackAccount" value="{{ t('Parent / untracked') }}" formnovalidate
+            title="{{ t('Accepted but never recorded and no limits, for example your own account') }}">
     {% endif %}
     {% if account.mode != 'unassigned' %}
-        <input type="submit" name="unassignAccount" value="Unassign" formnovalidate
-            title="Stop tracking this account until you decide again; the device keeps working">
+        <input type="submit" name="unassignAccount" value="{{ t('Unassign') }}" formnovalidate
+            title="{{ t('Stop tracking this account until you decide again; the device keeps working') }}">
     {% endif %}
 </form>

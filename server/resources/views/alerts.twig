@@ -1,25 +1,25 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
-        <title>Wasted Youth Tracker - Alerts</title>
+        <title>Wasted Youth Tracker - {{ t('Alerts') }}</title>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
         <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
     </head>
     <body>
-        {% include 'app-header.twig' with {title: 'Alerts', subtitle: '', current: 'alerts'} %}
+        {% include 'app-header.twig' with {title: t('Alerts'), subtitle: '', current: 'alerts'} %}
         <main id="main-content">
             <section class="welcome-panel">
                 <div>
-                    <h2>Open alerts</h2>
+                    <h2>{{ t('Open alerts') }}</h2>
                     {% if alerts %}
                         <table class="config-table">
-                            <tr><th>When</th><th>Alert</th><th>Details</th><th></th></tr>
+                            <tr><th>{{ t('When') }}</th><th>{{ t('Alert') }}</th><th>{{ t('Details') }}</th><th></th></tr>
                             {% for alert in alerts %}
                                 <tr>
                                     <td>{{ alert.createdAt|date('Y-m-d H:i') }}</td>
-                                    <td>{{ alert.type.label }}</td>
+                                    <td>{{ t(alert.type.label) }}</td>
                                     <td>{{ alert.message }}</td>
                                     <td>
                                         {% if alert.type.value == 'time_request' %}
@@ -27,28 +27,28 @@
                                                 <form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
                                                     <input type="hidden" name="alertId" value="{{ alert.id }}">
                                                     <input type="hidden" name="minutes" value="{{ minutes }}">
-                                                    <input type="submit" name="approveTimeRequest" value="Give {{ minutes }} min"></form>
+                                                    <input type="submit" name="approveTimeRequest" value="{{ t('Give {minutes} min', {minutes: minutes}) }}"></form>
                                             {% endfor %}
                                         {% endif %}
                                         <form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="alertId" value="{{ alert.id }}">
-                                        <input type="submit" name="acknowledgeAlert" value="{{ alert.type.value == 'time_request' ? 'Say no' : 'Dismiss' }}"></form></td>
+                                        <input type="submit" name="acknowledgeAlert" value="{{ alert.type.value == 'time_request' ? t('Say no') : t('Dismiss') }}"></form></td>
                                 </tr>
                             {% endfor %}
                         </table>
-                        <form method="post" action="/alerts">{{ csrf_field() }}<input type="submit" name="acknowledgeAllAlerts" value="Dismiss all"></form>
+                        <form method="post" action="/alerts">{{ csrf_field() }}<input type="submit" name="acknowledgeAllAlerts" value="{{ t('Dismiss all') }}"></form>
                     {% else %}
-                        <p class="empty-state">No open alerts.</p>
+                        <p class="empty-state">{{ t('No open alerts.') }}</p>
                     {% endif %}
 
-                    <h2>When to alert</h2>
+                    <h2>{{ t('When to alert') }}</h2>
                     <form method="post" action="/alerts" class="settings-form">{{ csrf_field() }}
-                        <p><label><input type="checkbox" name="limitReached" value="1" {{ rules.limitReached ? 'checked' }}> A daily time limit runs out (once per limit per day)</label></p>
-                        <p><label>A PC that reported before is silent for <input type="number" name="offlineMinutes" min="0" max="10080" value="{{ rules.offlineMinutes }}"> minutes (0 = never)</label></p>
-                        <p><label>A child spends <input type="number" name="unclassifiedMinutes" min="0" max="1440" value="{{ rules.unclassifiedMinutes }}"> minutes a day on windows no activity matches (0 = never)</label></p>
-                        <p><input type="submit" name="saveAlertRules" value="Save"></p>
+                        <p><label><input type="checkbox" name="limitReached" value="1" {{ rules.limitReached ? 'checked' }}> {{ t('A daily time limit runs out (once per limit per day)') }}</label></p>
+                        <p><label>{{ t('A PC that reported before is silent for') }} <input type="number" name="offlineMinutes" min="0" max="10080" value="{{ rules.offlineMinutes }}"> {{ t('minutes (0 = never)') }}</label></p>
+                        <p><label>{{ t('A child spends') }} <input type="number" name="unclassifiedMinutes" min="0" max="1440" value="{{ rules.unclassifiedMinutes }}"> {{ t('minutes a day on windows no activity matches (0 = never)') }}</label></p>
+                        <p><input type="submit" name="saveAlertRules" value="{{ t('Save') }}"></p>
                     </form>
-                    <p class="help-text">{{ emailConfigured ? 'Alerts are also emailed (bin/evaluate-alerts.php).' : 'Email is not configured (see SMTP_* in .env.example); alerts show here only.' }}</p>
+                    <p class="help-text">{{ emailConfigured ? t('Alerts are also emailed (bin/evaluate-alerts.php).') : t('Email is not configured (see SMTP_* in .env.example); alerts show here only.') }}</p>
                 </div>
             </section>
         </main>

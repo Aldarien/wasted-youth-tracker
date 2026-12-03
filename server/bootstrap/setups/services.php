@@ -43,12 +43,23 @@ return [
             $hash .= (string) @md5_file(__DIR__ . '/../../public/assets/' . $asset);
         }
         $twig->getEnvironment()->addGlobal('assetVersion', substr(md5($hash), 0, 10));
+        // t('…'), language and theme of the person looking at the page.
+        $twig->addExtension(new \Zieren\WYT\Infrastructure\I18n\TwigPreferencesExtension(
+            $container->get(\Zieren\WYT\Infrastructure\I18n\Preferences::class)
+        ));
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
         $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
         $twig->getEnvironment()->addGlobal('alertBanner', new \Zieren\WYT\Infrastructure\Http\AlertBanner(
             $container->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class)
         ));
         return $twig;
+    },
+
+    \Zieren\WYT\Infrastructure\I18n\Preferences::class => static function (EnvironmentConfig $config) {
+        $language = strtolower(trim((string) $config->getString('APP_LANGUAGE', '')));
+        return new \Zieren\WYT\Infrastructure\I18n\Preferences(
+            isset(\Zieren\WYT\Infrastructure\I18n\Preferences::LANGUAGES[$language]) ? $language : 'en'
+        );
     },
 
     \Zieren\WYT\Infrastructure\Config\AuthMode::class => static function (EnvironmentConfig $config) {

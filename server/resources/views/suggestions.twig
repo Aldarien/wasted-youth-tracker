@@ -1,36 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
-        <title>Wasted Youth Tracker - Rule suggestions</title>
+        <title>Wasted Youth Tracker - {{ t('Rule suggestions') }}</title>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
         <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
     </head>
     <body>
-        {% include 'app-header.twig' with {title: 'Rule suggestions', subtitle: '', current: 'suggestions'} %}
+        {% include 'app-header.twig' with {title: t('Rule suggestions'), subtitle: '', current: 'suggestions'} %}
         <main id="main-content">
         <section class="suggestions-panel">
             <div>
-                <p>These are the most common window titles from the last {{ windowDays }} days that no app group covers yet,
-                    grouped by the app they seem to belong to. Pick a name and create a rule in one click; you can edit the pattern first.</p>
+                <p>{{ t('These are the most common window titles from the last {days} days that no app group covers yet, grouped by the app they seem to belong to. Pick a name and create a rule in one click; you can edit the pattern first.', {days: windowDays}) }}</p>
             </div>
             {% for s in suggestions %}
             <div class="activity-feed-item suggestion">
                 <p class="activity-summary">
                     <strong>{{ s.name }}</strong>
-                    &mdash; {{ s.seconds // 3600 }}h {{ (s.seconds % 3600) // 60 }}m across {{ s.titleCount }} title{{ s.titleCount == 1 ? '' : 's' }}.
-                    <br><small>e.g. {% for e in s.examples %}<code>{{ e }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</small>
+                    &mdash; {{ t(s.titleCount == 1 ? '{time} across {count} title.' : '{time} across {count} titles.', {time: (s.seconds // 3600) ~ 'h ' ~ ((s.seconds % 3600) // 60) ~ 'm', count: s.titleCount}) }}
+                    <br><small>{{ t('e.g.') }} {% for e in s.examples %}<code>{{ e }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</small>
                 </p>
                 <form method="post" action="/" class="inline-form">{{ csrf_field() }}
-                    <input type="text" name="className" value="{{ s.name }}" aria-label="Group name" required>
-                    <input type="text" name="pattern" value="{{ s.pattern }}" aria-label="Title pattern" required>
+                    <input type="text" name="className" value="{{ s.name }}" aria-label="{{ t('Group name') }}" required>
+                    <input type="text" name="pattern" value="{{ s.pattern }}" aria-label="{{ t('Title pattern') }}" required>
                     <input type="hidden" name="priority" value="10">
-                    <input type="submit" name="addRuleFromSuggestion" value="Create rule">
+                    <input type="submit" name="addRuleFromSuggestion" value="{{ t('Create rule') }}">
                 </form>
             </div>
             {% else %}
-                <p class="empty-state">Nothing to suggest right now: no unclassified activity in the last {{ windowDays }} days.</p>
+                <p class="empty-state">{{ t('Nothing to suggest right now: no unclassified activity in the last {days} days.', {days: windowDays}) }}</p>
             {% endfor %}
         </section>
         </main>

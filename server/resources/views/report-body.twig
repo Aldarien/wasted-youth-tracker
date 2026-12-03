@@ -1,23 +1,23 @@
 {# Shared by the /report page and the weekly email: plain tables with inline styles so mail clients render it. #}
 {% macro hm(seconds) %}{% set m = (seconds / 60)|round %}{% if m >= 60 %}{{ (m // 60) }} h {{ m % 60 }} min{% else %}{{ m }} min{% endif %}{% endmacro %}
-<h2 style="font-family:sans-serif;margin:0 0 4px">Weekly report</h2>
-<p style="font-family:sans-serif;color:#555;margin:0 0 16px">{{ report.from|date('Y-m-d H:i') }} to {{ report.to|date('Y-m-d H:i') }} (last 7 days)</p>
+<h2 style="font-family:sans-serif;margin:0 0 4px">{{ t('Weekly report') }}</h2>
+<p style="font-family:sans-serif;color:#555;margin:0 0 16px">{{ t('{from} to {to} (last 7 days)', {from: report.from|date('Y-m-d H:i'), to: report.to|date('Y-m-d H:i')}) }}</p>
 {% for child in report.children %}
-    <h3 style="font-family:sans-serif;margin:16px 0 4px">{{ child.userId }} <small style="font-weight:normal;color:#555">&mdash; {{ _self.hm(child.activeSeconds) }} active</small></h3>
+    <h3 style="font-family:sans-serif;margin:16px 0 4px">{{ child.userId }} <small style="font-weight:normal;color:#555">&mdash; {{ t('{time} active', {time: _self.hm(child.activeSeconds)}) }}</small></h3>
     {% if child.byClass %}
         <table style="font-family:sans-serif;border-collapse:collapse;margin-bottom:8px" cellpadding="4">
-            <tr style="text-align:left;border-bottom:1px solid #ccc"><th>App group</th><th>Time</th></tr>
-            {% for row in child.byClass %}<tr><td>{{ row.name }}</td><td>{{ _self.hm(row.seconds) }}</td></tr>{% endfor %}
+            <tr style="text-align:left;border-bottom:1px solid #ccc"><th>{{ t('App group') }}</th><th>{{ t('Time') }}</th></tr>
+            {% for row in child.byClass %}<tr><td>{{ row.name == 'Default' ? t('Default') : row.name }}</td><td>{{ _self.hm(row.seconds) }}</td></tr>{% endfor %}
         </table>
     {% else %}
-        <p style="font-family:sans-serif;color:#555">No activity recorded.</p>
+        <p style="font-family:sans-serif;color:#555">{{ t('No activity recorded.') }}</p>
     {% endif %}
     {% if child.topSites %}
         <table style="font-family:sans-serif;border-collapse:collapse;margin-bottom:8px" cellpadding="4">
-            <tr style="text-align:left;border-bottom:1px solid #ccc"><th>Top sites</th><th>Time</th></tr>
+            <tr style="text-align:left;border-bottom:1px solid #ccc"><th>{{ t('Top sites') }}</th><th>{{ t('Time') }}</th></tr>
             {% for row in child.topSites %}<tr><td>{{ row.site }}</td><td>{{ _self.hm(row.seconds) }}</td></tr>{% endfor %}
         </table>
     {% endif %}
 {% else %}
-    <p style="font-family:sans-serif">No children are set up yet.</p>
+    <p style="font-family:sans-serif">{{ t('No children are set up yet.') }}</p>
 {% endfor %}

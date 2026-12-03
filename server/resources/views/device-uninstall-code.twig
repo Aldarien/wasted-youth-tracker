@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
-        <title>Wasted Youth Tracker - Uninstall code</title>
+        <title>Wasted Youth Tracker - {{ t('Uninstall code') }}</title>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <meta name="robots" content="noindex"/>
@@ -9,18 +9,14 @@
         <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
     </head>
     <body>
-        {% include 'app-header.twig' with {title: 'Uninstall code', subtitle: deviceName, current: 'console'} %}
+        {% include 'app-header.twig' with {title: t('Uninstall code'), subtitle: deviceName == '(unnamed device)' ? t('(unnamed device)') : deviceName, current: 'console'} %}
         <main id="main-content">
             <section class="welcome-panel">
-                <h2>One-time uninstall code</h2>
-                <p><strong>Copy it now. It is shown only once</strong> and cannot be recovered; ask for a new one if you lose it
-                    (a new code replaces this one).</p>
+                <h2>{{ t('One-time uninstall code') }}</h2>
+                <p>{{ t('<strong>Copy it now. It is shown only once</strong> and cannot be recovered; ask for a new one if you lose it (a new code replaces this one).')|raw }}</p>
                 <p><code id="uninstall-code" class="token-code">{{ code }}</code></p>
-                <p class="help-text">On the child's PC, as administrator:
-                    <code>msiexec /x wasted-youth-tracker.msi UNINSTALL_CODE={{ code }}</code>.
-                    It works once and expires in {{ ttlMinutes }} minutes. When the program is removed this device is revoked
-                    and stops reporting. The PC must be able to reach this server.</p>
-                <p><a href="/">Back to the dashboard</a></p>
+                <p class="help-text">{{ t('On the child\'s PC, as administrator: <code>msiexec /x wasted-youth-tracker.msi UNINSTALL_CODE={code}</code>. It works once and expires in {minutes} minutes. When the program is removed this device is revoked and stops reporting. The PC must be able to reach this server.', {code: code|e, minutes: ttlMinutes|e})|raw }}</p>
+                <p><a href="/">{{ t('Back to the dashboard') }}</a></p>
             </section>
         </main>
     </body>

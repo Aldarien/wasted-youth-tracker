@@ -1,19 +1,19 @@
 {% if alertBanner is defined %}{% set pendingAlerts = alertBanner.alerts %}{% else %}{% set pendingAlerts = [] %}{% endif %}
 {% if pendingAlerts %}
-    <div class="toast-stack" role="region" aria-label="Alerts" aria-live="assertive">
+    <div class="toast-stack" role="region" aria-label="{{ t('Alerts') }}" aria-live="assertive">
         {% for alert in pendingAlerts|slice(0, 3) %}
             <div class="toast" role="alert" data-alert-id="{{ alert.id }}">
                 <div class="toast-body">
-                    <p class="toast-title">{{ alert.type.label }} <small>{{ alert.createdAt|date('Y-m-d H:i') }}</small></p>
+                    <p class="toast-title">{{ t(alert.type.label) }} <small>{{ alert.createdAt|date('Y-m-d H:i') }}</small></p>
                     <p class="toast-message">{{ alert.message }}</p>
-                    <p class="toast-actions"><a class="touch-link" href="/alerts">Review alerts</a></p>
+                    <p class="toast-actions"><a class="touch-link" href="/alerts">{{ t('Review alerts') }}</a></p>
                 </div>
-                <button type="button" class="toast-close" aria-label="Hide this notification" hidden>&times;</button>
+                <button type="button" class="toast-close" aria-label="{{ t('Hide this notification') }}" hidden>&times;</button>
             </div>
         {% endfor %}
         {% if pendingAlerts|length > 3 %}
             <div class="toast toast-more" role="status">
-                <div class="toast-body"><p class="toast-message">and {{ pendingAlerts|length - 3 }} more. <a class="touch-link" href="/alerts">Review alerts</a></p></div>
+                <div class="toast-body"><p class="toast-message">{{ t('and {count} more.', {count: pendingAlerts|length - 3}) }} <a class="touch-link" href="/alerts">{{ t('Review alerts') }}</a></p></div>
             </div>
         {% endif %}
     </div>

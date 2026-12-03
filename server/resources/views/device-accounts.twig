@@ -1,11 +1,11 @@
 {# Windows accounts seen on one device. Expects `device` and `users`. #}
 {% if device.accounts %}
     <table class="config-table account-table">
-        <tr><th>Windows account</th><th>State</th><th>Child</th><th>Last seen</th><th></th></tr>
+        <tr><th>{{ t('Windows account') }}</th><th>{{ t('State') }}</th><th>{{ t('Child') }}</th><th>{{ t('Last seen') }}</th><th></th></tr>
         {% for account in device.accounts %}
             <tr>
-                <td>{{ account.name }}<br><small title="Windows account id (SID)">{{ account.sid }}</small></td>
-                <td>{{ account.mode == 'tracked' ? 'Tracked' : (account.mode == 'untracked' ? 'Parent / untracked' : 'Unassigned') }}</td>
+                <td>{{ account.name == '(name not reported yet)' ? t('(name not reported yet)') : account.name }}<br><small title="{{ t('Windows account id (SID)') }}">{{ account.sid }}</small></td>
+                <td>{{ account.mode == 'tracked' ? t('Tracked') : (account.mode == 'untracked' ? t('Parent / untracked') : t('Unassigned')) }}</td>
                 <td>{{ account.childId ?: '-' }}</td>
                 <td>{{ account.lastSeenAt|date('Y-m-d H:i') }}</td>
                 <td>{% include 'account-actions.twig' %}</td>
@@ -13,5 +13,5 @@
         {% endfor %}
     </table>
 {% else %}
-    <p class="empty-state">No Windows account has reported from this device yet.</p>
+    <p class="empty-state">{{ t('No Windows account has reported from this device yet.') }}</p>
 {% endif %}

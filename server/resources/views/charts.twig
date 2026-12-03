@@ -1,33 +1,33 @@
 {% macro dur(s) %}{{ s // 3600 }}h {{ (s % 3600) // 60 }}m{% endmacro -%}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
-        <title>Wasted Youth Tracker - Charts</title>
+        <title>Wasted Youth Tracker - {{ t('Charts') }}</title>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
         <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
     </head>
     <body>
-        {% include 'app-header.twig' with {title: 'Screen time charts', subtitle: '', current: 'charts'} %}
+        {% include 'app-header.twig' with {title: t('Screen time charts'), subtitle: '', current: 'charts'} %}
         <main id="main-content">
         <section class="welcome-panel chart-panel">
-            <nav class="chart-ranges" aria-label="Time range">
+            <nav class="chart-ranges" aria-label="{{ t('Time range') }}">
                 {% for r in ranges %}
-                    <a href="/charts?days={{ r }}"{{ r == days ? ' aria-current="true"' : '' }}>{{ r }} days</a>
+                    <a href="/charts?days={{ r }}"{{ r == days ? ' aria-current="true"' : '' }}>{{ t('{days} days', {days: r}) }}</a>
                 {% endfor %}
             </nav>
 
-            <h2>Daily time per child (last {{ days }} days)</h2>
+            <h2>{{ t('Daily time per child (last {days} days)', {days: days}) }}</h2>
             {% if chart.series %}
             <svg class="trend-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
-                 aria-label="Line chart of daily screen time per child over the last {{ days }} days">
-                {% for t in chart.yTicks %}
-                    <line class="chart-grid" x1="{{ chart.plotLeft }}" x2="{{ chart.plotRight }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
-                    <text class="chart-label" x="{{ chart.plotLeft - 6 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+                 aria-label="{{ t('Line chart of daily screen time per child over the last {days} days', {days: days}) }}">
+                {% for tick in chart.yTicks %}
+                    <line class="chart-grid" x1="{{ chart.plotLeft }}" x2="{{ chart.plotRight }}" y1="{{ tick.y }}" y2="{{ tick.y }}"/>
+                    <text class="chart-label" x="{{ chart.plotLeft - 6 }}" y="{{ tick.y + 4 }}" text-anchor="end">{{ tick.label }}</text>
                 {% endfor %}
-                {% for t in chart.xTicks %}
-                    <text class="chart-label" x="{{ t.x }}" y="{{ chart.plotBottom + 18 }}" text-anchor="middle">{{ t.label }}</text>
+                {% for tick in chart.xTicks %}
+                    <text class="chart-label" x="{{ tick.x }}" y="{{ chart.plotBottom + 18 }}" text-anchor="middle">{{ tick.label }}</text>
                 {% endfor %}
                 {% for s in chart.series %}
                     <polyline fill="none" stroke="{{ s.color }}" stroke-width="2.5" stroke-linejoin="round" points="{{ s.points }}">
@@ -41,17 +41,17 @@
                 {% endfor %}
             </ul>
 
-            <h2>Children side by side</h2>
-            <p class="help-text">Average screen time per day over the last {{ days }} days.</p>
+            <h2>{{ t('Children side by side') }}</h2>
+            <p class="help-text">{{ t('Average screen time per day over the last {days} days.', {days: days}) }}</p>
             <table class="config-table compare-table">
-                <thead><tr><th>Child</th><th>Average per day</th><th>Last 7 days</th><th>Total ({{ days }} days)</th></tr></thead>
+                <thead><tr><th>{{ t('Child') }}</th><th>{{ t('Average per day') }}</th><th>{{ t('Last 7 days') }}</th><th>{{ t('Total ({days} days)', {days: days}) }}</th></tr></thead>
                 <tbody>
                 {% for c in chart.comparison %}
                     <tr>
                         <td><strong>{{ c.user }}</strong></td>
                         <td>
                             <svg class="compare-bar" viewBox="0 0 100 12" preserveAspectRatio="none" role="img"
-                                 aria-label="{{ c.user }}: {{ _self.dur(c.averageSeconds) }} per day">
+                                 aria-label="{{ t('{name}: {time} per day', {name: c.user, time: _self.dur(c.averageSeconds)}) }}">
                                 <rect width="100" height="12" rx="3" fill="#eef1f6"/>
                                 <rect width="{{ c.width }}" height="12" rx="3" fill="{{ c.color }}"/>
                             </svg>
@@ -64,15 +64,15 @@
                 </tbody>
             </table>
             {% else %}
-                <p class="empty-state">No children yet. <a href="/">Add one</a> to see charts.</p>
+                <p class="empty-state">{{ t('No children yet. <a href="/">Add one</a> to see charts.')|raw }}</p>
             {% endif %}
 
-            <h2>Export</h2>
-            <p class="help-text">Download the activity history as a CSV file for a spreadsheet. The export is recorded in the activity log.</p>
+            <h2>{{ t('Export') }}</h2>
+            <p class="help-text">{{ t('Download the activity history as a CSV file for a spreadsheet. The export is recorded in the activity log.') }}</p>
             <ul>
-                <li><a href="/export/activity.csv?days={{ days }}">All children, last {{ days }} days</a></li>
+                <li><a href="/export/activity.csv?days={{ days }}">{{ t('All children, last {days} days', {days: days}) }}</a></li>
                 {% for child in children %}
-                    <li><a href="/export/activity.csv?days={{ days }}&amp;user={{ child|url_encode }}">{{ child }}, last {{ days }} days</a></li>
+                    <li><a href="/export/activity.csv?days={{ days }}&amp;user={{ child|url_encode }}">{{ t('{name}, last {days} days', {name: child, days: days}) }}</a></li>
                 {% endfor %}
             </ul>
         </section>
