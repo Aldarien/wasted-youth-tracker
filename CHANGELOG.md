@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixes
+- The times in the dashboard's recent activity feed are shown in `APP_TIMEZONE` (they were in UTC).
+
 ## 0.1.14
 
 Same as 0.1.13 (whose Windows build failed on a test that assumed "/" in paths); the test is fixed.
