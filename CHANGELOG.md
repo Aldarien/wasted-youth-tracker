@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.12
+
 ### Blocking
 - A blocked site or program is now noticed within about 3 seconds instead of at the next report
   (every 15 seconds): between two reports the client looks at the windows again, locally, and starts
