@@ -29,7 +29,7 @@ class RecordActivityService
      * @param string[]|null[] $hostnames
      * @return ClassificationResult[]
      */
-    public function execute(string $userId, string $lastError, array $titles, array $hostnames = []): array
+    public function execute(string $userId, string $lastError, array $titles, array $hostnames = [], ?int $deviceId = null): array
     {
         return $this->transactionManager->run(
             fn (): array => $this->executeWithinTransaction(
@@ -37,7 +37,8 @@ class RecordActivityService
                 $lastError,
                 $titles,
                 $hostnames,
-                $this->clock->now()->getTimestamp()
+                $this->clock->now()->getTimestamp(),
+                $deviceId
             )
         );
     }
@@ -50,9 +51,9 @@ class RecordActivityService
      * @param string[]|null[] $hostnames
      * @return ClassificationResult[]
      */
-    public function recordAt(int $ts, string $userId, string $lastError, array $titles, array $hostnames = []): array
+    public function recordAt(int $ts, string $userId, string $lastError, array $titles, array $hostnames = [], ?int $deviceId = null): array
     {
-        return $this->executeWithinTransaction($userId, $lastError, $titles, $hostnames, $ts);
+        return $this->executeWithinTransaction($userId, $lastError, $titles, $hostnames, $ts, $deviceId);
     }
 
     /**
@@ -60,7 +61,7 @@ class RecordActivityService
      * @param string[]|null[] $hostnames
      * @return ClassificationResult[]
      */
-    private function executeWithinTransaction(string $userId, string $lastError, array $titles, array $hostnames, int $ts): array
+    private function executeWithinTransaction(string $userId, string $lastError, array $titles, array $hostnames, int $ts, ?int $deviceId): array
     {
         if ($lastError) {
             $this->userRepository->updateLastError($userId, $lastError);
@@ -122,7 +123,8 @@ class RecordActivityService
                     $ts,
                     $classificationsMap[$titleLowerCase]['class_id'],
                     $title,
-                    $classificationsMap[$titleLowerCase]['hostname']
+                    $classificationsMap[$titleLowerCase]['hostname'],
+                    $deviceId
                 );
                 unset($newTitles[$titleLowerCase], $newHostnames[$titleLowerCase]);
             }
@@ -137,7 +139,7 @@ class RecordActivityService
                 $classId = $titleLowerCase === ''
                     ? Defaults::DEFAULT_CLASS_ID
                     : $classificationsMap[$titleLowerCase]['class_id'];
-                $records[] = new ActivityRecord($userId, $seq, $ts, $ts, $classId, $title, $newHostnames[$titleLowerCase] ?? null);
+                $records[] = new ActivityRecord($userId, $seq, $ts, $ts, $classId, $title, $newHostnames[$titleLowerCase] ?? null, $deviceId);
             }
             $this->activityRepository->saveBatch($records);
         }
