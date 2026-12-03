@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Fixes
+- Deleting an activity failed when its history matched one of its own patterns (the database refused
+  the delete). Its patterns are removed first, so the history falls back to the next best match or to
+  Everything else.
+- Windows client: the address bar is also recognised when the browser is not in English (Spanish,
+  German, French, Portuguese, Italian ...). `wyt-helper.exe --probe-address` shows what Windows sees
+  in a browser window, to find out why sites are not recognised (docs/installing-client.md).
+
+### Client version
+- The Windows client reports its version with every request (`X-WYT-Client-Version`). The devices
+  list has a Version column and flags a client as Outdated when the installer in the client folder is
+  newer. Devices that have not reported one yet (older clients) show a dash.
+
 ### Logo
 - A logo (a clock face with the time still available as a green arc; source `branding/logo.svg`) in
   the header of every console page and the sign-in page, and as the browser tab icon.

@@ -23,8 +23,16 @@ final class Device
         public readonly int $createdAt,
         public readonly ?int $enrolledAt = null,
         public readonly ?int $lastSeenAt = null,
-        public readonly ?int $revokedAt = null
+        public readonly ?int $revokedAt = null,
+        /** The version the client last reported (X-WYT-Client-Version); null until it has. */
+        public readonly ?string $clientVersion = null
     ) {
+    }
+
+    /** True when this device reported a version and it is older than $latest (the installer on offer). */
+    public function isOlderThan(?string $latest): bool
+    {
+        return $latest !== null && $this->clientVersion !== null && version_compare($this->clientVersion, $latest, '<');
     }
 
     public function isRevoked(): bool

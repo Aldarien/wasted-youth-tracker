@@ -22,8 +22,12 @@ fn main() {
                 println!("wyt-helper {}", env!("CARGO_PKG_VERSION"));
                 return;
             }
+            "--probe-address" => {
+                probe_address();
+                return;
+            }
             _ => {
-                eprintln!("usage: wyt-helper [--pipe NAME]");
+                eprintln!("usage: wyt-helper [--pipe NAME | --probe-address | --version]");
                 std::process::exit(2);
             }
         }
@@ -48,6 +52,20 @@ fn main() {
         }
         std::thread::sleep(RETRY);
     }
+}
+
+/// Diagnostic for "sites are not recognised": shows what UI Automation sees in the browser window that is
+/// in front five seconds after the start.
+fn probe_address() {
+    #[cfg(windows)]
+    {
+        println!("Click the browser window now; reading it in 5 seconds...");
+        for line in wyt_helper::address::probe_foreground() {
+            println!("{line}");
+        }
+    }
+    #[cfg(not(windows))]
+    println!("--probe-address needs Windows");
 }
 
 fn run(file: File, ui: &mut dyn Ui) {

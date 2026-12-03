@@ -234,3 +234,17 @@ removing the service by hand.
 | The setup ends with only "ended prematurely" | Run it again and read the message shown before it, or give your administrator the log: `msiexec /i wasted-youth-tracker.msi /l*v install.log`. |
 | Device does not appear | Wait two minutes; check the PC has internet; ask the administrator to look at `C:\ProgramData\WYT\wyt-service.log` (readable by administrators only). |
 | Removal asks for a code but you have none | Devices page, **Uninstall code**. Only parents can see it. |
+
+## Websites are not recognised in the browser
+
+Blocking by website needs the client to read the address bar of the browser. If the console shows
+programs but never a site, run this on the child's PC (in the folder of the program, usually
+`C:\Program Files\Wasted Youth Tracker`) while the browser has a normal page open:
+
+```
+wyt-helper.exe --probe-address
+```
+
+Click the browser window within five seconds. It prints every text field Windows reports for that
+window, with its name, id and value, and marks the one taken as the address bar. If none is marked,
+send those lines to the developer: they show how that browser (or its language) names the field.
