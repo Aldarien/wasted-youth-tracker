@@ -147,36 +147,9 @@
                 <input id="childName" type="text" name="newName" maxlength="32" required value="{{ child.id }}">
                 <input type="submit" name="renameUser" value="Rename" onclick="return submitWithUiState(this);">
             </form>
-            <details>
-                <summary>Check-in interval, theme and raw settings of {{ child.id }}</summary>
-                <form method="post" class="settings-form">{{ csrf_field() }}
-                    <input type="hidden" name="selectedUser" value="{{ child.id }}">
-                    <input type="hidden" name="configKey" value="sample_interval_seconds">
-                    <label for="sampleIntervalSeconds">Check-in interval (seconds){{ ui.tip("How often the PC of this child reports what is open. Shorter is more exact but sends more data.") }}</label>
-                    <input id="sampleIntervalSeconds" type="number" name="configValue" min="5" required value="{{ userConfig[child.id].sample_interval_seconds ?? 15 }}">
-                    <input type="submit" name="setUserConfig" value="Save interval" onClick="submitWithUiState(this);">
-                </form>
-                <table class="config-table">
-                    <thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
-                    <tbody>
-                    {% for key, value in userConfig[child.id] ?? {} %}
-                        <tr>
-                            <td><code>{{ key }}</code></td><td>{{ value }}</td>
-                            <td>
-                                <form method="post" class="form-inline">{{ csrf_field() }}
-                                    <input type="hidden" name="selectedUser" value="{{ child.id }}">
-                                    <input type="hidden" name="configKey" value="{{ key }}">
-                                    <input type="submit" name="clearUserConfig" value="Delete"
-                                        onclick="return submitWithUiState(this, 'Delete setting {{ key|e('js') }} of {{ child.id|e('js') }}?');">
-                                </form>
-                            </td>
-                        </tr>
-                    {% else %}
-                        <tr><td colspan="3">No special settings.</td></tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </details>
+            <h3>Settings of {{ child.id }}'s PCs</h3>
+            <p class="help-text">An empty field means the value for everyone applies.</p>
+            {% include 'settings-list.twig' with {values: userConfig[child.id] ?? {}, scopeUser: child.id} %}
             <form method="post" class="form-inline">{{ csrf_field() }}
                 <input type="hidden" name="userId" value="{{ child.id }}">
                 <input type="submit" name="removeUser" value="Remove {{ child.id }}"

@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Console
+- The settings (for everyone and per child) are named fields with their defaults; block and allow
+  entries are no longer repeated there as raw keys, and a limit no longer repeats its own fields in
+  a table.
+- Fixed: double frames around the lists of children and activities, the priority field running into
+  the pattern, and "Open page" is a button.
 - Each child's page has a **History** tab: the windows used in the last 90 days, by day, newest
   first.
 - The recent window titles and the history show which PC was used. Activity recorded before this

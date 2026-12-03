@@ -1,0 +1,76 @@
+{% import 'macros.twig' as ui %}
+{#
+    The settings of everyone (scopeUser = '') or of one child, as a form per setting, then the
+    remaining raw keys folded away. Expects `values` (key => value) and `scopeUser`.
+    Block and allow entries, their switches and the end-of-time actions have their own editor
+    (access-scope.twig), so they are not listed here.
+#}
+{% set items = [
+    {key: 'sample_interval_seconds', label: 'Check-in interval (seconds)', default: 15, min: 5, help: 'How often the PC reports what is open. Shorter is more exact but sends more data.'},
+    {key: 'warn_seconds', label: 'Warn before the time ends (seconds)', default: 300, min: 0, help: 'How long before the end the child is told that the time is running out.'},
+    {key: 'grace_period_seconds', label: 'Time to save before closing (seconds)', default: 30, min: 0, help: 'How long after the notice a window is closed.'},
+    {key: 'kill_after_seconds', label: 'Force the program to end after (seconds)', default: 10, min: 0, help: 'If a window does not close, its program is ended after this long.'},
+    {key: 'offline_grace_period_seconds', label: 'Offline time allowed (seconds)', default: 60, min: 0, help: 'How long the server may be unreachable before windows are closed.'},
+] %}
+{% if scopeUser == '' %}
+    {% set items = items|merge([{key: 'unassigned_daily_minutes', label: 'Daily minutes for unassigned Windows accounts', default: 30, min: 0, help: 'The allowance of a Windows account you have not given to a child yet.'}]) %}
+{% endif %}
+<div class="settings-rows">
+    {% for item in items %}
+        {% set value = values[item.key] ?? '' %}
+        <form method="post" class="settings-row">{{ csrf_field() }}
+            {% if scopeUser != '' %}<input type="hidden" name="selectedUser" value="{{ scopeUser }}">{% endif %}
+            <input type="hidden" name="configKey" value="{{ item.key }}">
+            <label for="setting-{{ item.key }}">{{ item.label }}{{ ui.tip(item.help) }}</label>
+            <input id="setting-{{ item.key }}" type="number" name="configValue" min="{{ item.min }}" required
+                value="{{ value }}" placeholder="{{ scopeUser == '' ? item.default : 'as everyone' }}">
+            <input type="submit" name="{{ scopeUser == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="Save"
+                aria-label="Save {{ item.label }}" onclick="submitWithUiState(this);">
+            {% if value != '' %}
+                <input type="submit" name="{{ scopeUser == '' ? 'clearGlobalConfig' : 'clearUserConfig' }}" value="Use default"
+                    class="quiet" formnovalidate aria-label="Use the default for {{ item.label }}" onclick="return submitWithUiState(this);">
+            {% else %}
+                <span></span>
+            {% endif %}
+        </form>
+    {% endfor %}
+</div>
+
+{% set known = items|map(item => item.key)|merge(['only_allowed_sites', 'only_allowed_apps', 'time_up_action', 'return_action']) %}
+{% set others = {} %}
+{% for key, value in values %}
+    {% if key not in known and not (key matches '/^(block|allow|except)_(site|app)_/') %}
+        {% set others = others + {(key): value} %}
+    {% endif %}
+{% endfor %}
+<details class="other-settings">
+    <summary>Other settings ({{ others|length }})</summary>
+    <p class="help-text">Only for names you know from the documentation, such as <code>theme</code>, <code>ignore_process_1</code> or <code>watch_process_1</code>.</p>
+    {% if others %}
+        <table class="config-table">
+            <thead><tr><th>Name</th><th>Value</th><th></th></tr></thead>
+            <tbody>
+            {% for key, value in others %}
+                <tr>
+                    <td><code>{{ key }}</code></td>
+                    <td>{{ value }}</td>
+                    <td>
+                        <form method="post" class="form-inline">{{ csrf_field() }}
+                            {% if scopeUser != '' %}<input type="hidden" name="selectedUser" value="{{ scopeUser }}">{% endif %}
+                            <input type="hidden" name="configKey" value="{{ key }}">
+                            <input type="submit" name="{{ scopeUser == '' ? 'clearGlobalConfig' : 'clearUserConfig' }}" value="Delete"
+                                aria-label="Delete {{ key }}" onclick="return submitWithUiState(this, 'Delete setting {{ key|e('js') }}?');">
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+    <form method="post">{{ csrf_field() }}
+        {% if scopeUser != '' %}<input type="hidden" name="selectedUser" value="{{ scopeUser }}">{% endif %}
+        <input type="text" name="configKey" placeholder="name" required aria-label="Setting name">
+        <input type="text" name="configValue" placeholder="value" required aria-label="Setting value">
+        <input type="submit" name="{{ scopeUser == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="Add setting" onclick="submitWithUiState(this);">
+    </form>
+</details>

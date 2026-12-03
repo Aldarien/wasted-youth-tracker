@@ -26,37 +26,32 @@
                                     {% endif %}
                                 </form>
 
+                                {# Daily minutes and time windows have fields below; only other settings are listed. #}
+                                {% set others = limit|filter((v, k) => k not in ['name', 'is_total', 'minutes_day', 'times', 'total_limit_minutes_day']) %}
+                                {% if others %}
                                 <table class="config-table compact">
                                     <thead>
-                                        <tr><th>Setting{{ ui.tip("The raw settings of this limit. minutes_day is the daily allowance; times are the allowed hours. The fields below edit them.") }}</th><th>Value</th><th></th></tr>
+                                        <tr><th>Other setting</th><th>Value</th><th></th></tr>
                                     </thead>
                                     <tbody>
-                                    {% set hasSettings = false %}
-                                    {% for key, value in limit %}
-                                        {% if key != 'name' and key != 'is_total' %}
-                                            {% set hasSettings = true %}
-                                            <tr>
-                                                <td><code>{{ key }}</code></td>
-                                                <td>{{ value }}</td>
-                                                <td>
-                                                    <form method="post" class="form-inline">{{ csrf_field() }}
-                                                        <input type="hidden" name="userId" value="{{ user.id }}">
-                                                        <input type="hidden" name="limitId" value="{{ limitId }}">
-                                                        <input type="hidden" name="configKey" value="{{ key }}">
-                                                        <input type="submit" name="clearLimitConfig" value="Delete"
-                                                            onclick="return submitWithUiState(this, 'Delete setting {{ key }}?');">
-                                                    </form>
-                                                </td>
-                                            </tr>
-                                        {% endif %}
-                                    {% endfor %}
-                                    {% if not hasSettings %}
+                                    {% for key, value in others %}
                                         <tr>
-                                            <td colspan="3">No settings yet. Add one below to control the limit.</td>
+                                            <td><code>{{ key }}</code></td>
+                                            <td>{{ value }}</td>
+                                            <td>
+                                                <form method="post" class="form-inline">{{ csrf_field() }}
+                                                    <input type="hidden" name="userId" value="{{ user.id }}">
+                                                    <input type="hidden" name="limitId" value="{{ limitId }}">
+                                                    <input type="hidden" name="configKey" value="{{ key }}">
+                                                    <input type="submit" name="clearLimitConfig" value="Delete"
+                                                        onclick="return submitWithUiState(this, 'Delete setting {{ key|e('js') }}?');">
+                                                </form>
+                                            </td>
                                         </tr>
-                                    {% endif %}
+                                    {% endfor %}
                                     </tbody>
                                 </table>
+                                {% endif %}
 
                                 <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
                                     <input type="hidden" name="userId" value="{{ user.id }}">
