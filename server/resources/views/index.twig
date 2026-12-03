@@ -303,40 +303,9 @@
         <div class="workspace-panel compact-panel" id="config" hidden>
         <div class="panel-content">
         <header class="panel-header"><strong>Settings for everyone</strong><small>Defaults and lists that apply to every child</small></header>
-        <p class="help-text">Only change keys you recognize from the documentation. Most setups work fine with the defaults. Examples: <code>sample_interval_seconds</code>, <code>theme</code>.</p>
-
-        <h3>Global configuration</h3>
-        <p class="help-text">These values apply to every user unless a user-specific value overrides them.</p>
-        <form method="post">{{ csrf_field() }}
-            <input type="text" name="configKey" placeholder="key" required aria-label="Setting name">{{ ui.tip("The setting name, for example sample_interval_seconds (how often the PC checks in) or theme. Only use names from the documentation.") }}
-            <input type="text" name="configValue" placeholder="value" required aria-label="Setting value">{{ ui.tip("The value for that setting. It applies to every child unless a child has its own value.") }}
-            <input type="submit" name="setGlobalConfig" value="Set global config"
-                onClick="submitWithUiState(this);">
-        </form>
-        <table class="config-table">
-            <thead>
-                <tr><th>Key</th><th>Value</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-            {% for key, value in globalConfig %}
-                <tr>
-                    <td><code>{{ key }}</code></td>
-                    <td>{{ value }}</td>
-                    <td>
-                        <form method="post" class="form-inline">{{ csrf_field() }}
-                            <input type="hidden" name="configKey" value="{{ key }}">
-                            <input type="submit" name="clearGlobalConfig" value="Delete"
-                                onclick="return submitWithUiState(this, 'Delete global config key {{ key }}?');">
-                        </form>
-                    </td>
-                </tr>
-            {% else %}
-                <tr>
-                    <td colspan="3">No global settings configured.</td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
+        <h3>Settings of the PCs</h3>
+        <p class="help-text">These apply to every child, unless a child has a value of its own. An empty field means the built-in default, shown in grey.</p>
+        {% include 'settings-list.twig' with {values: globalConfig, scopeUser: ''} %}
 
         <h3>Block and allow lists for everyone</h3>
         <p class="help-text">These apply to every child, in addition to each child's own list (open the child's page for that).</p>
@@ -359,7 +328,7 @@
                 {% for user in users %}
                     <div class="child-list-item">
                         <strong>{{ user.id }}</strong>
-                        <a class="touch-link" href="/children/{{ user.id|url_encode }}">Open page</a>
+                        <a class="button-link" href="/children/{{ user.id|url_encode }}">Open page</a>
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
                             <input type="submit" name="removeUser" value="Remove"

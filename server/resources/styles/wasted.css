@@ -2087,3 +2087,69 @@ label,
   cursor: not-allowed;
   opacity: .75;
 }
+
+/* Lists of cards are <section>s: without this they get a second frame inside the panel. */
+.workspace-panel section.child-list,
+.workspace-panel section.child-cards,
+.workspace-panel section.app-group-cards {
+  margin: 16px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 7px;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.button-link:hover,
+.button-link:visited {
+  color: #fff;
+}
+.button-link:hover {
+  filter: brightness(1.08);
+}
+/* A number field is wider than its column by default and ran into the pattern. */
+.pattern-row input[type="number"],
+.pattern-row input[type="text"] {
+  width: 100%;
+  min-width: 0;
+}
+.settings-rows .settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) 9rem auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-row input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+.settings-row input.quiet {
+  border: 1px solid #cbd3df;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+}
+.other-settings {
+  margin: 16px 0;
+}
+@media (max-width: 640px) {
+  .settings-rows .settings-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .settings-row label {
+    grid-column: 1 / -1;
+  }
+}
