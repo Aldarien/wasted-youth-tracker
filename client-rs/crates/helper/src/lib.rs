@@ -7,6 +7,7 @@
 
 #[cfg(windows)]
 pub mod address;
+pub mod address_match;
 pub mod dialog;
 pub mod format;
 #[cfg(windows)]
