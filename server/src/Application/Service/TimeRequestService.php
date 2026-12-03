@@ -9,6 +9,7 @@ use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
 use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
+use Zieren\WYT\Infrastructure\I18n\Preferences;
 
 /**
  * A child asks for more time ("extension request", docs/api/v1.md `POST /v1/time-request`).
@@ -31,7 +32,8 @@ class TimeRequestService
         private readonly AlertRepositoryInterface $alerts,
         private readonly RxService $rx,
         private readonly OverrideManagementService $overrides,
-        private readonly Clock $clock
+        private readonly Clock $clock,
+        private readonly Preferences $preferences = new Preferences()
     ) {
     }
 
@@ -55,7 +57,7 @@ class TimeRequestService
             null,
             AlertType::TimeRequest,
             $key,
-            sprintf('%s asks for more time (%s).', $who, $limit->name),
+            $this->preferences->t('{name} asks for more time ({limit}).', ['name' => $who, 'limit' => $limit->name]),
             $now
         ));
         return $raised ? 'sent' : 'already_sent';

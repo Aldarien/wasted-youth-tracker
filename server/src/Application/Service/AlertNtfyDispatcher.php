@@ -9,6 +9,7 @@ use Zieren\WYT\Domain\Notification\PushMessage;
 use Zieren\WYT\Domain\Notification\PushSendException;
 use Zieren\WYT\Domain\Notification\PushSender;
 use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
+use Zieren\WYT\Infrastructure\I18n\Preferences;
 
 /**
  * Publishes alerts that were raised but not yet pushed to ntfy. Same shape as the email digest
@@ -28,7 +29,8 @@ class AlertNtfyDispatcher
         private readonly PushSender $sender,
         private readonly Clock $clock,
         private readonly LoggerInterface $logger,
-        private readonly int $priority = 3
+        private readonly int $priority = 3,
+        private readonly Preferences $preferences = new Preferences()
     ) {
     }
 
@@ -43,7 +45,7 @@ class AlertNtfyDispatcher
         try {
             foreach ($individual as $alert) {
                 $this->sender->send(new PushMessage(
-                    $alert->type->label(),
+                    $this->preferences->t($alert->type->label()),
                     $alert->message,
                     $this->priority,
                     [$alert->type === AlertType::DeviceOffline ? 'electric_plug' : 'warning']
@@ -54,7 +56,7 @@ class AlertNtfyDispatcher
             if ($rest !== []) {
                 $this->sender->send(new PushMessage(
                     'Wasted Youth Tracker',
-                    count($rest) . ' more alerts (see the alerts page)',
+                    $this->preferences->t('{count} more alerts (see the alerts page)', ['count' => count($rest)]),
                     $this->priority,
                     ['warning']
                 ));

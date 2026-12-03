@@ -1,6 +1,6 @@
 // Copy buttons: <button type="button" data-copy-target="element-id" hidden>Copy</button>.
 // The buttons are hidden in the HTML and shown here, so a browser without scripting shows no
-// button that does nothing.
+// button that does nothing. data-copied and data-copy-failed carry the translated feedback.
 function copyText(text, doc, nav) {
   if (nav && nav.clipboard && typeof nav.clipboard.writeText === "function") {
     return nav.clipboard.writeText(text);
@@ -34,11 +34,13 @@ function setupCopyButtons(doc, nav) {
       return;
     }
     const label = button.textContent;
+    const copied = button.getAttribute("data-copied") || "Copied";
+    const failed = button.getAttribute("data-copy-failed") || "Select and copy by hand";
     button.hidden = false;
     button.addEventListener("click", function () {
       copyText(target.textContent.trim(), doc, nav).then(
-        function () { button.textContent = "Copied"; },
-        function () { button.textContent = "Select and copy by hand"; }
+        function () { button.textContent = copied; },
+        function () { button.textContent = failed; }
       );
       setTimeout(function () { button.textContent = label; }, 2000);
     });

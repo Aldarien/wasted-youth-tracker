@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Console
+- Dark theme: Auto (follows the system), Light or Dark, switched in the page header.
+- Spanish: the console, the weekly report, alert messages, emails and ntfy texts. Switched in the
+  header (else the browser's language); `APP_LANGUAGE=es` sets the default and is the language of
+  alerts and emails. The notices on the child's PC, refusals that name a value, audit log action
+  names and command line output stay in English.
+- The dashboard's child cards have one frame and a button to the child's page.
+- Fixed: the daily-minutes box under "Get started" was squeezed to a few letters.
 - The settings (for everyone and per child) are named fields with their defaults; block and allow
   entries are no longer repeated there as raw keys, and a limit no longer repeats its own fields in
   a table.

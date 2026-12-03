@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
-        <title>Wasted Youth Tracker - First-time setup</title>
+        <title>Wasted Youth Tracker - {{ t('First-time setup') }}</title>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <meta name="robots" content="noindex"/>
@@ -14,30 +14,31 @@
                 <img class="brand-logo" src="/assets/logo.svg" alt="" width="48" height="48">
                 <div>
                     <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                    <h1>Create the first parent</h1>
-                    <p class="subtitle">One-time setup. This page disappears once a parent exists.</p>
+                    <h1>{{ t('Create the first parent') }}</h1>
+                    <p class="subtitle">{{ t('One-time setup. This page disappears once a parent exists.') }}</p>
                 </div>
             </div>
+            {% include 'preferences.twig' %}
         </header>
         <main id="main-content">
             <section class="welcome-panel">
                 <form method="post" action="/setup" class="settings-form">{{ csrf_field() }}
                     {% if error %}
-                    <p role="alert"><strong>{{ error }}</strong></p>
+                    <p role="alert"><strong>{{ t(error) }}</strong></p>
                     {% endif %}
                     <p>
-                        <label for="username">Username</label><br>
+                        <label for="username">{{ t('Username') }}</label><br>
                         <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" autofocus required minlength="3" maxlength="64">
                     </p>
                     <p>
-                        <label for="password">Password (at least 12 characters)</label><br>
+                        <label for="password">{{ t('Password (at least 12 characters)') }}</label><br>
                         <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
                     </p>
                     <p>
-                        <label for="passwordConfirm">Repeat password</label><br>
+                        <label for="passwordConfirm">{{ t('Repeat password') }}</label><br>
                         <input id="passwordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
                     </p>
-                    <p><button type="submit">Create parent account</button></p>
+                    <p><button type="submit">{{ t('Create parent account') }}</button></p>
                 </form>
             </section>
         </main>

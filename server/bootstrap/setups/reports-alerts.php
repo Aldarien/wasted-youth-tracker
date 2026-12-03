@@ -6,6 +6,7 @@ use function DI\create;
 use function DI\get;
 use Psr\Log\LoggerInterface;
 use Zieren\WYT\Infrastructure\Config\EnvironmentConfig;
+use Zieren\WYT\Infrastructure\I18n\Preferences;
 use Zieren\WYT\Infrastructure\Mail\MailSettings;
 use Zieren\WYT\Infrastructure\Persistence\Connection;
 use Zieren\WYT\Infrastructure\Push\NtfyPushSender;
@@ -44,7 +45,8 @@ return [
                     $c->get(\Zieren\WYT\Domain\Notification\PushSender::class),
                     $c->get(\Zieren\WYT\Domain\Clock::class),
                     $c->get(LoggerInterface::class),
-                    $ntfy->priority
+                    $ntfy->priority,
+                    $c->get(Preferences::class)
                 )
                 : null
         );
@@ -75,7 +77,8 @@ return [
             $c->get(\Zieren\WYT\Application\Report\WeeklyReportQuery::class),
             $c->get(\Slim\Views\Twig::class),
             $c->get(\Zieren\WYT\Domain\Notification\EmailSender::class),
-            $settings->to
+            $settings->to,
+            $c->get(Preferences::class)
         );
     },
 
@@ -87,7 +90,8 @@ return [
             $c->get('mail.settings') === null ? null : $c->get(\Zieren\WYT\Application\Report\WeeklyReportMailer::class),
             $ntfy instanceof NtfySettings ? $c->get(\Zieren\WYT\Domain\Notification\PushSender::class) : null,
             $c->get(LoggerInterface::class),
-            $ntfy instanceof NtfySettings ? $ntfy->priority : 3
+            $ntfy instanceof NtfySettings ? $ntfy->priority : 3,
+            $c->get(Preferences::class)
         );
     },
 
@@ -99,8 +103,13 @@ return [
                 get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\ReportQueryRepositoryInterface::class),
-                get(LoggerInterface::class)
+                get(LoggerInterface::class),
+                get(Preferences::class)
             ),
+
+    // PHP-DI skips optional parameters when autowiring, so the language is named here.
+    \Zieren\WYT\Application\Service\TimeRequestService::class =>
+        \DI\autowire()->constructorParameter('preferences', get(Preferences::class)),
 
     \Zieren\WYT\Application\Service\AlertCommandHandler::class =>
         create(\Zieren\WYT\Application\Service\AlertCommandHandler::class)
@@ -119,7 +128,8 @@ return [
             $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
             $c->get(\Zieren\WYT\Domain\Notification\EmailSender::class),
             $c->get(\Zieren\WYT\Domain\Clock::class),
-            $settings->to
+            $settings->to,
+            $c->get(Preferences::class)
         );
     },
 

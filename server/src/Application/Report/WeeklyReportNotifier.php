@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Report;
 use Psr\Log\LoggerInterface;
 use Zieren\WYT\Domain\Notification\PushMessage;
 use Zieren\WYT\Domain\Notification\PushSender;
+use Zieren\WYT\Infrastructure\I18n\Preferences;
 
 /**
  * Delivers the weekly report through every configured channel (email, ntfy), independently: one
@@ -22,7 +23,8 @@ class WeeklyReportNotifier
         private readonly ?WeeklyReportMailer $mailer,
         private readonly ?PushSender $push,
         private readonly LoggerInterface $logger,
-        private readonly int $priority = 3
+        private readonly int $priority = 3,
+        private readonly Preferences $preferences = new Preferences()
     ) {
     }
 
@@ -49,7 +51,7 @@ class WeeklyReportNotifier
         }
         if ($this->push !== null) {
             try {
-                $this->push->send(self::summary($report, $this->priority));
+                $this->push->send(self::summary($report, $this->priority, $this->preferences));
                 $sent[] = 'ntfy';
             } catch (\Throwable $e) {
                 $failed['ntfy'] = $e->getMessage();
@@ -61,22 +63,28 @@ class WeeklyReportNotifier
         return ['report' => $report, 'sent' => $sent, 'failed' => $failed];
     }
 
-    public static function summary(WeeklyReport $report, int $priority = 3): PushMessage
-    {
+    public static function summary(
+        WeeklyReport $report,
+        int $priority = 3,
+        Preferences $preferences = new Preferences()
+    ): PushMessage {
         $lines = [];
         foreach (array_slice($report->children, 0, self::MAX_CHILDREN) as $child) {
             $top = $child->byClass[0]['name'] ?? null;
+            if ($top === 'Default') {
+                $top = $preferences->t('Default');
+            }
             $lines[] = $child->userId . ': ' . self::duration($child->activeSeconds)
-                . ($top !== null ? ', top: ' . $top : '');
+                . ($top !== null ? $preferences->t(', top: {activity}', ['activity' => $top]) : '');
         }
         if ($lines === []) {
-            $lines[] = 'No activity recorded.';
+            $lines[] = $preferences->t('No activity recorded.');
         }
         $extra = count($report->children) - self::MAX_CHILDREN;
         if ($extra > 0) {
-            $lines[] = '+' . $extra . ' more';
+            $lines[] = $preferences->t('+{count} more', ['count' => $extra]);
         }
-        $lines[] = 'Details: /report';
+        $lines[] = $preferences->t('Details: /report');
         $body = '';
         foreach ($lines as $i => $line) {
             $next = $body . ($body === '' ? '' : "\n") . $line;
@@ -88,7 +96,7 @@ class WeeklyReportNotifier
             $body = $next;
         }
         return new PushMessage(
-            'Weekly report ' . $report->to->format('Y-m-d'),
+            $preferences->t('Weekly report {date}', ['date' => $report->to->format('Y-m-d')]),
             mb_strcut($body, 0, self::MAX_BODY_BYTES + 20, 'UTF-8'),
             $priority,
             ['bar_chart']

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
-        <title>Wasted Youth Tracker - Sign in</title>
+        <title>Wasted Youth Tracker - {{ t('Sign in') }}</title>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <meta name="robots" content="noindex"/>
@@ -14,29 +14,30 @@
                 <img class="brand-logo" src="/assets/logo.svg" alt="" width="48" height="48">
                 <div>
                     <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                    <h1>Sign in</h1>
-                    <p class="subtitle">Parents only.</p>
+                    <h1>{{ t('Sign in') }}</h1>
+                    <p class="subtitle">{{ t('Parents only.') }}</p>
                 </div>
             </div>
+            {% include 'preferences.twig' %}
         </header>
         <main id="main-content">
             <section class="welcome-panel">
                 <form method="post" action="/login" class="settings-form" autocomplete="on">{{ csrf_field() }}
                     {% if locked %}
-                    <p role="alert"><strong>Too many failed attempts. Try again later.</strong></p>
+                    <p role="alert"><strong>{{ t('Too many failed attempts. Try again later.') }}</strong></p>
                     {% endif %}
                     {% if error %}
-                    <p role="alert"><strong>Invalid username or password.</strong></p>
+                    <p role="alert"><strong>{{ t('Invalid username or password.') }}</strong></p>
                     {% endif %}
                     <p>
-                        <label for="username">Username</label><br>
+                        <label for="username">{{ t('Username') }}</label><br>
                         <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" autofocus required>
                     </p>
                     <p>
-                        <label for="password">Password</label><br>
+                        <label for="password">{{ t('Password') }}</label><br>
                         <input id="password" name="password" type="password" autocomplete="current-password" required>
                     </p>
-                    <p><button type="submit">Sign in</button></p>
+                    <p><button type="submit">{{ t('Sign in') }}</button></p>
                 </form>
             </section>
         </main>

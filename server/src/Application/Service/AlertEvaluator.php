@@ -15,6 +15,7 @@ use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ReportQueryRepositoryInterface;
+use Zieren\WYT\Infrastructure\I18n\Preferences;
 
 /**
  * Raises alerts (P4-2). Runs after every /v1/rx, so it stays cheap and never fails the request:
@@ -36,7 +37,9 @@ class AlertEvaluator
         private readonly ConfigRepositoryInterface $config,
         private readonly DeviceRepositoryInterface $devices,
         private readonly ReportQueryRepositoryInterface $activity,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        /** The message is stored as written: in the language of the moment it is raised (APP_LANGUAGE). */
+        private readonly Preferences $preferences = new Preferences()
     ) {
     }
 
@@ -82,11 +85,10 @@ class AlertEvaluator
             $raised += $this->raise(
                 AlertType::DeviceOffline,
                 'offline:' . $device->id . ':' . $device->lastSeenAt,
-                sprintf(
-                    '%s has not reported since %s.',
-                    $device->name,
-                    $this->clock->now()->setTimestamp($device->lastSeenAt)->format('Y-m-d H:i')
-                )
+                $this->preferences->t('{device} has not reported since {time}.', [
+                    'device' => $device->name,
+                    'time' => $this->clock->now()->setTimestamp($device->lastSeenAt)->format('Y-m-d H:i'),
+                ])
             );
         }
         return $raised;
@@ -112,11 +114,10 @@ class AlertEvaluator
             $raised += $this->raise(
                 AlertType::LimitReached,
                 "limit:{$command->userId}:{$limitId}:{$date}",
-                sprintf(
-                    '%s used up the time limit "%s" today.',
-                    $command->userId,
-                    $command->result->limitNames[$limitId] ?? $limitId
-                )
+                $this->preferences->t('{name} used up the time limit "{limit}" today.', [
+                    'name' => $command->userId,
+                    'limit' => $command->result->limitNames[$limitId] ?? $limitId,
+                ])
             );
         }
         return $raised;
@@ -149,10 +150,9 @@ class AlertEvaluator
         return $this->raise(
             AlertType::UnclassifiedSpike,
             $key,
-            sprintf(
-                '%s spent %d minutes or more today on windows no activity matches. Check the dashboard for new apps.',
-                $command->userId,
-                $minutes
+            $this->preferences->t(
+                '{name} spent {minutes} minutes or more today on windows no activity matches. Check the dashboard for new apps.',
+                ['name' => $command->userId, 'minutes' => $minutes]
             )
         );
     }
