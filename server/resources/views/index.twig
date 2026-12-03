@@ -84,7 +84,10 @@
                     {% endif %}
                     {% for budget in dashboard.children[user.id].budgets %}
                         {% if budget.locked %}
-                            <li class="attention-locked"><strong>{{ user.id }}</strong>'s <em>{{ budget.name }}</em> limit is locked.</li>
+                            <li class="attention-locked attention-row" data-dismiss-key="{{ user.id }}|limit {{ budget.name }}">
+                                <span><strong>{{ user.id }}</strong>'s <em>{{ budget.name }}</em> limit is locked.</span>
+                                <button type="button" class="attention-dismiss" hidden aria-label="Hide the locked {{ budget.name }} limit of {{ user.id }} for today">Dismiss</button>
+                            </li>
                         {% endif %}
                     {% endfor %}
                 {% endfor %}
