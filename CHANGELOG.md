@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Settings
+- `APP_TIMEZONE` (for example `America/Santiago`) sets the time zone of the whole console: the times
+  shown, the start of "today" for the daily limits and the weekly report. Until it is set the times
+  are in UTC. Set it in `wyt.env` (`wyt-deploy --set APP_TIMEZONE=America/Santiago`) and restart.
+
 ## 0.1.11
 
 ### Fixes
