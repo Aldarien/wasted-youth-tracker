@@ -89,3 +89,39 @@ test('a child page remembers its tab apart from the console', () => {
   assert.equal(store.get('wyt.tab'), 'rules-panel');
   assert.equal(store.get('wyt.tab/children/kevin'), 'sites-panel');
 });
+
+function attentionPage() {
+  const store = new Map();
+  const mkRow = (key) => {
+    const button = { hidden: true, listeners: {}, addEventListener(n, fn) { this.listeners[n] = fn; } };
+    return { dataset: { dismissKey: key }, hidden: false, button, querySelector: () => button };
+  };
+  const rows = [mkRow('kevin|Chrome'), mkRow('kevin|limit Total')];
+  const section = { hidden: false, querySelectorAll: () => rows.filter((r) => !r.hidden) };
+  const document = {
+    querySelectorAll: (s) => (s === '.attention-row' ? rows : []),
+    querySelector: (s) => (s === '.needs-attention' ? section : null),
+  };
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const context = { document, localStorage };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  return { context, rows, section, store };
+}
+
+test('every needs-attention line gets a Dismiss and hides itself', () => {
+  const { context, rows } = attentionPage();
+  context.setup();
+  assert.deepEqual(rows.map((r) => r.button.hidden), [false, false]);
+  rows[1].button.listeners.click();
+  assert.deepEqual(rows.map((r) => r.hidden), [false, true]);
+});
+
+test('dismissing a second line keeps the first one hidden, and the card goes with the last', () => {
+  const { context, rows, section, store } = attentionPage();
+  context.setup();
+  rows[0].button.listeners.click();
+  rows[1].button.listeners.click();
+  assert.equal(Object.keys(JSON.parse(store.get('wyt.dismissedAttention'))).length, 2);
+  assert.equal(section.hidden, true);
+});

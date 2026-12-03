@@ -58,7 +58,12 @@ function setupAttentionDismiss() {
     button.hidden = false;
     button.addEventListener("click", function() {
       row.hidden = true;
-      stored = { [key]: 1 };
+      stored[key] = 1; // keep the other lines hidden today
+      Object.keys(stored).forEach(function(k) {
+        if (k.slice(-11) !== "@" + today) {
+          delete stored[k]; // an earlier day
+        }
+      });
       try {
         localStorage.setItem(DISMISS_KEY, JSON.stringify(stored));
       } catch (e) {
