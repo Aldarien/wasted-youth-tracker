@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.10
+
 ### Server console
 - The Activities panel is simpler: one card per activity, each pattern on one line, rename and delete
   folded away, and "Counts against" are switches that show whether the activity counts against each

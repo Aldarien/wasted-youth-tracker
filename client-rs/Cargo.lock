@@ -1425,7 +1425,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "wyt-core"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-devclient"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "ed25519-dalek",
  "serde_json",
@@ -1447,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-helper"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "embed-resource",
  "windows",
@@ -1457,7 +1457,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-installer"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "tempfile",
  "wyt-service",
@@ -1465,7 +1465,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-ipc"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "proptest",
  "serde",
@@ -1474,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-mockserver"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -1484,7 +1484,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-platform"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "windows",
  "wyt-core",
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-service"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -1512,7 +1512,7 @@ dependencies = [
 
 [[package]]
 name = "wyt-setup"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "embed-resource",
  "tempfile",
