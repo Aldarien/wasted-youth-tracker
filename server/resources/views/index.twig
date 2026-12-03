@@ -380,7 +380,7 @@
         <p class="help-text">An <em>activity</em> is a bucket (e.g., <code>Games</code>). A <em>window-title pattern</em> is a regular expression that puts window titles into that bucket.
             Lower priority numbers are checked first; the "Everything else" activity catches everything else. Example pattern: <code>minecraft|steam|epic</code>.
             After adding an activity, assign it to a child's time limit so its activity counts against the limit.</p>
-        <h3>Activities and window-window-title patterns</h3>
+        <h3>Activities and their patterns</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
                 <input type="text" name="className" required placeholder="New activity name" aria-label="New activity name">{{ ui.tip("An activity is a bucket such as Games. Add patterns to it, then choose which time limits it counts against.") }}
@@ -389,74 +389,77 @@
             {% if classes %}
                 <section class="app-group-cards">
                 {% for class in classes %}
-                    <div class="app-group-card {{ class.id == 1 ? 'default-group' : '' }}">
+                    {% set isDefault = class.id == 1 %}
+                    <article class="app-group-card {{ isDefault ? 'default-group' : '' }}">
                         <header>
-                            {% if class.id == 1 %}
-                                <h4>Everything else</h4>
-                            {% else %}
-                                <h4>{{ class.name }}</h4>
-                                <form method="post" class="form-inline">{{ csrf_field() }}
-                                    <input type="hidden" name="classId" value="{{ class.id }}">
-                                    <input type="text" name="className" value="{{ class.name }}" required>
-                                    <input type="submit" name="renameClass" value="Rename">
-                                    <input type="submit" name="removeClass" value="Delete"
-                                        onclick="return submitWithUiState(this, 'Delete activity {{ class.name }}?');">
-                                </form>
+                            <h4>{{ isDefault ? 'Everything else' : class.name }}</h4>
+                            {% if not isDefault %}
+                                <details class="card-menu">
+                                    <summary>Rename or delete</summary>
+                                    <form method="post" class="form-inline">{{ csrf_field() }}
+                                        <input type="hidden" name="classId" value="{{ class.id }}">
+                                        <input type="text" name="className" value="{{ class.name }}" required aria-label="Name of the activity">
+                                        <input type="submit" name="renameClass" value="Rename">
+                                        <input type="submit" name="removeClass" value="Delete" class="quiet-danger"
+                                            onclick="return submitWithUiState(this, 'Delete activity {{ class.name|e('js') }}?');">
+                                    </form>
+                                </details>
                             {% endif %}
                         </header>
 
-                        {% if class.id == 1 %}
-                            <p class="help-text"><strong>Everything else</strong> is not a list you fill in. It automatically holds every window that matches no activity pattern: a game or program you have not sorted yet, or a site nobody named. Under <em>Counts against which time limits</em> you choose whether that unsorted use still counts: <em>Count it</em> means it uses up that limit (the safe choice for the Total limit), <em>Stop counting</em> means it is free.{{ ui.tip("Windows you have not put into an activity are shown under Top unclassified window titles on the Dashboard. Create an activity for them to count them separately.") }}</p>
+                        {% if isDefault %}
+                            <p class="card-note">Everything that no activity matches: programs and sites you have not sorted yet.{{ ui.tip("This is not a list you fill in. Under Counts against, choose whether that unsorted use still uses up a time limit. Leave it on for the Total limit, which is the safe choice. Unsorted windows are listed under Apps not sorted yet on the Dashboard.") }}</p>
                         {% else %}
-                            <table class="config-table compact">
-                                <thead>
-                                    <tr><th>Priority</th><th>Pattern</th><th></th></tr>
-                                </thead>
-                                <tbody>
+                            <div class="pattern-list">
                                 {% for classification in classifications[class.id] %}
-                                    <tr>
-                                        <td>{{ classification.priority }}</td>
-                                        <td><code>{{ classification.regex }}</code></td>
-                                        <td>
-                                            <form method="post" class="form-inline">{{ csrf_field() }}
-                                                <input type="hidden" name="classificationId" value="{{ classification.id }}">
-                                                <input type="number" name="priority" value="{{ classification.priority }}" required>
-                                                <input type="text" name="regex" value="{{ classification.regex }}" required>
-                                                <input type="submit" name="changeClassification" value="Save">
-                                                <input type="submit" name="removeClassification" value="Delete">
-                                            </form>
-                                        </td>
-                                    </tr>
+                                    <form method="post" class="pattern-row">{{ csrf_field() }}
+                                        <input type="hidden" name="classificationId" value="{{ classification.id }}">
+                                        <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="Priority" title="Priority: lower numbers are checked first">
+                                        <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="Window-title pattern">
+                                        <input type="submit" name="changeClassification" value="Save">
+                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="Delete this pattern" title="Delete this pattern">
+                                    </form>
                                 {% else %}
-                                    <tr>
-                                        <td colspan="3">No patterns yet.</td>
-                                    </tr>
+                                    <p class="card-note">No patterns yet, so nothing is counted as {{ class.name }}.</p>
                                 {% endfor %}
-                                </tbody>
-                            </table>
-                            <form method="post" class="inline-form">{{ csrf_field() }}
-                                <input type="hidden" name="classId" value="{{ class.id }}">
-                                <input type="number" name="priority" required placeholder="priority" aria-label="Priority">{{ ui.tip("Lower numbers are checked first. The first pattern that matches a window title decides its activity.") }}
-                                <input type="text" name="regex" required placeholder="window-title pattern (regex)" aria-label="Window-title pattern">{{ ui.tip("A regular expression matched against window titles, for example minecraft|steam|epic. Not case sensitive.") }}
-                                <input type="submit" name="addClassification" value="Add pattern">
-                            </form>
+                                <form method="post" class="pattern-row pattern-add">{{ csrf_field() }}
+                                    <input type="hidden" name="classId" value="{{ class.id }}">
+                                    <input type="number" name="priority" required placeholder="1" aria-label="Priority" title="Priority: lower numbers are checked first">
+                                    <input type="text" name="regex" required placeholder="New pattern, e.g. minecraft|steam" aria-label="New window-title pattern">
+                                    <input type="submit" name="addClassification" value="Add pattern">
+                                </form>
+                            </div>
                         {% endif %}
 
-                        <div class="mapping-list">
-                            <strong>Counts against which time limits</strong>{{ ui.tip("Each line is one time limit of one child. Count it: time spent in this activity is taken from that limit. Stop counting: it is not.") }}
-                            {% for mappingUser in users %}
-                                {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
-                                    <form method="post" class="form-inline">{{ csrf_field() }}
-                                        <input type="hidden" name="classId" value="{{ class.id }}">
-                                        <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
-                                        <span class="mapping-target">{{ mappingUser.id }}: {{ mappingLimit.name }}</span>
-                                        <input type="submit" name="addMapping" value="Count it">
-                                        <input type="submit" name="removeMapping" value="Stop counting">
-                                    </form>
+                        <div class="counts-against">
+                            <span class="counts-title">Counts against{{ ui.tip("Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.") }}</span>
+                            <div class="count-switches">
+                                {% for mappingUser in users %}
+                                    {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
+                                        {% set counted = mappingLimitId in (mappings[class.id] ?? []) %}
+                                        {% if counted and mappingUser.totalLimitId == mappingLimitId %}
+                                            <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
+                                                title="The Total limit of {{ mappingUser.id }} always counts this. It cannot be switched off.">
+                                                <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                                                <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
+                                            </span></span>
+                                        {% else %}
+                                        <form method="post" class="count-switch">{{ csrf_field() }}
+                                            <input type="hidden" name="classId" value="{{ class.id }}">
+                                            <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
+                                            <button type="submit" name="{{ counted ? 'removeMapping' : 'addMapping' }}" value="1" role="switch"
+                                                aria-checked="{{ counted ? 'true' : 'false' }}" class="switch-button{{ counted ? ' on' : '' }}"
+                                                title="{{ counted ? 'Counts against ' ~ mappingLimit.name ~ ' of ' ~ mappingUser.id ~ '. Click to stop counting.' : 'Does not count against ' ~ mappingLimit.name ~ ' of ' ~ mappingUser.id ~ '. Click to count it.' }}">
+                                                <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                                                <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                    {% endfor %}
                                 {% endfor %}
-                            {% endfor %}
+                            </div>
                         </div>
-                    </div>
+                    </article>
                 {% endfor %}
                 </section>
             {% else %}
