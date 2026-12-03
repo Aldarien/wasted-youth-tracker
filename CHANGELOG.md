@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.13
+
 ### Site filter
 - A blocked site no longer loads at all. The service runs a small local proxy (127.0.0.1:17180) and
   sets the browsers to use it (Chrome, Edge, Brave, Chromium by machine policy; Firefox and its
