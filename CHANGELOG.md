@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixes
+- Renaming a child to the same name in another letter case (or accents) was refused with a bare
+  400 because the database treats them as the same name. It now works, and a refused rename says why.
+- The "limit is locked" lines of Needs attention can be dismissed for the day, like the others;
+  dismissing a second line no longer brings the first back.
+
+### Server console
+- The buttons of the Windows account rows are compact; only the main action is filled.
+
 ### Deployment
 - `wyt-deploy` can pull the image or restart the application units on their own, with no file
   changes: `u` and `r` in the screen, or `--pull` and `--restart` on the command line. They use the
