@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Service;
 use Zieren\WYT\Application\Query\DashboardQueryService;
 use Zieren\WYT\Application\ViewModel\AdminPageView;
 use Zieren\WYT\Domain\Entity\User;
+use Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ClassRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
@@ -17,7 +18,8 @@ class AdminViewService
         private readonly ClassRepositoryInterface $classRepository,
         private readonly ClassificationRepositoryInterface $classificationRepository,
         private readonly ConfigRepositoryInterface $configRepository,
-        private readonly DashboardQueryService $dashboardQueryService
+        private readonly DashboardQueryService $dashboardQueryService,
+        private readonly ClassLimitMappingRepositoryInterface $mappingRepository
     ) {
     }
 
@@ -30,6 +32,11 @@ class AdminViewService
         $userConfig = $this->configRepository->findAllUserConfigs();
         $limits = $this->configRepository->findAllLimitConfigsForUsers($userIds);
 
+        $mappings = [];
+        foreach ($classes as $class) {
+            $mappings[$class->id] = array_map('intval', $this->mappingRepository->findLimitIdsByClass($class->id));
+        }
+
         return new AdminPageView(
             $users,
             $classes,
@@ -37,7 +44,8 @@ class AdminViewService
             $this->configRepository->getGlobalConfig(),
             $userConfig,
             $limits,
-            $this->dashboardQueryService->getView($users)
+            $this->dashboardQueryService->getView($users),
+            $mappings
         );
     }
 }
