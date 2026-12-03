@@ -11,6 +11,8 @@ pub mod address_match;
 pub mod dialog;
 pub mod format;
 #[cfg(windows)]
+pub mod toast;
+#[cfg(windows)]
 pub mod win;
 
 use std::io::{Read, Write};
@@ -102,6 +104,20 @@ pub trait Ui {
     fn show_warning(&mut self, rows: &[LimitRow]) -> Result<(), String>;
     fn show_time_up(&mut self, rows: &[LimitRow], message: Option<&str>) -> Result<(), String>;
     fn show_status(&mut self, rows: &[StatusRow]) -> Result<(), String>;
+    /// "This is blocked here and will be closed" (`ShowBlocked`). The default is a time-up message.
+    fn show_blocked(&mut self, titles: &[String]) -> Result<(), String> {
+        self.show_time_up(
+            &[],
+            Some(&format!(
+                "This is blocked here and will be closed:
+{}",
+                titles.join(
+                    "
+"
+                )
+            )),
+        )
+    }
     fn show_error(&mut self, text: &str) -> Result<(), String>;
     /// Switch error windows on or off (`ShowErrors`; P3-9.5).
     fn set_show_errors(&mut self, enabled: bool);
@@ -197,6 +213,7 @@ fn execute(ui: &mut dyn Ui, msg: &ServiceMessage) -> Option<HelperMessage> {
         ServiceMessage::ShowWarning { rows } => ui.show_warning(rows),
         ServiceMessage::ShowTimeUp { rows, message } => ui.show_time_up(rows, message.as_deref()),
         ServiceMessage::ShowStatus { rows } => ui.show_status(rows),
+        ServiceMessage::ShowBlocked { titles } => ui.show_blocked(titles),
         ServiceMessage::ShowError { text } => ui.show_error(text),
         ServiceMessage::ShowErrors { enabled } => {
             ui.set_show_errors(*enabled);

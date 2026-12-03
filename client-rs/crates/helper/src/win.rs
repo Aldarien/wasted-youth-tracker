@@ -88,6 +88,10 @@ impl Surface for Win32Surface {
             self.wake();
         }
     }
+
+    fn notify(&mut self, title: &str, text: &str) -> Result<(), String> {
+        crate::toast::show(title, text)
+    }
 }
 
 fn ui_thread(rx: &Receiver<Cmd>, ready: &Sender<Result<u32, String>>) {

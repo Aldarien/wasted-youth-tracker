@@ -132,6 +132,54 @@ pub fn time_up_spec(rows: &[LimitRow], message: Option<&str>) -> DialogSpec {
     }
 }
 
+/// Windows of blocked sites or programs, announced when a notification cannot be shown. The
+/// message is one line and the titles are a list of their own: a message with line breaks does not
+/// fit its label and was cut off.
+pub fn blocked_spec(titles: &[String]) -> DialogSpec {
+    DialogSpec {
+        kind: DialogKind::TimeUp,
+        title: title("Blocked"),
+        message: Some("This is blocked here and will be closed:".to_owned()),
+        body: titles.join("\n"),
+        visible_lines: titles.len().clamp(1, 6),
+        always_on_top: true,
+        placement: Placement::TopCenter,
+        activate: false,
+        wide: true,
+        extra_button: None,
+    }
+}
+
+/// The XML of a Windows notification with a title and a line of text.
+pub fn toast_xml(title: &str, text: &str) -> String {
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    format!(
+        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+        esc(title),
+        esc(text)
+    )
+}
+
+/// The text of the notification for blocked windows: what is blocked, one title per line.
+pub fn blocked_text(titles: &[String]) -> String {
+    let shown: Vec<String> = titles
+        .iter()
+        .take(3)
+        .map(|t| t.chars().take(80).collect())
+        .collect();
+    let more = titles.len().saturating_sub(shown.len());
+    let mut text = format!("{} will be closed.", shown.join(", "));
+    if more > 0 {
+        text.push_str(&format!(" And {more} more."));
+    }
+    text
+}
+
 /// The session will end soon: the message, and (when the parent can be asked) a button for it.
 pub fn ending_spec(message: &str, can_ask: bool) -> DialogSpec {
     DialogSpec {
@@ -186,6 +234,11 @@ pub fn error_spec(text: &str) -> DialogSpec {
 pub trait Surface {
     fn show(&mut self, spec: &DialogSpec) -> Result<(), String>;
     fn destroy(&mut self, kind: DialogKind);
+    /// A system notification with a title and a line of text. Surfaces that cannot show one say
+    /// so, and the caller uses a window instead.
+    fn notify(&mut self, _title: &str, _text: &str) -> Result<(), String> {
+        Err("this surface has no notifications".into())
+    }
 }
 
 /// Plays a sound without blocking the pipe loop.
@@ -286,6 +339,20 @@ impl<S: Surface, P: Sounder, C: WindowCloser + ProcessKiller> Ui for GuiUi<S, P,
         Ok(())
     }
 
+    /// A system notification, which is what the child expects and can read; a window (with the
+    /// beeps) only when Windows would not show one.
+    fn show_blocked(&mut self, titles: &[String]) -> Result<(), String> {
+        match self.surface.notify("Blocked here", &blocked_text(titles)) {
+            Ok(()) => Ok(()),
+            Err(why) => {
+                (self.log)(&format!("no notification ({why}): showing a window"));
+                self.surface.show(&blocked_spec(titles))?;
+                self.sounder.play(Sound::TimeUp);
+                Ok(())
+            }
+        }
+    }
+
     fn list_windows(&mut self) -> Result<crate::Snapshot, String> {
         self.observer.snapshot()
     }
@@ -344,6 +411,14 @@ mod tests {
         }
         fn destroy(&mut self, k: DialogKind) {
             self.push(format!("destroy {k:?}"));
+        }
+        /// Notifications work, except for a text that says otherwise (to test the fallback).
+        fn notify(&mut self, title: &str, text: &str) -> Result<(), String> {
+            if text.contains("NO-TOAST") {
+                return Err("refused".into());
+            }
+            self.push(format!("notify {title}: {text}"));
+            Ok(())
         }
     }
     impl Sounder for Rec {
@@ -493,6 +568,52 @@ mod tests {
         u.set_show_errors(false);
         u.show_error("b").unwrap();
         assert_eq!(rec.all(), ["show Error", "sound Error"]);
+    }
+
+    #[test]
+    fn blocked_windows_are_announced_by_a_notification_without_a_window_or_beeps() {
+        let (mut u, rec, _) = ui(false, FakeDesktop::new());
+        u.show_blocked(&["What does tbtyi mean? - LibreWolf".to_owned()])
+            .unwrap();
+        assert_eq!(
+            rec.all(),
+            vec!["notify Blocked here: What does tbtyi mean? - LibreWolf will be closed."]
+        );
+    }
+
+    #[test]
+    fn without_a_notification_blocked_windows_get_a_readable_window_and_a_log_line() {
+        let (mut u, rec, logs) = ui(false, FakeDesktop::new());
+        u.show_blocked(&["NO-TOAST page".to_owned()]).unwrap();
+        assert_eq!(rec.all(), vec!["show TimeUp", "sound TimeUp"]);
+        assert!(logs.lock().unwrap()[0].contains("refused"));
+    }
+
+    #[test]
+    fn the_blocked_window_has_its_own_title_a_one_line_message_and_the_titles_as_a_list() {
+        let spec = blocked_spec(&["One".to_owned(), "Two".to_owned()]);
+        assert!(spec.title.contains("Blocked"), "{}", spec.title);
+        assert!(!spec.message.as_deref().unwrap().contains('\n'));
+        assert_eq!(spec.body, "One\nTwo");
+        assert_eq!(spec.visible_lines, 2);
+        assert_eq!(blocked_spec(&[]).visible_lines, 1);
+        let many: Vec<String> = (0..20).map(|i| i.to_string()).collect();
+        assert_eq!(blocked_spec(&many).visible_lines, 6);
+    }
+
+    #[test]
+    fn the_notification_text_is_short_and_the_xml_is_escaped() {
+        let titles: Vec<String> = ["A", "B", "C", "D", "E"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        assert_eq!(blocked_text(&titles), "A, B, C will be closed. And 2 more.");
+        assert!(blocked_text(&["x".repeat(200)]).len() < 100);
+        let xml = toast_xml("a & b", "<c> \"d\"");
+        assert!(
+            xml.contains("a &amp; b") && xml.contains("&lt;c&gt; &quot;d&quot;"),
+            "{xml}"
+        );
     }
 
     #[test]

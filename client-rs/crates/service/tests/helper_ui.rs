@@ -350,7 +350,8 @@ fn blocked_messages_on(
 fn a_path_rule_blocks_the_page_the_helper_read() {
     let got = blocked_messages("https://www.youtube.com/shorts/abc?feature=share", 0);
     assert!(
-        got.iter().any(|m| matches!(m, ServiceMessage::ShowTimeUp { message: Some(t), .. } if t.contains("blocked"))),
+        got.iter()
+            .any(|m| matches!(m, ServiceMessage::ShowBlocked { titles } if !titles.is_empty())),
         "{got:?}"
     );
     assert!(got

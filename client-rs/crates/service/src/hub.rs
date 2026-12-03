@@ -118,12 +118,8 @@ pub fn message_for(action: &Action) -> Option<ServiceMessage> {
         }),
         // Enforcement is disabled: the would-be action is shown in the debug window (CB-092/093).
         Action::Skipped(text) => Some(ServiceMessage::ShowError { text: text.clone() }),
-        Action::Blocked(titles) => Some(ServiceMessage::ShowTimeUp {
-            rows: Vec::new(),
-            message: Some(format!(
-                "This is blocked here and will be closed:\n{}",
-                titles.join("\n")
-            )),
+        Action::Blocked(titles) => Some(ServiceMessage::ShowBlocked {
+            titles: titles.clone(),
         }),
         Action::EndingSoon { kind, seconds } => Some(ServiceMessage::ShowEnding {
             message: format!(

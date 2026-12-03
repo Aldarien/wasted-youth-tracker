@@ -56,6 +56,11 @@ pub enum ServiceMessage {
         rows: Vec<LimitRow>,
         message: Option<String>,
     },
+    /// These windows are blocked here and will be closed: a notification (or, when that is not
+    /// possible, a window) for the child.
+    ShowBlocked {
+        titles: Vec<String>,
+    },
     ShowStatus {
         rows: Vec<StatusRow>,
     },
