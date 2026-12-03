@@ -1556,6 +1556,16 @@ label,
   font-size: 13px;
   white-space: nowrap;
 }
+.history-day {
+  margin: 18px 0 4px;
+}
+.feed-row.history-row {
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+}
+.history-pages {
+  display: flex;
+  gap: 16px;
+}
 .feed-meta .activity-class {
   padding: 2px 10px;
   border-radius: 999px;
@@ -1632,7 +1642,8 @@ label,
   cursor: pointer;
 }
 @media (max-width: 640px) {
-  .feed-row { grid-template-columns: 3.5rem minmax(0, 1fr); }
+  .feed-row,
+  .feed-row.history-row { grid-template-columns: 3.5rem minmax(0, 1fr); }
   .feed-meta, .feed-sort { grid-column: 2; justify-self: start; }
 }
 

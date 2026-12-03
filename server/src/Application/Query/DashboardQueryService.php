@@ -112,6 +112,7 @@ class DashboardQueryService
                     'class' => $row[2],
                     'title' => $row[3],
                     'site' => $row[4],
+                    'device' => $row[5] ?? null,
                 ];
             }
 
