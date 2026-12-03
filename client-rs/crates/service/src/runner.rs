@@ -739,6 +739,14 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             on_return: resp.enforcement.on_return,
             total_limit_id: resp.enforcement.total_limit_id,
         };
+        if first_config || st.enforcer.policy() != policy {
+            log::info!(
+                "end of time for {sid}: time up {:?}, signing in again {:?}, total limit {:?}",
+                policy.time_up,
+                policy.on_return,
+                policy.total_limit_id
+            );
+        }
         if timing_changed {
             // The state machine bakes these in; rebuilding it drops pending doom timers, which
             // restart with the next sample. Settings change rarely, so this is acceptable.
