@@ -57,8 +57,17 @@ class UserManagementService implements UserManagementServiceInterface
             if ($this->userRepository->findById($id) === null) {
                 throw new \InvalidArgumentException("Unknown child: $id");
             }
-            if ($this->userRepository->findById($newId) !== null) {
-                throw new \InvalidArgumentException("There is already a child called $newId.");
+            $existing = $this->userRepository->findById($newId);
+            if ($existing !== null && $existing->id !== $id) {
+                throw new \InvalidArgumentException("There is already a child called {$existing->id}.");
+            }
+            if ($existing !== null) {
+                // Only the letter case or accents change: the database sees the same name, so go through a
+                // temporary one instead of adding a second row for it.
+                $temporary = '~rename-' . bin2hex(random_bytes(6));
+                $this->userRepository->rename($id, $temporary);
+                $this->userRepository->rename($temporary, $newId);
+                return;
             }
             $this->userRepository->rename($id, $newId);
         });

@@ -53,6 +53,25 @@ final class RenameChildTest extends WebTestCase
         $this->assertEmpty($limits->findByUser('kevin'));
     }
 
+    public function testOnlyTheLetterCaseCanChange(): void
+    {
+        $this->post(['addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'block', 'rulePattern' => 'tiktok.com']);
+
+        $response = $this->post(['renameUser' => '1', 'userId' => 'kevin', 'newName' => 'Kevin']);
+
+        $this->assertSame(303, $response->getStatusCode());
+        $html = (string) $this->get('/children/Kevin')->getBody();
+        $this->assertStringContainsString('<h1>Kevin</h1>', $html);
+        $this->assertStringContainsString('tiktok.com', $html);
+    }
+
+    public function testARefusalSaysWhy(): void
+    {
+        $response = $this->post(['renameUser' => '1', 'userId' => 'kevin', 'newName' => 'LENA']);
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertStringContainsString('already a child called lena', (string) $response->getBody());
+    }
+
     public function testANameInUseOrAnInvalidOneIsRefused(): void
     {
         $this->assertSame(400, $this->post(['renameUser' => '1', 'userId' => 'kevin', 'newName' => 'lena'])->getStatusCode());
