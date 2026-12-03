@@ -76,6 +76,26 @@ final class DeviceAuthTest extends WebTestCase
         $this->assertNotNull($stored?->lastSeenAt);
     }
 
+    public function testTheReportedClientVersionIsStoredAndUpdated(): void
+    {
+        $stored = fn (): ?string => $this->app->getContainer()?->get(DeviceRepositoryInterface::class)->findById((int) $this->device->deviceId)?->clientVersion;
+        $send = fn (?string $version) => $this->app->handle(
+            $version === null
+                ? $this->device->request('GET', '/v1/config?sid=S-1-5-21-1-2-3-1001')
+                : $this->device->request('GET', '/v1/config?sid=S-1-5-21-1-2-3-1001')->withHeader('X-WYT-Client-Version', $version)
+        );
+
+        $this->assertNull($stored());
+        $this->assertSame(200, $send('0.1.9')->getStatusCode());
+        $this->assertSame('0.1.9', $stored());
+        $send('0.1.10');
+        $this->assertSame('0.1.10', $stored(), 'an upgrade shows');
+        $send('rubbish; DROP TABLE');
+        $this->assertSame('0.1.10', $stored(), 'a malformed value is ignored');
+        $send(null);
+        $this->assertSame('0.1.10', $stored(), 'a client that does not report keeps the last version');
+    }
+
     public function testSignedRxRequestUsesTheDevicesDefaultChild(): void
     {
         $response = $this->app->handle($this->device->request('POST', '/v1/rx', $this->rxBody()));

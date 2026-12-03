@@ -22,6 +22,7 @@ use Zieren\WYT\Domain\Security\SignatureVerifierInterface;
 final class DeviceAuthMiddleware implements MiddlewareInterface
 {
     public const DEVICE_ATTRIBUTE = 'device';
+    public const HEADER_VERSION = 'X-WYT-Client-Version';
 
     public function __construct(
         private readonly DeviceRepositoryInterface $devices,
@@ -46,7 +47,13 @@ final class DeviceAuthMiddleware implements MiddlewareInterface
             return ApiError::fromSignature(new Response(), $exception);
         }
 
-        $this->devices->touch($device->id, $this->clock->now()->getTimestamp());
+        // The version is a plain dotted number; anything else is ignored (it is not part of the signature).
+        $reported = trim($request->getHeaderLine(self::HEADER_VERSION));
+        $this->devices->touch(
+            $device->id,
+            $this->clock->now()->getTimestamp(),
+            preg_match('/^\d{1,5}(?:\.\d{1,5}){1,3}$/', $reported) === 1 ? $reported : null
+        );
         return $handler->handle($request->withAttribute(self::DEVICE_ATTRIBUTE, $device));
     }
 

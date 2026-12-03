@@ -1901,3 +1901,20 @@ label,
     border-radius: 9px;
   }
 }
+
+/* Devices list: the client version, and a flag when the installer on offer is newer. */
+.client-version {
+  white-space: nowrap;
+}
+.outdated-flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1px solid #e0b050;
+  border-radius: 999px;
+  background: #fff6e0;
+  color: #7a5200;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: help;
+}

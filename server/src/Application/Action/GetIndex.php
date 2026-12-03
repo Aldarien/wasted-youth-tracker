@@ -86,8 +86,10 @@ class GetIndex
     private function deviceViews(): array
     {
         $views = [];
+        $latest = $this->clientPackages?->latest()?->version; // the installer on offer, to flag older clients
         foreach ($this->devices?->all() ?? [] as $device) {
             $view = DeviceView::fromDevice($device)->toArray();
+            $view['outdated'] = $device->isOlderThan($latest);
             $view['uninstalled'] = $device->isRevoked() && $device->id !== null
                 && $this->uninstallCodes?->find($device->id)?->usedAt !== null;
             $view['accounts'] = array_map(
