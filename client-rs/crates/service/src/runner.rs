@@ -283,6 +283,9 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     states: BTreeMap<String, AccountState<C>>,
     /// Accounts whose missing or failed helper was already logged (cleared on the next success).
     enum_warned: std::collections::BTreeSet<String>,
+    /// Browser sites already logged with their verdict, so the journal shows each once (diagnosis
+    /// of "a site is not recognised or not blocked"); capped.
+    sites_logged: std::cell::RefCell<std::collections::BTreeSet<String>>,
     next_sample_at: i64,
     /// `last_error` of the offline queue batches.
     last_error: String,
@@ -329,6 +332,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             base_config: Config::default(),
             states: BTreeMap::new(),
             enum_warned: std::collections::BTreeSet::new(),
+            sites_logged: std::cell::RefCell::new(std::collections::BTreeSet::new()),
             next_sample_at: now,
             last_error: String::new(),
             last_step: now,
@@ -624,6 +628,12 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     }
 
     fn apply_config(&mut self, sid: &str, resp: &ConfigResponse) {
+        // The first configuration of an account is always logged, even without rules, so the log
+        // shows that the rules (or their absence) reached the client.
+        let first_config = self
+            .sites_logged
+            .borrow_mut()
+            .insert(format!("access|{sid}"));
         let disable = self.base_config.disable_enforcement;
         let clock = self.clock.clone();
         let Some(st) = self.states.get_mut(sid) else {
@@ -647,6 +657,19 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         );
         let interval_changed = fresh.sample_interval_seconds != st.config.sample_interval_seconds;
         st.config = fresh;
+        if first_config || st.access != resp.access {
+            let a = &resp.access;
+            log::info!(
+                "access rules of {sid}: block sites {:?}, allow sites {:?}, block programs {:?}, \
+                 allow programs {:?}, only allowed sites {}, only allowed programs {}",
+                a.block_sites,
+                a.allow_sites,
+                a.block_apps,
+                a.allow_apps,
+                a.only_allowed_sites,
+                a.only_allowed_apps
+            );
+        }
         st.access = resp.access.clone();
         if let Some(until) = resp.access.expires_at {
             // Fetch again when the first temporary exception ends, so it stops on time.
@@ -835,7 +858,22 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         let mut blocked = Vec::new();
         for w in windows {
             let (host, path) = self.site_of(&w);
-            match access.verdict(&w.process, host.as_deref(), path.as_deref()) {
+            let verdict = access.verdict(&w.process, host.as_deref(), path.as_deref());
+            if wyt_platform::is_browser_process(&w.process) {
+                // Host only, never the page path: the log is for diagnosis, not for watching.
+                let key = format!("{}|{:?}|{:?}", w.process, host, verdict);
+                let mut seen = self.sites_logged.borrow_mut();
+                if seen.len() < 500 && seen.insert(key) {
+                    log::info!(
+                        "browser window of {}: site {:?} ({}) -> {:?}",
+                        w.process,
+                        host,
+                        if host.is_some() { "known" } else { "not read" },
+                        verdict
+                    );
+                }
+            }
+            match verdict {
                 Verdict::Blocked => blocked.push(w),
                 Verdict::Allowed => counted.push(w),
                 Verdict::Neutral => {
