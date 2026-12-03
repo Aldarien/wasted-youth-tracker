@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Server console
+- The Activities panel is simpler: one card per activity, each pattern on one line, rename and delete
+  folded away, and "Counts against" are switches that show whether the activity counts against each
+  limit (the Total limit is shown locked on: it always counts).
+
 ### Fixes
 - Deleting an activity failed when its history matched one of its own patterns (the database refused
   the delete). Its patterns are removed first, so the history falls back to the next best match or to
