@@ -168,6 +168,13 @@ class DatabaseInitializer
         ) === null) {
             $this->connection->rawQuery('ALTER TABLE devices ADD COLUMN client_version VARCHAR(32) DEFAULT NULL');
         }
+        // The version a parent approved for the PC to install by itself.
+        if ($this->connection->queryFirstRow(
+            'SELECT 1 FROM information_schema.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'devices\' AND COLUMN_NAME = \'update_version\''
+        ) === null) {
+            $this->connection->rawQuery('ALTER TABLE devices ADD COLUMN update_version VARCHAR(32) DEFAULT NULL');
+        }
         // One-time enrollment tokens: only the SHA-256 hash is stored; used_at burns the token.
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS enrollment_tokens ('

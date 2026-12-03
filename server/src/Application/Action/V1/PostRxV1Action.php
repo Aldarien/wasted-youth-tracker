@@ -6,6 +6,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Zieren\WYT\Application\Command\CommandBus;
 use Zieren\WYT\Application\Command\EvaluateAlertsCommand;
+use Zieren\WYT\Application\Service\ClientUpdateService;
 use Zieren\WYT\Application\Service\DeviceAccountService;
 use Zieren\WYT\Application\Service\RxBatchService;
 use Zieren\WYT\Application\Service\RxService;
@@ -30,7 +31,8 @@ class PostRxV1Action
         private readonly RxBatchService $batches,
         private readonly int $maxSkewSeconds = self::DEFAULT_MAX_SKEW_SECONDS,
         private readonly int $maxAgeSeconds = self::DEFAULT_MAX_AGE_SECONDS,
-        private readonly ?CommandBus $commandBus = null
+        private readonly ?CommandBus $commandBus = null,
+        private readonly ?ClientUpdateService $updates = null
     ) {
     }
 
@@ -102,6 +104,12 @@ class PostRxV1Action
         }
         if ($batch !== null) {
             $payload['batch'] = $batch;
+        }
+        // An update a parent approved for this PC (docs/api/v1.md section 4.6).
+        $running = trim($request->getHeaderLine(DeviceAuthMiddleware::HEADER_VERSION));
+        $update = $this->updates?->approvedPackage($device, $running === '' ? null : $running);
+        if ($update !== null) {
+            $payload['update'] = ['version' => $update->version, 'size' => $update->size, 'sha256' => $update->sha256];
         }
         $response->getBody()->write(json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         return $response->withHeader('Content-Type', 'application/json; charset=utf-8');

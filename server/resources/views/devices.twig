@@ -34,7 +34,14 @@
                 <td>{{ statusLabels[device.uninstalled ? 'uninstalled' : device.status] }}{% if device.status == 'pending' %}
                     <br><small>{{ t('Waiting for the PC: enter the token there. Cancel it if you do not need this device.') }}</small>{% endif %}</td>
                 <td class="client-version">{% if device.clientVersion %}{{ device.clientVersion }}{% if device.outdated %}
-                    <span class="outdated-flag" title="{{ t('The installer on offer here is version {version}. Install it on this PC to update.', {version: clientPackage.version}) }}">{{ t('Outdated') }}</span>{% endif %}{% else %}<span class="muted" title="{{ t('This PC has not reported its version yet; older clients never do.') }}">&ndash;</span>{% endif %}</td>
+                    <span class="outdated-flag" title="{{ t('The installer on offer here is version {version}.', {version: clientPackage.version}) }}">{{ t('Outdated') }}</span>{% endif %}{% if device.update == 'available' %}
+                    <form method="post" class="form-inline">{{ csrf_field() }}
+                        <input type="hidden" name="deviceId" value="{{ device.id }}">
+                        <input type="submit" name="approveUpdate" value="{{ t('Update to {version}', {version: device.updateVersion}) }}"
+                            title="{{ t('The PC downloads the installer from this server and installs it by itself the next time it reports.') }}">
+                    </form>{% elseif device.update == 'approved' %}
+                    <br><small class="update-approved">{{ t('Update to {version} approved: the PC installs it the next time it reports.', {version: device.updateVersion}) }}</small>{% elseif device.update == 'manual' %}
+                    <br><small class="update-manual">{{ t('Install the new version on this PC by hand this once; later ones can be done from here.') }}</small>{% endif %}{% else %}<span class="muted" title="{{ t('This PC has not reported its version yet; older clients never do.') }}">&ndash;</span>{% endif %}</td>
                 <td>{{ device.lastSeenAt ? device.lastSeenAt|date('Y-m-d H:i') : t('never') }}</td>
                 <td>
                     {% if device.status == 'active' %}

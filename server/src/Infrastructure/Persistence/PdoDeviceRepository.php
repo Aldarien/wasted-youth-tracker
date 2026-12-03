@@ -9,7 +9,7 @@ use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
 
 class PdoDeviceRepository implements DeviceRepositoryInterface
 {
-    private const COLUMNS = 'id, name, public_key, default_user_id, created_at, enrolled_at, last_seen_at, revoked_at, client_version';
+    private const COLUMNS = 'id, name, public_key, default_user_id, created_at, enrolled_at, last_seen_at, revoked_at, client_version, update_version';
 
     public function __construct(
         private readonly Connection $connection
@@ -27,6 +27,7 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
             'last_seen_at' => $device->lastSeenAt,
             'revoked_at' => $device->revokedAt,
             'client_version' => $device->clientVersion,
+            'update_version' => $device->updateVersion,
         ]);
         return new Device(
             $this->connection->insertId(),
@@ -37,7 +38,8 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
             $device->enrolledAt,
             $device->lastSeenAt,
             $device->revokedAt,
-            $device->clientVersion
+            $device->clientVersion,
+            $device->updateVersion
         );
     }
 
@@ -88,6 +90,11 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
         $this->connection->update('devices', $fields, 'id = %i', $id);
     }
 
+    public function approveUpdate(int $id, string $version): void
+    {
+        $this->connection->update('devices', ['update_version' => $version], 'id = %i', $id);
+    }
+
     public function clearDefaultUser(int $id): void
     {
         $this->connection->update('devices', ['default_user_id' => null], 'id = %i', $id);
@@ -110,7 +117,8 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
             $row['enrolled_at'] === null ? null : (int) $row['enrolled_at'],
             $row['last_seen_at'] === null ? null : (int) $row['last_seen_at'],
             $row['revoked_at'] === null ? null : (int) $row['revoked_at'],
-            $row['client_version'] === null ? null : (string) $row['client_version']
+            $row['client_version'] === null ? null : (string) $row['client_version'],
+            $row['update_version'] === null ? null : (string) $row['update_version']
         );
     }
 }

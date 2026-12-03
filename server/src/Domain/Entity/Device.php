@@ -25,7 +25,9 @@ final class Device
         public readonly ?int $lastSeenAt = null,
         public readonly ?int $revokedAt = null,
         /** The version the client last reported (X-WYT-Client-Version); null until it has. */
-        public readonly ?string $clientVersion = null
+        public readonly ?string $clientVersion = null,
+        /** The client version a parent approved for this PC to install by itself. */
+        public readonly ?string $updateVersion = null
     ) {
     }
 

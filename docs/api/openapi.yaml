@@ -89,6 +89,25 @@ paths:
         "413": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+  /client-package:
+    get:
+      tags: [client]
+      operationId: getClientPackage
+      summary: Download the installer a parent approved for this device
+      parameters:
+        - $ref: "#/components/parameters/Device"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: The MSI
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /uninstall:
     post:
       tags: [client]
@@ -178,6 +197,7 @@ components:
                 - not_found
                 - method_not_allowed
                 - key_already_enrolled
+                - no_update
                 - payload_too_large
                 - rate_limited
                 - internal_error
@@ -324,6 +344,14 @@ components:
         total_seconds: { type: integer }
         current_slot: { $ref: "#/components/schemas/Slot" }
         next_slot: { $ref: "#/components/schemas/Slot" }
+    ClientUpdate:
+      type: object
+      description: Present only when a parent approved a newer installer for this device.
+      required: [version, size, sha256]
+      properties:
+        version: { type: string }
+        size: { type: integer }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
     RxResponse:
       type: object
       required: [server_time, account, limits, windows]
@@ -344,3 +372,4 @@ components:
                 type: array
                 items: { type: integer }
         batch: { $ref: "#/components/schemas/RxBatchResult" }
+        update: { $ref: "#/components/schemas/ClientUpdate" }
