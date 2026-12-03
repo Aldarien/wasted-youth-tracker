@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixes
+- Websites are now recognised in Firefox and LibreWolf. Their address bar is a combo box for Windows,
+  not a text field, and the client only looked at text fields, so it never saw a site and block rules
+  by website never applied. (Chrome and Edge were not affected.) An address bar found by its exact id
+  is now preferred over a page field that merely has "address" in its name.
+
 ## 0.1.10
 
 ### Server console
