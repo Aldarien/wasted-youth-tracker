@@ -248,3 +248,35 @@ wyt-helper.exe --probe-address
 Click the browser window within five seconds. It prints every text field and combo box Windows reports for that
 window, with its name, id and value, and marks the one taken as the address bar. If none is marked,
 send those lines to the developer: they show how that browser (or its language) names the field.
+
+## The site filter (blocked sites never load)
+
+While the service runs it also runs a small web proxy on the PC (`127.0.0.1:17180`, reachable only
+from that PC) and tells the browsers to use it. A blocked site is refused before the page is
+fetched, so it never loads; the browser shows its own "proxy refused the connection" page (plain
+http sites show "This site is blocked"). Which rules apply is decided by the Windows account that
+runs the browser, so a parent signed in on the same PC is not filtered.
+
+Nothing has to be set up after the installation: the service writes the settings itself, and
+writes them again every minute (a browser update or a newly installed browser is covered within a
+minute). The settings are:
+
+* **Chrome, Edge, Brave, Chromium**: machine policies under
+  `HKLM\SOFTWARE\Policies\<browser>` (`ProxyMode`, `ProxyServer`, DNS over HTTPS off). The browser
+  shows "managed by your organization" and the child cannot change the proxy.
+* **Firefox, LibreWolf, Waterfox and similar**: a `distribution\policies.json` in the browser's
+  install folder (proxy locked, DNS over HTTPS off). Other entries in that file are kept.
+
+Limits to know about:
+
+* Only browsers that follow those settings are filtered. A browser that is not known, or one run
+  from a folder the child owns, is still caught by the slower address-bar check (a few seconds
+  after the page started loading).
+* Paths (`youtube.com/shorts`) can only be matched for plain http; for https the proxy sees the
+  host only, so the address-bar check still handles path rules.
+* A child with an administrator account can undo the settings. The child account should be a
+  standard one.
+* If the service stops normally the settings are removed again, so the PC is never left pointing
+  at a proxy that is not there. If it is killed they stay (safe side: no unfiltered browsing). To
+  take them away by hand, as administrator: `wyt-service.exe remove-filter`.
+* Debug mode (`disable-enforcement`) lets everything through the proxy.
