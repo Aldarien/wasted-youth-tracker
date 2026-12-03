@@ -17,21 +17,33 @@ const NAME_HINTS: [&str; 8] = [
     "url",      // some builds call it just "URL"
 ];
 
-pub fn is_address_bar(name: &str, automation_id: &str) -> bool {
+/// How sure the element is the address bar: 2 = the automation id of Firefox/LibreWolf (exact),
+/// 1 = a name that says "address" (a web page can have a field called "Email address", so an
+/// exact id always wins), 0 = not the address bar.
+pub fn rank(name: &str, automation_id: &str) -> u8 {
     let id = automation_id.to_lowercase();
-    if id == "urlbar-input" || id == "urlbar" {
-        return true;
+    if id == "urlbar-input" {
+        return 2;
+    }
+    if id == "urlbar" {
+        // The group around the field in Firefox: it has no value of its own.
+        return 0;
     }
     let name = name.to_lowercase();
     // "url" alone is too short to trust inside a longer name ("Curly braces"): it must be the whole name
     // or a word of it.
-    NAME_HINTS
+    let named = NAME_HINTS
         .iter()
         .filter(|h| **h != "url")
         .any(|h| name.contains(h))
         || name
             .split(|c: char| !c.is_alphanumeric())
-            .any(|w| w == "url")
+            .any(|w| w == "url");
+    u8::from(named)
+}
+
+pub fn is_address_bar(name: &str, automation_id: &str) -> bool {
+    rank(name, automation_id) > 0
 }
 
 #[cfg(test)]
@@ -57,6 +69,18 @@ mod tests {
         ));
         assert!(is_address_bar("Algo en otro idioma", "URLBAR-INPUT"));
         assert!(is_address_bar("Buscar o ingresar dirección", ""));
+    }
+
+    #[test]
+    fn an_exact_id_outranks_a_name_and_the_group_is_not_a_field() {
+        assert_eq!(
+            rank("Search with DuckDuckGo or enter address", "urlbar-input"),
+            2
+        );
+        assert_eq!(rank("Email address", ""), 1);
+        assert!(rank("", "urlbar-input") > rank("Email address", ""));
+        assert_eq!(rank("", "urlbar"), 0);
+        assert_eq!(rank("Find in page", "findbar-textbox"), 0);
     }
 
     #[test]
