@@ -38,9 +38,9 @@ class RxService
      * @param string[] $titles
      * @param string[]|null[] $hostnames
      */
-    public function process(string $userId, string $lastError, array $titles, array $hostnames = []): RxResult
+    public function process(string $userId, string $lastError, array $titles, array $hostnames = [], ?int $deviceId = null): RxResult
     {
-        $classifications = $this->recordActivityService->execute($userId, $lastError, $titles, $hostnames);
+        $classifications = $this->recordActivityService->execute($userId, $lastError, $titles, $hostnames, $deviceId);
 
         return $this->snapshot($userId, $classifications);
     }

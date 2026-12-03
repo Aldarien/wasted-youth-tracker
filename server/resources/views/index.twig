@@ -187,6 +187,7 @@
                     <span class="feed-meta">
                         <span class="activity-class">{{ row.class == 'Default' ? 'Everything else' : row.class }}</span>
                         <span class="activity-duration">{{ row.duration }}</span>
+                        {% if row.device %}<span class="activity-device" title="PC">{{ row.device }}</span>{% endif %}
                     </span>
                     <button type="button" class="feed-sort" popovertarget="sort-{{ loop.index }}">Sort or block&hellip;</button>
                 </div>

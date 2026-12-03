@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Action;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
+use Zieren\WYT\Application\Query\ActivityHistoryService;
 
 /**
  * GET /children/{id}: everything about one child on one page (status, time limits, block and
@@ -12,8 +13,11 @@ use Slim\Views\Twig;
  */
 final class GetChildAction
 {
-    public function __construct(private readonly Twig $view, private readonly GetIndex $index)
-    {
+    public function __construct(
+        private readonly Twig $view,
+        private readonly GetIndex $index,
+        private readonly ActivityHistoryService $history
+    ) {
     }
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response, string $id): ResponseInterface
@@ -47,6 +51,7 @@ final class GetChildAction
             'child' => $child,
             'scope' => $scope,
             'childAccounts' => $accounts,
+            'history' => $this->history->page($id, (int) ($request->getQueryParams()['history'] ?? 1)),
         ]);
     }
 }

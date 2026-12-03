@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Console
+- Each child's page has a **History** tab: the windows used in the last 90 days, by day, newest
+  first.
+- The recent window titles and the history show which PC was used. Activity recorded before this
+  update has no PC.
+
 ### Fixes
 - The times in the dashboard's recent activity feed are shown in `APP_TIMEZONE` (they were in UTC).
 

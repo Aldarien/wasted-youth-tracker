@@ -16,6 +16,7 @@ use Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface;
 use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
 use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
+use Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository;
 
 /**
  * P1-6.3 / P1-6.4: the child of a /v1 request is resolved from (authenticated device, reported SID).
@@ -100,6 +101,25 @@ final class AccountMappingV1Test extends WebTestCase
         $this->assertSame(['status' => 'mapped'], $r['account']);
         $this->assertNotSame([], $r['limits']);
         $this->assertSame('kevin', $this->connection->queryFirstRow('SELECT user FROM activity')['user'] ?? null);
+    }
+
+    public function testRecordedActivityNamesThePcInTheHistory(): void
+    {
+        $this->rx();
+        $this->accounts->assign((int) $this->account()->id, 'kevin');
+        $this->rx();
+
+        $history = new PdoActivityRepository($this->connection);
+        $now = $this->clock->now()->getTimestamp();
+        $newest = $history->queryNewestPage('kevin', $now - 100, $now + 100, 10, 0);
+        $sequence = $history->queryTitleSequence('kevin', $this->clock->now()->modify('-1 day'), $this->clock->now()->modify('+1 day'));
+
+        $this->assertSame('pc', $sequence[0][5]);
+        $this->assertSame('pc', $newest[0]['device']);
+        $this->assertSame(
+            (int) $this->device->id,
+            (int) ($this->connection->queryFirstRow('SELECT device_id FROM activity')['device_id'] ?? 0)
+        );
     }
 
     public function testTwoAccountsOnOneDeviceAreRecordedForTheirOwnChild(): void

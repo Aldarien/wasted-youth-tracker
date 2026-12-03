@@ -31,6 +31,7 @@ class PdoActivityRepository implements
             'class_id' => $record->classId,
             'title' => $record->title,
             'hostname' => $record->hostname,
+            'device_id' => $record->deviceId,
         ]]);
     }
 
@@ -46,6 +47,7 @@ class PdoActivityRepository implements
                 'class_id' => $record->classId,
                 'title' => $record->title,
                 'hostname' => $record->hostname,
+                'device_id' => $record->deviceId,
             ];
         }
         if ($data) {
@@ -189,9 +191,10 @@ class PdoActivityRepository implements
         $fromTs = $from->getTimestamp();
         $toTs = $to->getTimestamp();
         $rows = $this->connection->query('
-            SELECT from_ts, to_ts, name, title, hostname
+            SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device
             FROM activity
-            JOIN classes ON class_id = id
+            JOIN classes ON class_id = classes.id
+            LEFT JOIN devices ON devices.id = activity.device_id
             WHERE user = %s0
             AND title != ""
             AND (
@@ -214,6 +217,7 @@ class PdoActivityRepository implements
                 $row['name'],
                 $row['title'],
                 $row['hostname'],
+                $row['device'],
             ];
         }
         return $result;
@@ -305,6 +309,32 @@ class PdoActivityRepository implements
             'class' => (string) $r['name'],
             'title' => (string) $r['title'],
             'hostname' => $r['hostname'] === null ? null : (string) $r['hostname'],
+        ], $rows);
+    }
+
+    public function queryNewestPage(string $userId, int $fromTs, int $toTs, int $limit, int $offset): array
+    {
+        $rows = $this->connection->query(
+            "SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device
+            FROM activity
+            JOIN classes ON class_id = classes.id
+            LEFT JOIN devices ON devices.id = activity.device_id
+            WHERE user = %s0 AND title != '' AND to_ts > %i1 AND from_ts < %i2
+            ORDER BY from_ts DESC, title
+            LIMIT %i3 OFFSET %i4",
+            $userId,
+            $fromTs,
+            $toTs,
+            $limit,
+            $offset
+        );
+        return array_map(static fn (array $r): array => [
+            'from' => (int) $r['from_ts'],
+            'to' => (int) $r['to_ts'],
+            'class' => (string) $r['name'],
+            'title' => (string) $r['title'],
+            'hostname' => $r['hostname'] === null ? null : (string) $r['hostname'],
+            'device' => $r['device'] === null ? null : (string) $r['device'],
         ], $rows);
     }
 

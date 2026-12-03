@@ -74,7 +74,8 @@ class RxBatchService
                     $userId,
                     '',
                     $sample->titles,
-                    $sample->hostnames
+                    $sample->hostnames,
+                    $deviceId
                 );
                 $latest = $sample->ts;
                 $accepted++;
