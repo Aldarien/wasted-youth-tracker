@@ -1850,3 +1850,32 @@ label,
 .scroll-box .activity-feed-item:last-child .feed-row {
   border-bottom: 0;
 }
+
+/* Windows account actions: compact controls; only the main action is filled. */
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.account-actions select,
+.account-actions input[type="submit"] {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.account-actions select {
+  width: auto;
+  max-width: 160px;
+}
+.account-actions input[type="submit"]:not([name="assignAccount"]) {
+  border: 1px solid #cbd3df;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+}
+.account-actions input[type="submit"]:not([name="assignAccount"]):hover {
+  background: #f1f3f8;
+}
