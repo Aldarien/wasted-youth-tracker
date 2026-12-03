@@ -189,6 +189,8 @@ impl<T: Transport, C: Clock, N: NonceSource> ApiClient<T, C, N> {
             .map(|(k, v)| (k.to_owned(), v))
             .collect();
         headers.push(("Accept".into(), "application/json".into()));
+        // The server lists it per device and flags old clients; it is not part of the signature.
+        headers.push(("X-WYT-Client-Version".into(), CLIENT_VERSION.into()));
         if method == "POST" {
             headers.push(("Content-Type".into(), "application/json".into()));
         }
@@ -290,6 +292,9 @@ fn percent_encode(s: &str) -> String {
     out
 }
 
+/// What this build reports to the server with every request.
+pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,6 +337,23 @@ mod tests {
         assert_eq!(r.path, "/wyt/v1/config?sid=S-1-5-21-1-2-3-1001");
         assert_eq!(r.header("X-WYT-Device"), Some("7"));
         assert!(r.body.is_empty());
+    }
+
+    #[test]
+    fn every_request_reports_the_client_version() {
+        let (mut c, _) = client(vec![
+            Ok(HttpResponse::json(200, CONFIG)),
+            Ok(HttpResponse::json(200, CONFIG)),
+        ]);
+        c.config("S").unwrap();
+        c.config("S").unwrap();
+        for r in &c.transport().requests {
+            assert_eq!(r.header("X-WYT-Client-Version"), Some(CLIENT_VERSION));
+        }
+        assert!(
+            CLIENT_VERSION.split('.').count() >= 2,
+            "a dotted number, which is what the server accepts"
+        );
     }
 
     #[test]

@@ -14,7 +14,9 @@ final class DeviceView
         public readonly string $status,
         public readonly ?string $childId,
         public readonly int $createdAt,
-        public readonly ?int $lastSeenAt
+        public readonly ?int $lastSeenAt,
+        /** The version the client last reported; null until it has. */
+        public readonly ?string $clientVersion = null
     ) {
     }
 
@@ -26,7 +28,8 @@ final class DeviceView
             $device->status(),
             $device->defaultUserId,
             $device->createdAt,
-            $device->lastSeenAt
+            $device->lastSeenAt,
+            $device->clientVersion
         );
     }
 
@@ -40,6 +43,7 @@ final class DeviceView
             'childId' => $this->childId,
             'createdAt' => $this->createdAt,
             'lastSeenAt' => $this->lastSeenAt,
+            'clientVersion' => $this->clientVersion,
         ];
     }
 }

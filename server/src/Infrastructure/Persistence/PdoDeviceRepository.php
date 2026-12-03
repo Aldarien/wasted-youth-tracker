@@ -9,7 +9,7 @@ use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
 
 class PdoDeviceRepository implements DeviceRepositoryInterface
 {
-    private const COLUMNS = 'id, name, public_key, default_user_id, created_at, enrolled_at, last_seen_at, revoked_at';
+    private const COLUMNS = 'id, name, public_key, default_user_id, created_at, enrolled_at, last_seen_at, revoked_at, client_version';
 
     public function __construct(
         private readonly Connection $connection
@@ -26,6 +26,7 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
             'enrolled_at' => $device->enrolledAt,
             'last_seen_at' => $device->lastSeenAt,
             'revoked_at' => $device->revokedAt,
+            'client_version' => $device->clientVersion,
         ]);
         return new Device(
             $this->connection->insertId(),
@@ -35,7 +36,8 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
             $device->createdAt,
             $device->enrolledAt,
             $device->lastSeenAt,
-            $device->revokedAt
+            $device->revokedAt,
+            $device->clientVersion
         );
     }
 
@@ -77,9 +79,13 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
         }
     }
 
-    public function touch(int $id, int $now): void
+    public function touch(int $id, int $now, ?string $clientVersion = null): void
     {
-        $this->connection->update('devices', ['last_seen_at' => $now], 'id = %i', $id);
+        $fields = ['last_seen_at' => $now];
+        if ($clientVersion !== null) {
+            $fields['client_version'] = $clientVersion;
+        }
+        $this->connection->update('devices', $fields, 'id = %i', $id);
     }
 
     public function clearDefaultUser(int $id): void
@@ -103,7 +109,8 @@ class PdoDeviceRepository implements DeviceRepositoryInterface
             (int) $row['created_at'],
             $row['enrolled_at'] === null ? null : (int) $row['enrolled_at'],
             $row['last_seen_at'] === null ? null : (int) $row['last_seen_at'],
-            $row['revoked_at'] === null ? null : (int) $row['revoked_at']
+            $row['revoked_at'] === null ? null : (int) $row['revoked_at'],
+            $row['client_version'] === null ? null : (string) $row['client_version']
         );
     }
 }

@@ -7,7 +7,7 @@ final class DeviceSchemaTest extends IntegrationTestCase
     public function testDevicesTableHasTheExpectedColumns(): void
     {
         $this->assertSame(
-            ['id', 'name', 'public_key', 'default_user_id', 'created_at', 'enrolled_at', 'last_seen_at', 'revoked_at'],
+            ['id', 'name', 'public_key', 'default_user_id', 'created_at', 'enrolled_at', 'last_seen_at', 'revoked_at', 'client_version'],
             $this->columns('devices')
         );
     }

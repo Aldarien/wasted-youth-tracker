@@ -153,6 +153,13 @@ class DatabaseInitializer
             . 'FOREIGN KEY (default_user_id) REFERENCES users(id) ON DELETE SET NULL '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // The client reports its version with every request (X-WYT-Client-Version); older databases get the column here.
+        if ($this->connection->queryFirstRow(
+            'SELECT 1 FROM information_schema.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'devices\' AND COLUMN_NAME = \'client_version\''
+        ) === null) {
+            $this->connection->rawQuery('ALTER TABLE devices ADD COLUMN client_version VARCHAR(32) DEFAULT NULL');
+        }
         // One-time enrollment tokens: only the SHA-256 hash is stored; used_at burns the token.
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS enrollment_tokens ('

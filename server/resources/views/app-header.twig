@@ -2,9 +2,12 @@
 {% set openAlerts = alertBanner is defined and alertBanner.alerts ? alertBanner.alerts|length : 0 %}
         <header class="app-header">
             <div class="header-title">
-                <p class="eyebrow">WASTED YOUTH TRACKER</p>
-                <h1>{{ title }}</h1>
-                {% if subtitle|default('') %}<p class="subtitle">{{ subtitle }}</p>{% endif %}
+                <img class="brand-logo" src="/assets/logo.svg" alt="" width="48" height="48">
+                <div>
+                    <p class="eyebrow">WASTED YOUTH TRACKER</p>
+                    <h1>{{ title }}</h1>
+                    {% if subtitle|default('') %}<p class="subtitle">{{ subtitle }}</p>{% endif %}
+                </div>
             </div>
             <div class="header-nav">
                 <input type="checkbox" id="menu-toggle" class="menu-check" aria-label="Show the menu">

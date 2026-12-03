@@ -163,6 +163,11 @@
          single use, so it cannot be tested without using it up. The server decides at install
          end, and a refusal shows a plain-language message (crates/installer/src/friendly.rs). -->
     <Property Id='ARPNOMODIFY' Value='1'/>
+    <!-- The logo (repo branding/): the icon of Apps and features, and the images of the wizard. -->
+    <Icon Id='WytIcon.ico' SourceFile='$(var.Branding)\logo.ico'/>
+    <Property Id='ARPPRODUCTIONICON' Value='WytIcon.ico'/>
+    <WixVariable Id='WixUIBannerBmp' Value='$(var.Branding)\banner.bmp'/>
+    <WixVariable Id='WixUIDialogBmp' Value='$(var.Branding)\dialog.bmp'/>
 
     <CustomAction Id='WytCheckInput' BinaryKey='WytCA' DllEntry='WytCheckInput' Return='check'/>
     <CustomAction Id='WytCheckCode' BinaryKey='WytCA' DllEntry='WytCheckCode' Return='check'/>

@@ -87,7 +87,8 @@ New-Item -ItemType Directory -Force (Split-Path -Parent $outFull) | Out-Null
 $obj = Join-Path (Split-Path -Parent $outFull) 'main.wixobj'
 Remove-Item -ErrorAction SilentlyContinue $obj, $outFull
 
-$candleArgs = @('-nologo', '-arch', 'x64', "-dVersion=$version", "-dBin=$bin")
+$branding = (Resolve-Path (Join-Path $here '..\..\..\..\branding')).Path
+$candleArgs = @('-nologo', '-arch', 'x64', "-dVersion=$version", "-dBin=$bin", "-dBranding=$branding")
 foreach ($e in $extensions) { $candleArgs += @('-ext', $e) }
 $candleArgs += @('-out', $obj, $wxs)
 Invoke-Wix $candle $candleArgs

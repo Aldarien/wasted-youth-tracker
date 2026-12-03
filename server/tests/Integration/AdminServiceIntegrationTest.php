@@ -142,6 +142,24 @@ class AdminServiceIntegrationTest extends TestCase
         $this->assertArrayNotHasKey($classId, $classes);
     }
 
+    public function testAnActivityWithHistoryMatchingItsOwnPatternCanBeRemoved(): void
+    {
+        $classService = $this->createClassManagementService();
+        $this->createUserManagementService()->addUser('u1');
+        $classId = $classService->addClass('Internet');
+        $this->createClassificationManagementService()->addClassification($classId, 1, 'LibreWolf');
+        $this->connection->insert('activity', [
+            'user' => 'u1', 'seq' => 1, 'from_ts' => 1000, 'to_ts' => 1060, 'class_id' => $classId,
+            'title' => 'DuckDuckGo - LibreWolf', 'hostname' => null,
+        ]);
+
+        $classService->removeClass($classId);
+
+        $this->assertArrayNotHasKey($classId, (new PdoClassRepository($this->connection))->findAll());
+        $row = $this->connection->queryFirstRow('SELECT class_id FROM activity WHERE user = %s', 'u1');
+        $this->assertSame(Defaults::DEFAULT_CLASS_ID, (int) $row['class_id'], 'the history falls back to Everything else');
+    }
+
     public function testLegacyTotalLimitTriggersAreRemoved(): void
     {
         $this->createUserManagementService()->addUser('legacy_user');

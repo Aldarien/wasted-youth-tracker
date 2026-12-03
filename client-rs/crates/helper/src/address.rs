@@ -80,18 +80,77 @@ impl AddressReader {
     }
 }
 
-/// Chrome and Edge call it "Address and search bar", Firefox's field has the id `urlbar-input`.
-fn is_address_bar(el: &IUIAutomationElement) -> bool {
+/// The name and the automation id of an element, as UI Automation reports them.
+fn name_and_id(el: &IUIAutomationElement) -> (String, String) {
     // SAFETY: property reads on a live element.
     unsafe {
-        let name = el
-            .CurrentName()
-            .map(|n| n.to_string().to_lowercase())
-            .unwrap_or_default();
+        let name = el.CurrentName().map(|n| n.to_string()).unwrap_or_default();
         let id = el
             .CurrentAutomationId()
             .map(|n| n.to_string())
             .unwrap_or_default();
-        name.contains("address") || id == "urlbar-input"
+        (name, id)
     }
+}
+
+fn is_address_bar(el: &IUIAutomationElement) -> bool {
+    let (name, id) = name_and_id(el);
+    crate::address_match::is_address_bar(&name, &id)
+}
+
+/// `wyt-helper --probe-address`: waits a few seconds (focus the browser window meanwhile), then lists
+/// every edit field of the foreground window with the name, the id and the value UI Automation gives,
+/// and says which one would be taken as the address bar.
+pub fn probe_foreground() -> Vec<String> {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let Some(reader) = AddressReader::new() else {
+        return vec!["UI Automation could not be started".into()];
+    };
+    // SAFETY: plain query of the foreground window handle.
+    let hwnd = unsafe { GetForegroundWindow() };
+    let mut lines = vec![format!("foreground window {:#x}", hwnd.0 as usize)];
+    // SAFETY: UI Automation calls on a window handle that may vanish at any moment; each is fallible.
+    unsafe {
+        let Ok(root) = reader.uia.ElementFromHandle(hwnd) else {
+            lines.push("UI Automation does not give an element for this window".into());
+            return lines;
+        };
+        let Ok(found) = root.FindAll(TreeScope_Descendants, &reader.edit) else {
+            lines.push("the edit fields could not be listed".into());
+            return lines;
+        };
+        let count = found.Length().unwrap_or(0);
+        lines.push(format!("{count} edit field(s)"));
+        let mut taken = false;
+        for i in 0..count {
+            let Ok(el) = found.GetElement(i) else {
+                continue;
+            };
+            let (name, id) = name_and_id(&el);
+            let value = el
+                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                .ok()
+                .and_then(|p| p.CurrentValue().ok())
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "(no value pattern)".into());
+            let value: String = value.chars().take(80).collect();
+            let hit = !taken && crate::address_match::is_address_bar(&name, &id);
+            taken |= hit;
+            lines.push(format!(
+                "{}{i}: name={name:?} id={id:?} value={value:?}",
+                if hit {
+                    "-> address bar  #"
+                } else {
+                    "                #"
+                }
+            ));
+        }
+        if !taken {
+            lines.push(
+                "no field looks like the address bar: send these lines to the developer".into(),
+            );
+        }
+    }
+    lines
 }

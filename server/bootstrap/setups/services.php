@@ -427,7 +427,8 @@ return [
                 get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
-                get(\Zieren\WYT\Application\Query\DashboardQueryService::class)
+                get(\Zieren\WYT\Application\Query\DashboardQueryService::class),
+                get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Event\EventDispatcher::class =>

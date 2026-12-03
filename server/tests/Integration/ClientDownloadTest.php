@@ -46,6 +46,24 @@ final class ClientDownloadTest extends WebTestCase
         return $app;
     }
 
+    public function testTheDevicesListShowsTheVersionAndFlagsOlderClients(): void
+    {
+        file_put_contents($this->dir . '/' . self::NAME, self::CONTENT); // version 0.3.0 on offer
+        $app = $this->signedInApp($this->dir);
+        $devices = $app->getContainer()?->get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class);
+        foreach (['Old PC' => '0.2.0', 'Current PC' => '0.3.0', 'Silent PC' => null] as $name => $version) {
+            $device = $devices->add(new \Zieren\WYT\Domain\Entity\Device(null, $name, 'KEY-' . $name, null, 1, 2));
+            $devices->touch((int) $device->id, 3, $version);
+        }
+
+        $html = (string) $this->request($app, 'GET', '/')->getBody();
+
+        $this->assertStringContainsString('<th>Version</th>', $html);
+        $this->assertMatchesRegularExpression('#Old PC</td>.*?0\.2\.0\s*<span class="outdated-flag"#s', $html);
+        $this->assertSame(1, substr_count($html, 'class="outdated-flag"'), 'only the older client is flagged');
+        $this->assertStringContainsString('>0.3.0</td>', $html);
+    }
+
     public function testAnonymousVisitorIsSentToLoginAndGetsNoBytes(): void
     {
         file_put_contents($this->dir . '/' . self::NAME, self::CONTENT);

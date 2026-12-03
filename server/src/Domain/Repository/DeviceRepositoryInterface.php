@@ -27,7 +27,8 @@ interface DeviceRepositoryInterface
      */
     public function enroll(int $id, string $publicKey, ?string $reportedName, int $now): void;
 
-    public function touch(int $id, int $now): void;
+    /** Records the last-seen time and, when given, the version the client reported. */
+    public function touch(int $id, int $now, ?string $clientVersion = null): void;
 
     /** Drops the legacy device-level default child (consumed when the first account is mapped). */
     public function clearDefaultUser(int $id): void;

@@ -15,6 +15,7 @@ final class AdminPageView
      * @param array<string, string> $globalConfig
      * @param array<string, array<string, string>> $userConfig
      * @param array<string, array<int, array<string, mixed>>> $limits
+     * @param array<int, list<int>> $mappings class id => ids of the limits it counts against
      */
     public function __construct(
         public readonly array $users,
@@ -23,7 +24,8 @@ final class AdminPageView
         public readonly array $globalConfig,
         public readonly array $userConfig,
         public readonly array $limits,
-        public readonly DashboardView $dashboard
+        public readonly DashboardView $dashboard,
+        public readonly array $mappings = []
     ) {
     }
 
@@ -40,6 +42,7 @@ final class AdminPageView
             'userConfig' => $this->userConfig,
             'limits' => $this->limits,
             'dashboard' => $this->dashboard,
+            'mappings' => $this->mappings,
         ];
     }
 }
