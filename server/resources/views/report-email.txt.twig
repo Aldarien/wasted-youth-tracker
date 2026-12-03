@@ -1,8 +1,8 @@
-Weekly report {{ report.from|date('Y-m-d') }} to {{ report.to|date('Y-m-d') }}
+{{ t('Weekly report {from} to {to}', {from: report.from|date('Y-m-d'), to: report.to|date('Y-m-d')}) }}
 {% for child in report.children %}
 
-{{ child.userId }}: {{ (child.activeSeconds / 60)|round }} min active
-{% for row in child.byClass %}  {{ row.name }}: {{ (row.seconds / 60)|round }} min
-{% endfor %}{% if child.topSites %}  Top sites:
+{{ t('{name}: {minutes} min active', {name: child.userId, minutes: (child.activeSeconds / 60)|round}) }}
+{% for row in child.byClass %}  {{ row.name == 'Default' ? t('Default') : row.name }}: {{ (row.seconds / 60)|round }} min
+{% endfor %}{% if child.topSites %}  {{ t('Top sites:') }}
 {% for row in child.topSites %}    {{ row.site }}: {{ (row.seconds / 60)|round }} min
 {% endfor %}{% endif %}{% endfor %}

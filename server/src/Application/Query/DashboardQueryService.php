@@ -98,7 +98,8 @@ class DashboardQueryService
             $nowTs = $to->getTimestamp();
             $perSiteByHostname = [];
             foreach (array_slice($rows, 0, 50) as $row) {
-                $rowStart = \DateTimeImmutable::createFromFormat('U', (string) $row[0]);
+                // setTimestamp keeps the app's zone; createFromFormat('U') would give UTC.
+                $rowStart = $to->setTimestamp((int) $row[0]);
                 $durationSeconds = $row[1] - $row[0];
                 $durationMinutes = (int) round($durationSeconds / 60);
                 $duration = $durationMinutes < 1 ? 'less than 1 min' : $durationMinutes . ' min';
@@ -106,11 +107,12 @@ class DashboardQueryService
                     'user' => $user->id,
                     'from' => $row[0],
                     'to' => $row[1],
-                    'time' => $rowStart ? $rowStart->format('H:i') : (string) $row[0],
+                    'time' => $rowStart->format('H:i'),
                     'duration' => $duration,
                     'class' => $row[2],
                     'title' => $row[3],
                     'site' => $row[4],
+                    'device' => $row[5] ?? null,
                 ];
             }
 

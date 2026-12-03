@@ -1,101 +1,101 @@
 {% import 'macros.twig' as ui %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
-        <title>Wasted Youth Tracker - Admin</title>
-        <meta charset="iso-8859-1"/>
+        <title>Wasted Youth Tracker - {{ t('Admin') }}</title>
+        <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
         <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
     </head>
     <body onload="setup()">
-        <a class="skip-link" href="#main-content">Skip to content</a>
-        {% include 'app-header.twig' with {title: 'Admin console', subtitle: 'Set up one child at a time, then add limits and rules as you need them.', current: 'console'} %}
+        <a class="skip-link" href="#main-content">{{ t('Skip to content') }}</a>
+        {% include 'app-header.twig' with {title: t('Admin console'), subtitle: t('Set up one child at a time, then add limits and rules as you need them.'), current: 'console'} %}
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
         <section class="welcome-panel">
             <div>
-                <p class="eyebrow eyebrow-dark">GETTING STARTED</p>
-                <h2>Manage screen time for your children</h2>
-                <p>The Dashboard shows live activity from your children's PCs. Set up a child, give them a daily time limit, then add activities and block or allow lists as you need them.</p>
+                <p class="eyebrow eyebrow-dark">{{ t('GETTING STARTED') }}</p>
+                <h2>{{ t('Manage screen time for your children') }}</h2>
+                <p>{{ t('The Dashboard shows live activity from your children\'s PCs. Set up a child, give them a daily time limit, then add activities and block or allow lists as you need them.')|raw }}</p>
             </div>
         </section>
-        <nav class="section-tabs" aria-label="Admin sections" role="tablist">
-            <button class="section-tab" id="tab-dashboard" type="button" role="tab" aria-controls="dashboard" aria-selected="true" data-tab="dashboard">Dashboard</button>
-            <button class="section-tab" id="tab-users" type="button" role="tab" aria-controls="users" aria-selected="false" data-tab="users">Children</button>
-            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">Activities</button>
-            <button class="section-tab" id="tab-config" type="button" role="tab" aria-controls="config" aria-selected="false" data-tab="config">Settings</button>
-            <button class="section-tab" id="tab-advanced" type="button" role="tab" aria-controls="advanced" aria-selected="false" data-tab="advanced">Advanced</button>
+        <nav class="section-tabs" aria-label="{{ t('Admin sections') }}" role="tablist">
+            <button class="section-tab" id="tab-dashboard" type="button" role="tab" aria-controls="dashboard" aria-selected="true" data-tab="dashboard">{{ t('Dashboard') }}</button>
+            <button class="section-tab" id="tab-users" type="button" role="tab" aria-controls="users" aria-selected="false" data-tab="users">{{ t('Children') }}</button>
+            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">{{ t('Activities') }}</button>
+            <button class="section-tab" id="tab-config" type="button" role="tab" aria-controls="config" aria-selected="false" data-tab="config">{{ t('Settings') }}</button>
+            <button class="section-tab" id="tab-advanced" type="button" role="tab" aria-controls="advanced" aria-selected="false" data-tab="advanced">{{ t('Advanced') }}</button>
         </nav>
         <div class="workspace-panel compact-panel" id="dashboard">
         <div class="panel-content">
-        <header class="panel-header"><strong>Dashboard</strong><small>Overview of your family screen-time setup</small></header>
-        <p class="help-text">This is the home screen. You can see which children are set up, peek at recent window titles sent by their PCs, and spot new apps that still need a rule.</p>
+        <header class="panel-header"><strong>{{ t('Dashboard') }}</strong><small>{{ t('Overview of your family screen-time setup') }}</small></header>
+        <p class="help-text">{{ t('This is the home screen. You can see which children are set up, peek at recent window titles sent by their PCs, and spot new apps that still need a rule.') }}</p>
 
         {% set firstChild = users ? users|first : null %}
         {% set totalLimitSet = firstChild and limits[firstChild.id][firstChild.totalLimitId].minutes_day is not null %}
         {% if not firstChild or not totalLimitSet %}
         <section class="welcome-wizard first-run-wizard">
-            <h3>Get started</h3>
+            <h3>{{ t('Get started') }}</h3>
             <ol class="setup-steps">
                 <li class="{{ firstChild ? 'done' : 'active' }}">
                     <span>1</span>
-                    <strong>Add a child</strong>
-                    <small>Create a short ID for the first PC, e.g. <code>alex</code>.</small>
+                    <strong>{{ t('Add a child') }}</strong>
+                    <small>{{ t('Create a short ID for the first PC, e.g. <code>alex</code>.')|raw }}</small>
                     {% if not firstChild %}
                     <form method="post" class="inline-form">{{ csrf_field() }}
-                        <input type="text" name="userId" required placeholder="Short ID, e.g. alex">
-                        <input type="submit" name="addUser" value="Add child" onClick="submitWithUiState(this);">
+                        <input type="text" name="userId" required placeholder="{{ t('Short ID, e.g. alex') }}">
+                        <input type="submit" name="addUser" value="{{ t('Add child') }}" onClick="submitWithUiState(this);">
                     </form>
                     {% endif %}
                 </li>
                 <li class="{{ totalLimitSet ? 'done' : (firstChild ? 'active' : '') }}">
                     <span>2</span>
-                    <strong>Set a daily time limit</strong>
-                    <small>How many minutes is the first child allowed overall each day?</small>
+                    <strong>{{ t('Set a daily time limit') }}</strong>
+                    <small>{{ t('How many minutes is the first child allowed overall each day?') }}</small>
                     {% if firstChild and not totalLimitSet %}
                     <form method="post" class="settings-form">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ firstChild.id }}">
                         <input type="hidden" name="limitId" value="{{ firstChild.totalLimitId }}">
                         <input type="hidden" name="configKey" value="minutes_day">
-                        <input type="number" name="configValue" min="0" placeholder="Daily minutes, e.g. 120" required>
-                        <input type="submit" name="setLimitConfig" value="Set daily time limit">
+                        <input type="number" name="configValue" min="0" placeholder="{{ t('Daily minutes, e.g. 120') }}" required>
+                        <input type="submit" name="setLimitConfig" value="{{ t('Set daily time limit') }}">
                     </form>
                     {% endif %}
                 </li>
                 <li class="{{ totalLimitSet ? 'done' : '' }}">
                     <span>3</span>
-                    <strong>Done</strong>
-                    <small>Continue to the Dashboard to see activity and create rules as needed.</small>
+                    <strong>{{ t('Done') }}</strong>
+                    <small>{{ t('Continue to the Dashboard to see activity and create rules as needed.') }}</small>
                 </li>
             </ol>
         </section>
         {% endif %}
 
         <section class="needs-attention">
-            <h3>Needs attention</h3>
+            <h3>{{ t('Needs attention') }}</h3>
             <ul>
                 {% for user in users %}
                     {% if dashboard.children[user.id].unackedError %}
-                        <li class="attention-error"><span><strong>{{ user.id }}</strong> reported an error: <code>{{ dashboard.children[user.id].unackedError }}</code></span>
+                        <li class="attention-error"><span>{{ t('<strong>{name}</strong> reported an error: <code>{error}</code>', {name: user.id|e, error: dashboard.children[user.id].unackedError|e})|raw }}</span>
                             <form method="post" class="form-inline">{{ csrf_field() }}
                                 <input type="hidden" name="userId" value="{{ user.id }}">
-                                <input type="submit" name="dismissClientError" value="Dismiss" aria-label="Dismiss the error of {{ user.id }}">
+                                <input type="submit" name="dismissClientError" value="{{ t('Dismiss') }}" aria-label="{{ t('Dismiss the error of {name}', {name: user.id}) }}">
                             </form></li>
                     {% endif %}
                     {% for budget in dashboard.children[user.id].budgets %}
                         {% if budget.locked %}
                             <li class="attention-locked attention-row" data-dismiss-key="{{ user.id }}|limit {{ budget.name }}">
-                                <span><strong>{{ user.id }}</strong>'s <em>{{ budget.name }}</em> limit is locked.</span>
-                                <button type="button" class="attention-dismiss" hidden aria-label="Hide the locked {{ budget.name }} limit of {{ user.id }} for today">Dismiss</button>
+                                <span>{{ t('<strong>{name}</strong>\'s <em>{limit}</em> limit is locked.', {name: user.id|e, limit: budget.name|e})|raw }}</span>
+                                <button type="button" class="attention-dismiss" hidden aria-label="{{ t('Hide the locked {limit} limit of {name} for today', {limit: budget.name, name: user.id}) }}">{{ t('Dismiss') }}</button>
                             </li>
                         {% endif %}
                     {% endfor %}
                 {% endfor %}
                 {% for row in dashboard.unclassified|slice(0, 5) %}
                     <li class="attention-rule attention-row" data-dismiss-key="{{ row.user }}|{{ row.app }}">
-                        <span><strong>{{ row.user }}</strong> spent {{ row.seconds // 60 }} min in <strong>{{ row.app }}</strong>, which no activity covers yet</span>
-                        <button type="button" class="attention-dismiss" hidden aria-label="Hide {{ row.app }} for today">Dismiss</button>
+                        <span>{{ t('<strong>{name}</strong> spent {minutes} min in <strong>{app}</strong>, which no activity covers yet', {name: row.user|e, minutes: row.seconds // 60, app: row.app|e})|raw }}</span>
+                        <button type="button" class="attention-dismiss" hidden aria-label="{{ t('Hide {app} for today', {app: row.app}) }}">{{ t('Dismiss') }}</button>
                     </li>
                 {% endfor %}
             </ul>
@@ -103,48 +103,49 @@
 
         {% include 'unassigned-accounts.twig' %}
 
-        <h3>Right now</h3>
+        <h3>{{ t('Right now') }}</h3>
         {% if users %}
         <section class="child-cards">
             {% for user in users %}
                 <div class="child-card">
                     <div class="child-card-header">
                         <h4>{{ user.id }}</h4>
-                        <span class="child-status-pill {{ dashboard.children[user.id].isLive ? 'live' : 'offline' }}"><span></span>{{ dashboard.children[user.id].isLive ? 'Live' : 'Offline' }}</span>
+                        <span class="child-status-pill {{ dashboard.children[user.id].isLive ? 'live' : 'offline' }}"><span></span>{{ dashboard.children[user.id].isLive ? t('Live') : t('Offline') }}</span>
                     </div>
-                    <p class="last-seen">Last seen: {{ dashboard.children[user.id].lastSeen ?? 'never' }}</p>
+                    <p class="last-seen">{{ t('Last seen: {time}', {time: dashboard.children[user.id].lastSeen ?? t('never')}) }}</p>
                     {% if dashboard.children[user.id].nowTitle %}
-                        <p class="now-active">Now: <code>{{ dashboard.children[user.id].nowTitle }}</code> ({{ dashboard.children[user.id].nowClass }}){% if dashboard.children[user.id].nowSite %} on <code>{{ dashboard.children[user.id].nowSite }}</code>{% endif %}</p>
+                        {% set now = dashboard.children[user.id] %}
+                        <p class="now-active">{{ t(now.nowSite ? 'Now: <code>{title}</code> ({class}) on <code>{site}</code>' : 'Now: <code>{title}</code> ({class})', {title: now.nowTitle|e, class: (now.nowClass == 'Default' ? t('Default') : now.nowClass)|e, site: now.nowSite|e})|raw }}</p>
                     {% endif %}
                     {% if dashboard.children[user.id].unackedError %}
                         <form method="post" class="form-inline client-error">{{ csrf_field() }}
-                            <span><strong>Client error:</strong> {{ dashboard.children[user.id].unackedError }}</span>
+                            <span><strong>{{ t('Client error:') }}</strong> {{ dashboard.children[user.id].unackedError }}</span>
                             <input type="hidden" name="userId" value="{{ user.id }}">
-                            <input type="submit" name="dismissClientError" value="Dismiss" aria-label="Dismiss the error of {{ user.id }}">
+                            <input type="submit" name="dismissClientError" value="{{ t('Dismiss') }}" aria-label="{{ t('Dismiss the error of {name}', {name: user.id}) }}">
                         </form>
                     {% endif %}
                     {% if user.totalLimitId %}
                     <form method="post" class="child-actions quick-block-form form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
-                        <select name="duration" aria-label="Block duration">
-                            <option value="now">For now</option>
-                            <option value="today">For today</option>
-                            <option value="forever">Forever</option>
+                        <select name="duration" aria-label="{{ t('Block duration') }}">
+                            <option value="now">{{ t('For now') }}</option>
+                            <option value="today">{{ t('For today') }}</option>
+                            <option value="forever">{{ t('Forever') }}</option>
                         </select>
-                        <input type="submit" name="quickBlock" value="Block now"
-                            onClick="submitWithUiState(this, 'Block now {{ user.id }}?');">
+                        <input type="submit" name="quickBlock" value="{{ t('Block now') }}"
+                            onClick="submitWithUiState(this, '{{ t('Block now {name}?', {name: user.id})|e('js') }}');">
                     </form>
                     <form method="post" class="child-actions form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                        <input type="submit" name="unlockOverride" value="Allow today"
-                            onClick="submitWithUiState(this, 'Allow {{ user.id }} for today?');">
+                        <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}"
+                            onClick="submitWithUiState(this, '{{ t('Allow {name} for today?', {name: user.id})|e('js') }}');">
                     </form>
                     {% endif %}
-                    <p class="child-links"><a class="touch-link" href="/children/{{ user.id|url_encode }}">Open {{ user.id }}'s page</a>
-                        <small>(time limits, blocked sites and programs, devices)</small></p>
+                    <p class="child-links"><a class="button-link" href="/children/{{ user.id|url_encode }}">{{ t('Open {name}\'s page', {name: user.id|e})|raw }}</a>
+                        <small>{{ t('(time limits, blocked sites and programs, devices)') }}</small></p>
                     {% if dashboard.children[user.id].budgets %}
                         <ul class="budget-list">
                         {% for budget in dashboard.children[user.id].budgets %}
@@ -152,29 +153,29 @@
                                 <span class="budget-name">{{ budget.name }}</span>
                                 <span class="budget-remaining">
                                     {% if budget.locked %}
-                                        locked
+                                        {{ t('locked') }}
                                     {% elseif budget.noLimit %}
-                                        no limit
+                                        {{ t('no limit') }}
                                     {% else %}
-                                        {{ (budget.remainingSeconds / 60)|round(0, 'floor') }} min left
+                                        {{ t('{minutes} min left', {minutes: (budget.remainingSeconds / 60)|round(0, 'floor')}) }}
                                     {% endif %}
                                 </span>
                             </li>
                         {% endfor %}
                         </ul>
                     {% else %}
-                        <p class="empty">No limits yet.</p>
+                        <p class="empty">{{ t('No limits yet.') }}</p>
                     {% endif %}
                 </div>
             {% endfor %}
         </section>
         {% endif %}
 
-        <h3>Recent window titles (last 24 hours)</h3>
-        <p class="list-controls"><label for="feed-rows">Show</label>
+        <h3>{{ t('Recent window titles (last 24 hours)') }}</h3>
+        <p class="list-controls"><label for="feed-rows">{{ t('Show') }}</label>
             <select id="feed-rows" class="row-limit" data-items="#recent-feed .activity-feed-item">
                 <option value="10" selected>10</option><option value="25">25</option><option value="50">50</option>
-            </select> windows</p>
+            </select> {{ t('windows') }}</p>
         <div class="activity-feed scroll-box" id="recent-feed">
             {% for row in dashboard.recentActivity %}
             <div class="activity-feed-item">
@@ -182,102 +183,104 @@
                     <strong class="feed-time">{{ row.time }}</strong>
                     <span class="feed-main">
                         <span class="activity-child">{{ row.user }}</span>
-                        used <code>{{ row.title }}</code>{% if row.site %} on <code>{{ row.site }}</code>{% endif %}
+                        {{ t(row.site ? 'used <code>{title}</code> on <code>{site}</code>' : 'used <code>{title}</code>', {title: row.title|e, site: row.site|e})|raw }}
                     </span>
                     <span class="feed-meta">
-                        <span class="activity-class">{{ row.class == 'Default' ? 'Everything else' : row.class }}</span>
-                        <span class="activity-duration">{{ row.duration }}</span>
+                        <span class="activity-class">{{ row.class == 'Default' ? t('Everything else') : row.class }}</span>
+                        <span class="activity-duration">{{ t(row.duration) }}</span>
+                        {% if row.device %}<span class="activity-device" title="{{ t('PC') }}">{{ row.device }}</span>{% endif %}
                     </span>
-                    <button type="button" class="feed-sort" popovertarget="sort-{{ loop.index }}">Sort or block&hellip;</button>
+                    <button type="button" class="feed-sort" popovertarget="sort-{{ loop.index }}">{{ t('Sort or block') }}&hellip;</button>
                 </div>
                 <div class="sort-popover" id="sort-{{ loop.index }}" popover>
-                    <button type="button" class="sort-close" popovertarget="sort-{{ loop.index }}" popovertargetaction="hide" aria-label="Close">&times;</button>
-                    <h4>What should happen with this window?</h4>
-                    <p class="sort-title"><strong>{{ row.user }}</strong> used <code>{{ row.title }}</code></p>
+                    <button type="button" class="sort-close" popovertarget="sort-{{ loop.index }}" popovertargetaction="hide" aria-label="{{ t('Close') }}">&times;</button>
+                    <h4>{{ t('What should happen with this window?') }}</h4>
+                    <p class="sort-title">{{ t('<strong>{name}</strong> used <code>{title}</code>', {name: row.user|e, title: row.title|e})|raw }}</p>
 
-                    <h5>Make a new activity from it{{ ui.tip("Creates an activity with a pattern that matches this title, so the next windows like it are counted together.") }}</h5>
+                    <h5>{{ t('Make a new activity from it') }}{{ ui.tip(t("Creates an activity with a pattern that matches this title, so the next windows like it are counted together.")) }}</h5>
                     <form method="post" class="rule-creation-form">{{ csrf_field() }}
                         <input type="hidden" name="title" value="{{ row.title }}">
-                        <select class="rule-template" data-rule-form="inline" aria-label="Rule template">
-                            <option value="">Pick a template or type below</option>
-                            <option value="Games" data-priority="10">Games</option>
-                            <option value="Social Media" data-priority="10">Social Media</option>
-                            <option value="Homework" data-priority="5">Homework</option>
-                            <option value="Video" data-priority="10">Video</option>
-                            <option value="Browsers" data-priority="50">Browsers</option>
+                        <select class="rule-template" data-rule-form="inline" aria-label="{{ t('Rule template') }}">
+                            <option value="">{{ t('Pick a template or type below') }}</option>
+                            {# The value only fills the name field, so the new activity gets the name in the parent's language. #}
+                            <option value="{{ t('Games') }}" data-priority="10">{{ t('Games') }}</option>
+                            <option value="{{ t('Social Media') }}" data-priority="10">{{ t('Social Media') }}</option>
+                            <option value="{{ t('Homework') }}" data-priority="5">{{ t('Homework') }}</option>
+                            <option value="{{ t('Video') }}" data-priority="10">{{ t('Video') }}</option>
+                            <option value="{{ t('Browsers') }}" data-priority="50">{{ t('Browsers') }}</option>
                         </select>
-                        <input type="text" name="className" placeholder="Friendly group name" aria-label="Friendly group name" required>
+                        <input type="text" name="className" placeholder="{{ t('Friendly group name') }}" aria-label="{{ t('Friendly group name') }}" required>
                         <input type="hidden" name="priority" value="10">
-                        <input type="submit" name="addRuleFromTitle" value="Create rule">
+                        <input type="submit" name="addRuleFromTitle" value="{{ t('Create rule') }}">
                     </form>
 
-                    <h5>Or add it to an existing activity{{ ui.tip("Puts this title into an activity you already have and makes that activity count against the chosen time limit.") }}</h5>
+                    <h5>{{ t('Or add it to an existing activity') }}{{ ui.tip(t("Puts this title into an activity you already have and makes that activity count against the chosen time limit.")) }}</h5>
                     <form method="post">{{ csrf_field() }}
-                        <select name="classId" required aria-label="Activity">
-                            <option value="">Choose an activity</option>
+                        <select name="classId" required aria-label="{{ t('Activity') }}">
+                            <option value="">{{ t('Choose an activity') }}</option>
                             {% for class in classes %}
                                 {% if class.id != 1 %}
                                     <option value="{{ class.id }}">{{ class.name }}</option>
                                 {% endif %}
                             {% endfor %}
                         </select>
-                        <select name="limitId" required aria-label="Time limit">
-                            <option value="">counts against limit&hellip;</option>
+                        <select name="limitId" required aria-label="{{ t('Time limit') }}">
+                            <option value="">{{ t('counts against limit') }}&hellip;</option>
                             {% for limitId, limit in limits[row.user] %}
                                 <option value="{{ limitId }}">{{ limit.name }}</option>
                             {% endfor %}
                         </select>
-                        <input type="submit" name="addMapping" value="Assign">
+                        <input type="submit" name="addMapping" value="{{ t('Assign') }}">
                     </form>
 
-                    <h5>Or block it{{ ui.tip("Closes windows with this title on the PC of this child.") }}</h5>
+                    <h5>{{ t('Or block it') }}{{ ui.tip(t("Closes windows with this title on the PC of this child.")) }}</h5>
                     <form method="post" class="block-title-form">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ row.user }}">
                         <input type="hidden" name="title" value="{{ row.title }}">
-                        <input type="submit" name="blockTitle" value="Block this window for {{ row.user }}"
-                            onClick="submitWithUiState(this, 'Block {{ row.title|e('js') }} for {{ row.user|e('js') }}?');">
+                        <input type="submit" name="blockTitle" value="{{ t('Block this window for {name}', {name: row.user}) }}"
+                            onClick="submitWithUiState(this, '{{ t('Block {what} for {name}?', {what: row.title, name: row.user})|e('js') }}');">
                     </form>
                 </div>
             </div>
             {% else %}
-                <p class="empty">No activity received yet. Make sure a child PC is running the Wasted client.</p>
+                <p class="empty">{{ t('No activity received yet. Make sure a child PC is running the Wasted client.') }}</p>
             {% endfor %}
         </div>
 
-        <h3>Apps not sorted yet</h3>
-        <p class="help-text">Windows that no activity matches, grouped by app (a browser with many tabs is one line). They fall into "Everything else". Create an activity for an app so it can be counted against a time limit: use <em>Sort or block</em> on a window above, or the <a href="/suggestions">rule suggestions</a>.</p>
+        <h3>{{ t('Apps not sorted yet') }}</h3>
+        <p class="help-text">{{ t('Windows that no activity matches, grouped by app (a browser with many tabs is one line). They fall into "Everything else". Create an activity for an app so it can be counted against a time limit: use <em>Sort or block</em> on a window above, or the <a href="/suggestions">rule suggestions</a>.')|raw }}</p>
         <table class="config-table">
             <thead>
-                <tr><th>Child</th><th>App</th><th>Windows</th><th>Time</th><th>Last seen</th></tr>
+                <tr><th>{{ t('Child') }}</th><th>{{ t('App') }}</th><th>{{ t('Windows') }}</th><th>{{ t('Time') }}</th><th>{{ t('Last seen') }}</th></tr>
             </thead>
             <tbody>
             {% for row in dashboard.unclassified %}
                 <tr>
                     <td>{{ row.user }}</td>
                     <td><strong>{{ row.app }}</strong></td>
-                    <td>{{ row.titles|length }} title{{ row.titles|length == 1 ? '' : 's' }}, e.g. <code>{{ row.title }}</code></td>
+                    <td>{{ t(row.titles|length == 1 ? '{count} title, e.g. <code>{title}</code>' : '{count} titles, e.g. <code>{title}</code>', {count: row.titles|length, title: row.title|e})|raw }}</td>
                     <td>{{ row.seconds // 60 }} min</td>
                     <td>{{ row.lastSeen }}</td>
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="5">Nothing unsorted in the last 24 hours.</td>
+                    <td colspan="5">{{ t('Nothing unsorted in the last 24 hours.') }}</td>
                 </tr>
             {% endfor %}
             </tbody>
         </table>
-        <h3>Sites today</h3>
-        <p class="help-text">Sites are only known when a browser window is active. To stop a site, press <strong>Block</strong>: it is added to that child's block list.</p>
+        <h3>{{ t('Sites today') }}</h3>
+        <p class="help-text">{{ t('Sites are only known when a browser window is active. To stop a site, press <strong>Block</strong>: it is added to that child\'s block list.')|raw }}</p>
         <table class="config-table">
             <thead>
-                <tr><th>Child</th><th>Site</th><th>Time today</th><th>Last seen</th><th></th></tr>
+                <tr><th>{{ t('Child') }}</th><th>{{ t('Site') }}</th><th>{{ t('Time today') }}</th><th>{{ t('Last seen') }}</th><th></th></tr>
             </thead>
             <tbody>
             {% for site in dashboard.perSite %}
                 <tr>
                     <td>{{ site.user }}</td>
                     <td><code>{{ site.site }}</code></td>
-                    <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? 'less than 1 min' : minutes ~ ' min' }}</td>
+                    <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? t('less than 1 min') : minutes ~ ' min' }}</td>
                     <td>{{ site.lastSeen ? site.lastSeen|date('H:i') : '—' }}</td>
                     <td>
                         <form method="post" class="form-inline">{{ csrf_field() }}
@@ -285,13 +288,13 @@
                             <input type="hidden" name="ruleKind" value="site">
                             <input type="hidden" name="ruleMode" value="block">
                             <input type="hidden" name="rulePattern" value="{{ site.site }}">
-                            <input type="submit" name="addAccessRule" value="Block" aria-label="Block {{ site.site }} for {{ site.user }}"
-                                onclick="return submitWithUiState(this, 'Block {{ site.site|e('js') }} for {{ site.user|e('js') }}? Open windows of it close within seconds.');">
+                            <input type="submit" name="addAccessRule" value="{{ t('Block') }}" aria-label="{{ t('Block {what} for {name}', {what: site.site, name: site.user}) }}"
+                                onclick="return submitWithUiState(this, '{{ t('Block {what} for {name}? Open windows of it close within seconds.', {what: site.site, name: site.user})|e('js') }}');">
                         </form>
                     </td>
                 </tr>
             {% else %}
-                <tr><td colspan="5" class="empty">No site data yet.</td></tr>
+                <tr><td colspan="5" class="empty">{{ t('No site data yet.') }}</td></tr>
             {% endfor %}
             </tbody>
         </table>
@@ -301,74 +304,42 @@
 
         <div class="workspace-panel compact-panel" id="config" hidden>
         <div class="panel-content">
-        <header class="panel-header"><strong>Settings for everyone</strong><small>Defaults and lists that apply to every child</small></header>
-        <p class="help-text">Only change keys you recognize from the documentation. Most setups work fine with the defaults. Examples: <code>sample_interval_seconds</code>, <code>theme</code>.</p>
+        <header class="panel-header"><strong>{{ t('Settings for everyone') }}</strong><small>{{ t('Defaults and lists that apply to every child') }}</small></header>
+        <h3>{{ t('Settings of the PCs') }}</h3>
+        <p class="help-text">{{ t('These apply to every child, unless a child has a value of its own. An empty field means the built-in default, shown in grey.') }}</p>
+        {% include 'settings-list.twig' with {values: globalConfig, scopeUser: ''} %}
 
-        <h3>Global configuration</h3>
-        <p class="help-text">These values apply to every user unless a user-specific value overrides them.</p>
-        <form method="post">{{ csrf_field() }}
-            <input type="text" name="configKey" placeholder="key" required aria-label="Setting name">{{ ui.tip("The setting name, for example sample_interval_seconds (how often the PC checks in) or theme. Only use names from the documentation.") }}
-            <input type="text" name="configValue" placeholder="value" required aria-label="Setting value">{{ ui.tip("The value for that setting. It applies to every child unless a child has its own value.") }}
-            <input type="submit" name="setGlobalConfig" value="Set global config"
-                onClick="submitWithUiState(this);">
-        </form>
-        <table class="config-table">
-            <thead>
-                <tr><th>Key</th><th>Value</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-            {% for key, value in globalConfig %}
-                <tr>
-                    <td><code>{{ key }}</code></td>
-                    <td>{{ value }}</td>
-                    <td>
-                        <form method="post" class="form-inline">{{ csrf_field() }}
-                            <input type="hidden" name="configKey" value="{{ key }}">
-                            <input type="submit" name="clearGlobalConfig" value="Delete"
-                                onclick="return submitWithUiState(this, 'Delete global config key {{ key }}?');">
-                        </form>
-                    </td>
-                </tr>
-            {% else %}
-                <tr>
-                    <td colspan="3">No global settings configured.</td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-
-        <h3>Block and allow lists for everyone</h3>
-        <p class="help-text">These apply to every child, in addition to each child's own list (open the child's page for that).</p>
+        <h3>{{ t('Block and allow lists for everyone') }}</h3>
+        <p class="help-text">{{ t('These apply to every child, in addition to each child\'s own list (open the child\'s page for that).')|raw }}</p>
         {% for scope in accessScopes %}{% if scope.id == '' %}{% include 'access-scope.twig' %}{% endif %}{% endfor %}
         </div>
         </div>
 
         <div class="workspace-panel" id="users" hidden>
         <div class="panel-content">
-        <header class="panel-header"><strong>Children and devices</strong><small>Add a child or a PC, open a child's page</small></header>
-        <p class="help-text">Create one short, stable ID for each child or PC you want to manage,
-            e.g. <code>alex</code> or <code>gaming-pc</code>. Removing a child deletes all of their activity, limits, and settings.</p>
-        <h3>Children</h3>
+        <header class="panel-header"><strong>{{ t('Children and devices') }}</strong><small>{{ t('Add a child or a PC, open a child\'s page')|raw }}</small></header>
+        <p class="help-text">{{ t('Create one short, stable ID for each child or PC you want to manage, e.g. <code>alex</code> or <code>gaming-pc</code>. Removing a child deletes all of their activity, limits, and settings.')|raw }}</p>
+        <h3>{{ t('Children') }}</h3>
         <form method="post" enctype="multipart/form-data" class="inline-form">{{ csrf_field() }}
-            <input type="text" name="userId" required placeholder="Short ID, e.g. alex">
-            <input type="submit" name="addUser" value="Add child" onClick="submitWithUiState(this);">
+            <input type="text" name="userId" required placeholder="{{ t('Short ID, e.g. alex') }}">
+            <input type="submit" name="addUser" value="{{ t('Add child') }}" onClick="submitWithUiState(this);">
         </form>
         {% if users %}
             <section class="child-list">
                 {% for user in users %}
                     <div class="child-list-item">
                         <strong>{{ user.id }}</strong>
-                        <a class="touch-link" href="/children/{{ user.id|url_encode }}">Open page</a>
+                        <a class="button-link" href="/children/{{ user.id|url_encode }}">{{ t('Open page') }}</a>
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
-                            <input type="submit" name="removeUser" value="Remove"
-                                onclick="return submitWithUiState(this, 'Remove child {{ user.id }} and all their data?');">
+                            <input type="submit" name="removeUser" value="{{ t('Remove') }}"
+                                onclick="return submitWithUiState(this, '{{ t('Remove child {name} and all their data?', {name: user.id})|e('js') }}');">
                         </form>
                     </div>
                 {% endfor %}
             </section>
         {% else %}
-            <p class="empty-state">No children added yet. Add one above so you can create time limits and activities for them.</p>
+            <p class="empty-state">{{ t('No children added yet. Add one above so you can create time limits and activities for them.') }}</p>
         {% endif %}
         {% include 'devices.twig' %}
 
@@ -376,15 +347,13 @@
         </div>
         <div class="workspace-panel" id="rules" hidden>
         <div class="panel-content">
-        <header class="panel-header"><strong>Activities</strong><small>Group window titles into buckets</small></header>
-        <p class="help-text">An <em>activity</em> is a bucket (e.g., <code>Games</code>). A <em>window-title pattern</em> is a regular expression that puts window titles into that bucket.
-            Lower priority numbers are checked first; the "Everything else" activity catches everything else. Example pattern: <code>minecraft|steam|epic</code>.
-            After adding an activity, assign it to a child's time limit so its activity counts against the limit.</p>
-        <h3>Activities and their patterns</h3>
+        <header class="panel-header"><strong>{{ t('Activities') }}</strong><small>{{ t('Group window titles into buckets') }}</small></header>
+        <p class="help-text">{{ t('An <em>activity</em> is a bucket (e.g., <code>Games</code>). A <em>window-title pattern</em> is a regular expression that puts window titles into that bucket. Lower priority numbers are checked first; the "Everything else" activity catches everything else. Example pattern: <code>minecraft|steam|epic</code>. After adding an activity, assign it to a child\'s time limit so its activity counts against the limit.')|raw }}</p>
+        <h3>{{ t('Activities and their patterns') }}</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
-                <input type="text" name="className" required placeholder="New activity name" aria-label="New activity name">{{ ui.tip("An activity is a bucket such as Games. Add patterns to it, then choose which time limits it counts against.") }}
-                <input type="submit" name="addClass" value="Add activity">
+                <input type="text" name="className" required placeholder="{{ t('New activity name') }}" aria-label="{{ t('New activity name') }}">{{ ui.tip(t("An activity is a bucket such as Games. Add patterns to it, then choose which time limits it counts against.")) }}
+                <input type="submit" name="addClass" value="{{ t('Add activity') }}">
             </form>
             {% if classes %}
                 <section class="app-group-cards">
@@ -392,54 +361,54 @@
                     {% set isDefault = class.id == 1 %}
                     <article class="app-group-card {{ isDefault ? 'default-group' : '' }}">
                         <header>
-                            <h4>{{ isDefault ? 'Everything else' : class.name }}</h4>
+                            <h4>{{ isDefault ? t('Everything else') : class.name }}</h4>
                             {% if not isDefault %}
                                 <details class="card-menu">
-                                    <summary>Rename or delete</summary>
+                                    <summary>{{ t('Rename or delete') }}</summary>
                                     <form method="post" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="classId" value="{{ class.id }}">
-                                        <input type="text" name="className" value="{{ class.name }}" required aria-label="Name of the activity">
-                                        <input type="submit" name="renameClass" value="Rename">
-                                        <input type="submit" name="removeClass" value="Delete" class="quiet-danger"
-                                            onclick="return submitWithUiState(this, 'Delete activity {{ class.name|e('js') }}?');">
+                                        <input type="text" name="className" value="{{ class.name }}" required aria-label="{{ t('Name of the activity') }}">
+                                        <input type="submit" name="renameClass" value="{{ t('Rename') }}">
+                                        <input type="submit" name="removeClass" value="{{ t('Delete') }}" class="quiet-danger"
+                                            onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');">
                                     </form>
                                 </details>
                             {% endif %}
                         </header>
 
                         {% if isDefault %}
-                            <p class="card-note">Everything that no activity matches: programs and sites you have not sorted yet.{{ ui.tip("This is not a list you fill in. Under Counts against, choose whether that unsorted use still uses up a time limit. Leave it on for the Total limit, which is the safe choice. Unsorted windows are listed under Apps not sorted yet on the Dashboard.") }}</p>
+                            <p class="card-note">{{ t('Everything that no activity matches: programs and sites you have not sorted yet.') }}{{ ui.tip(t("This is not a list you fill in. Under Counts against, choose whether that unsorted use still uses up a time limit. Leave it on for the Total limit, which is the safe choice. Unsorted windows are listed under Apps not sorted yet on the Dashboard.")) }}</p>
                         {% else %}
                             <div class="pattern-list">
                                 {% for classification in classifications[class.id] %}
                                     <form method="post" class="pattern-row">{{ csrf_field() }}
                                         <input type="hidden" name="classificationId" value="{{ classification.id }}">
-                                        <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="Priority" title="Priority: lower numbers are checked first">
-                                        <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="Window-title pattern">
-                                        <input type="submit" name="changeClassification" value="Save">
-                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="Delete this pattern" title="Delete this pattern">
+                                        <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: lower numbers are checked first') }}">
+                                        <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="{{ t('Window-title pattern') }}">
+                                        <input type="submit" name="changeClassification" value="{{ t('Save') }}">
+                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
                                     </form>
                                 {% else %}
-                                    <p class="card-note">No patterns yet, so nothing is counted as {{ class.name }}.</p>
+                                    <p class="card-note">{{ t('No patterns yet, so nothing is counted as {name}.', {name: class.name}) }}</p>
                                 {% endfor %}
                                 <form method="post" class="pattern-row pattern-add">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
-                                    <input type="number" name="priority" required placeholder="1" aria-label="Priority" title="Priority: lower numbers are checked first">
-                                    <input type="text" name="regex" required placeholder="New pattern, e.g. minecraft|steam" aria-label="New window-title pattern">
-                                    <input type="submit" name="addClassification" value="Add pattern">
+                                    <input type="number" name="priority" required placeholder="1" aria-label="{{ t('Priority') }}" title="{{ t('Priority: lower numbers are checked first') }}">
+                                    <input type="text" name="regex" required placeholder="{{ t('New pattern, e.g. minecraft|steam') }}" aria-label="{{ t('New window-title pattern') }}">
+                                    <input type="submit" name="addClassification" value="{{ t('Add pattern') }}">
                                 </form>
                             </div>
                         {% endif %}
 
                         <div class="counts-against">
-                            <span class="counts-title">Counts against{{ ui.tip("Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.") }}</span>
+                            <span class="counts-title">{{ t('Counts against') }}{{ ui.tip(t("Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.")) }}</span>
                             <div class="count-switches">
                                 {% for mappingUser in users %}
                                     {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
                                         {% set counted = mappingLimitId in (mappings[class.id] ?? []) %}
                                         {% if counted and mappingUser.totalLimitId == mappingLimitId %}
                                             <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
-                                                title="The Total limit of {{ mappingUser.id }} always counts this. It cannot be switched off.">
+                                                title="{{ t('The Total limit of {name} always counts this. It cannot be switched off.', {name: mappingUser.id}) }}">
                                                 <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
                                                 <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
                                             </span></span>
@@ -449,7 +418,7 @@
                                             <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
                                             <button type="submit" name="{{ counted ? 'removeMapping' : 'addMapping' }}" value="1" role="switch"
                                                 aria-checked="{{ counted ? 'true' : 'false' }}" class="switch-button{{ counted ? ' on' : '' }}"
-                                                title="{{ counted ? 'Counts against ' ~ mappingLimit.name ~ ' of ' ~ mappingUser.id ~ '. Click to stop counting.' : 'Does not count against ' ~ mappingLimit.name ~ ' of ' ~ mappingUser.id ~ '. Click to count it.' }}">
+                                                title="{{ t(counted ? 'Counts against {limit} of {name}. Click to stop counting.' : 'Does not count against {limit} of {name}. Click to count it.', {limit: mappingLimit.name, name: mappingUser.id}) }}">
                                                 <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
                                                 <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
                                             </button>
@@ -463,59 +432,59 @@
                 {% endfor %}
                 </section>
             {% else %}
-                <p class="empty-state">No activities yet. Create one above, or use the <em>Create rule</em> button on a recent window title in the Dashboard.</p>
+                <p class="empty-state">{{ t('No activities yet. Create one above, or use the <em>Create rule</em> button on a recent window title in the Dashboard.')|raw }}</p>
             {% endif %}
         {% else %}
-            <p class="empty-state">No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating activities.</p>
+            <p class="empty-state">{{ t('No children configured yet. <a href="#users" class="tab-link" data-tab="users">Add a child</a> before creating activities.')|raw }}</p>
         {% endif %}
 
         <form method="post" class="inline-form form-spaced">{{ csrf_field() }}
-            <label>Reclassify activity from {{ ui.tip("Re-sorts the history from this date into the current activities, after you changed a pattern.") }}
+            <label>{{ t('Reclassify activity from') }} {{ ui.tip(t("Re-sorts the history from this date into the current activities, after you changed a pattern.")) }}
                 <input type="date" name="reclassifyFrom" required>
             </label>
-            <input type="submit" name="reclassify" value="Reclassify">
+            <input type="submit" name="reclassify" value="{{ t('Reclassify') }}">
         </form>
 
         </div>
         </div>
         <div class="workspace-panel" id="advanced" hidden>
         <div class="panel-content">
-        <header class="panel-header"><strong>4. Advanced</strong><small>Database cleanup</small></header>
-        <p class="help-text">The prune tool permanently deletes old activity and server logs for everyone. Use it with care.</p>
-        <h3>Retention</h3>
+        <header class="panel-header"><strong>{{ t('4. Advanced') }}</strong><small>{{ t('Database cleanup') }}</small></header>
+        <p class="help-text">{{ t('The prune tool permanently deletes old activity and server logs for everyone. Use it with care.') }}</p>
+        <h3>{{ t('Retention') }}</h3>
         <form method="post">{{ csrf_field() }}
-            Keep activity and server logs for {{ ui.tip("How long window history and server logs are kept. Older data is only deleted when you run the prune tool below.") }}
-            <input type="number" name="retentionDays" min="1" max="3650" placeholder="forever"
-                value="{{ retention ? retention.days : '' }}"> days
-            <input type="submit" value="Save" name="setRetention" />
-            <small>Leave empty to keep everything. Saving the policy does not delete anything; use the prune tool below.</small>
+            {{ t('Keep activity and server logs for') }} {{ ui.tip(t("How long window history and server logs are kept. Older data is only deleted when you run the prune tool below.")) }}
+            <input type="number" name="retentionDays" min="1" max="3650" placeholder="{{ t('forever') }}"
+                value="{{ retention ? retention.days : '' }}"> {{ t('days') }}
+            <input type="submit" value="{{ t('Save') }}" name="setRetention" />
+            <small>{{ t('Leave empty to keep everything. Saving the policy does not delete anything; use the prune tool below.') }}</small>
         </form>
         {% if retention is defined and retention is not null %}
         <ul class="retention-status">
-            <li>Current retention: {{ retention.days is not null ? retention.days ~ ' days' : 'keep forever' }}</li>
+            <li>{{ t('Current retention: {value}', {value: retention.days is not null ? t('{days} days', {days: retention.days}) : t('keep forever')}) }}</li>
             {% if retention.nextCutoff is not null %}
-            <li>Next prune would delete data older than {{ retention.nextCutoff|date('Y-m-d H:i') }}.</li>
+            <li>{{ t('Next prune would delete data older than {date}.', {date: retention.nextCutoff|date('Y-m-d H:i')}) }}</li>
             {% endif %}
-            <li>Last prune: {% if retention.lastRunAt is not null %}{{ retention.lastRunAt|date('Y-m-d H:i') }}, removed data older than {{ retention.lastCutoff|date('Y-m-d') }}{% else %}never run{% endif %}.</li>
+            <li>{% if retention.lastRunAt is not null %}{{ t('Last prune: {date}, removed data older than {cutoff}.', {date: retention.lastRunAt|date('Y-m-d H:i'), cutoff: retention.lastCutoff|date('Y-m-d')}) }}{% else %}{{ t('Last prune: never run.') }}{% endif %}</li>
         </ul>
         {% endif %}
-        <h3>Manage Database</h3>
+        <h3>{{ t('Manage Database') }}</h3>
         <form method="post">{{ csrf_field() }}
-            Delete activity (of all users!) and server logs older than
+            {{ t('Delete activity (of all users!) and server logs older than') }}
             <input type="date" name="datePrune" value="{{ pruneFromDate|date('Y-m-d') }}">
-            <input type="submit" value="DELETE" name="prune"
-                onclick="return submitWithUiState(this, 'Delete activity and server logs?');" />
+            <input type="submit" value="{{ t('DELETE') }}" name="prune"
+                onclick="return submitWithUiState(this, '{{ t('Delete activity and server logs?')|e('js') }}');" />
         </form>
-        <h3>Parent activity</h3>
-        <p class="help-text">The latest 50 changes made in this admin UI. Read-only.</p>
+        <h3>{{ t('Parent activity') }}</h3>
+        <p class="help-text">{{ t('The latest 50 changes made in this admin UI. Read-only.') }}</p>
         {% if auditEntries|default([]) is not empty %}
-        <p class="list-controls"><label for="audit-rows">Show</label>
+        <p class="list-controls"><label for="audit-rows">{{ t('Show') }}</label>
             <select id="audit-rows" class="row-limit" data-items="#audit-scroll tbody tr">
                 <option value="10" selected>10</option><option value="25">25</option><option value="50">50</option>
-            </select> rows</p>
+            </select> {{ t('rows') }}</p>
         <div class="scroll-box" id="audit-scroll">
         <table class="config-table audit-log">
-            <thead><tr><th>When</th><th>Parent</th><th>Action</th><th>Subject</th></tr></thead>
+            <thead><tr><th>{{ t('When') }}</th><th>{{ t('Parent') }}</th><th>{{ t('Action') }}</th><th>{{ t('Subject') }}</th></tr></thead>
             <tbody>
             {% for entry in auditEntries %}
                 <tr title="{{ entry.detail }}"><td>{{ entry.createdAt|date('Y-m-d H:i') }}</td><td>{{ entry.parentName ?? '-' }}</td><td>{{ entry.action }}</td><td>{{ entry.subject }}</td></tr>
@@ -524,22 +493,19 @@
         </table>
         </div>
         {% else %}
-        <p class="empty-state">No activity recorded yet.</p>
+        <p class="empty-state">{{ t('No activity recorded yet.') }}</p>
         {% endif %}
         {% if clientSettings|default(null) %}
-        <h3>Client settings (read-only)</h3>
-        <p class="help-text">What the installed client gets from <code>/v1/config</code>. These are built-in defaults, so they do not appear in the global configuration above until you set them there.
-            To <strong>ignore</strong> a program, add a global setting such as <code>ignore_process_1</code> = <code>notepad.exe</code> (any name starting with <code>ignore_process</code>; once you add one, your list replaces the default list shown here, so include <code>explorer.exe</code> and the others you still want).
-            To <strong>watch</strong> a program, add <code>watch_process_1</code> = <code>chrome.exe=Chrome</code> (program, then <code>=</code>, then the name to count it under).
-            Numbers such as the check-in interval are set the same way with their own key.{{ ui.tip("Settings for everyone are in the Settings tab, under Global configuration. A child can have their own value under Technical settings on their page.") }}</p>
+        <h3>{{ t('Client settings (read-only)') }}</h3>
+        <p class="help-text">{{ t('What the installed client gets from <code>/v1/config</code>. These are built-in defaults, so they do not appear in the global configuration above until you set them there. To <strong>ignore</strong> a program, add a global setting such as <code>ignore_process_1</code> = <code>notepad.exe</code> (any name starting with <code>ignore_process</code>; once you add one, your list replaces the default list shown here, so include <code>explorer.exe</code> and the others you still want). To <strong>watch</strong> a program, add <code>watch_process_1</code> = <code>chrome.exe=Chrome</code> (program, then <code>=</code>, then the name to count it under). Numbers such as the check-in interval are set the same way with their own key.')|raw }}{{ ui.tip(t("Settings for everyone are in the Settings tab, under Global configuration. A child can have their own value under Technical settings on their page.")) }}</p>
         <table class="config-table">
             <tbody>
             {% for key, value in clientSettings.settings %}
                 <tr><th>{{ key }}</th><td>{{ value }}</td></tr>
             {% endfor %}
-                <tr><th>unassigned_daily_minutes</th><td>{{ unassignedDailyMinutes|default(30) }} (daily allowance for Windows accounts you have not assigned yet)</td></tr>
+                <tr><th>unassigned_daily_minutes</th><td>{{ t('{minutes} (daily allowance for Windows accounts you have not assigned yet)', {minutes: unassignedDailyMinutes|default(30)}) }}</td></tr>
                 <tr><th>ignore_processes</th><td>{{ clientSettings.ignore_processes|join(', ') }}</td></tr>
-                <tr><th>watch_processes</th><td>{% for w in clientSettings.watch_processes %}{{ w.process }} = {{ w.title }}{{ not loop.last ? ', ' }}{% else %}none{% endfor %}</td></tr>
+                <tr><th>watch_processes</th><td>{% for w in clientSettings.watch_processes %}{{ w.process }} = {{ w.title }}{{ not loop.last ? ', ' }}{% else %}{{ t('none') }}{% endfor %}</td></tr>
             </tbody>
         </table>
         {% endif %}
@@ -548,10 +514,10 @@
         <p class="page-note">
             &copy; 2021-2023 <a href="https://zieren.de">J&ouml;rg Zieren</a>
             (<a href="https://github.com/zieren">github</a>), GNU GPL v3.
-            Components:
-            <a href="https://www.autohotkey.com/">AutoHotkey</a> by The AutoHotkey Foundation, GNU GPL v2;
+            {{ t('Components:') }}
+            <a href="https://www.autohotkey.com/">AutoHotkey</a> {{ t('by The AutoHotkey Foundation, GNU GPL v2;') }}
             PDO MySQL;
-            <a href="https://github.com/katzgrau/KLogger">KLogger</a> by Kenny Katzgrau, MIT license.
+            <a href="https://github.com/katzgrau/KLogger">KLogger</a> {{ t('by Kenny Katzgrau, MIT license.') }}
         </p>
         </main>
 

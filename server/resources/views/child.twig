@@ -1,6 +1,6 @@
 {% import 'macros.twig' as ui %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
         <title>Wasted Youth Tracker - {{ child.id }}</title>
         <meta charset="utf-8"/>
@@ -9,32 +9,33 @@
         <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
     </head>
     <body onload="setup()">
-        <a class="skip-link" href="#main-content">Skip to content</a>
-        {% include 'app-header.twig' with {title: child.id, subtitle: 'Time limits, rules and settings', current: 'console'} %}
+        <a class="skip-link" href="#main-content">{{ t('Skip to content') }}</a>
+        {% include 'app-header.twig' with {title: child.id, subtitle: t('Time limits, rules and settings'), current: 'console'} %}
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
         {% set status = dashboard.children[child.id] %}
 
-        <nav class="section-tabs" aria-label="Sections of {{ child.id }}" role="tablist">
-            <button class="section-tab" id="tab-now" type="button" role="tab" aria-controls="now" aria-selected="true" data-tab="now">Right now</button>
-            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">Time limits</button>
-            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">Blocked and allowed</button>
-            <button class="section-tab" id="tab-accounts" type="button" role="tab" aria-controls="accounts" aria-selected="false" data-tab="accounts">Windows accounts</button>
-            <button class="section-tab" id="tab-technical" type="button" role="tab" aria-controls="technical" aria-selected="false" data-tab="technical">Technical settings</button>
+        <nav class="section-tabs" aria-label="{{ t('Sections of {name}', {name: child.id}) }}" role="tablist">
+            <button class="section-tab" id="tab-now" type="button" role="tab" aria-controls="now" aria-selected="true" data-tab="now">{{ t('Right now') }}</button>
+            <button class="section-tab" id="tab-history" type="button" role="tab" aria-controls="history" aria-selected="false" data-tab="history">{{ t('History') }}</button>
+            <button class="section-tab" id="tab-limits" type="button" role="tab" aria-controls="limits" aria-selected="false" data-tab="limits">{{ t('Time limits') }}</button>
+            <button class="section-tab" id="tab-rules" type="button" role="tab" aria-controls="rules" aria-selected="false" data-tab="rules">{{ t('Blocked and allowed') }}</button>
+            <button class="section-tab" id="tab-accounts" type="button" role="tab" aria-controls="accounts" aria-selected="false" data-tab="accounts">{{ t('Windows accounts') }}</button>
+            <button class="section-tab" id="tab-technical" type="button" role="tab" aria-controls="technical" aria-selected="false" data-tab="technical">{{ t('Technical settings') }}</button>
         </nav>
 
         <section class="workspace-panel" id="now">
         <div class="panel-content">
-            <header class="panel-header"><strong>Right now</strong>
-                <small>{{ status.isLive ? 'Live' : 'Offline' }} &middot; last seen {{ status.lastSeen ?? 'never' }}</small></header>
+            <header class="panel-header"><strong>{{ t('Right now') }}</strong>
+                <small>{{ status.isLive ? t('Live') : t('Offline') }} &middot; {{ t('last seen {time}', {time: status.lastSeen ?? t('never')}) }}</small></header>
             {% if status.nowTitle %}
-                <p class="now-active">Now: <code>{{ status.nowTitle }}</code> ({{ status.nowClass }}){% if status.nowSite %} on <code>{{ status.nowSite }}</code>{% endif %}</p>
+                <p class="now-active">{{ t(status.nowSite ? 'Now: <code>{title}</code> ({class}) on <code>{site}</code>' : 'Now: <code>{title}</code> ({class})', {title: status.nowTitle|e, class: (status.nowClass == 'Default' ? t('Default') : status.nowClass)|e, site: status.nowSite|e})|raw }}</p>
             {% endif %}
             {% if status.unackedError %}
                 <form method="post" class="form-inline client-error">{{ csrf_field() }}
-                    <span><strong>Client error:</strong> {{ status.unackedError }}</span>
+                    <span><strong>{{ t('Client error:') }}</strong> {{ status.unackedError }}</span>
                     <input type="hidden" name="userId" value="{{ child.id }}">
-                    <input type="submit" name="dismissClientError" value="Dismiss" aria-label="Dismiss the error">
+                    <input type="submit" name="dismissClientError" value="{{ t('Dismiss') }}" aria-label="{{ t('Dismiss the error') }}">
                 </form>
             {% endif %}
             {% if status.budgets %}
@@ -42,7 +43,7 @@
                 {% for budget in status.budgets %}
                     <li class="budget-status {{ budget.locked ? 'locked' : (budget.noLimit ? 'unlimited' : 'ok') }}">
                         <span class="budget-name">{{ budget.name }}</span>
-                        <span class="budget-remaining">{{ budget.locked ? 'locked' : (budget.noLimit ? 'no limit' : ((budget.remainingSeconds / 60)|round(0, 'floor')) ~ ' min left') }}</span>
+                        <span class="budget-remaining">{{ budget.locked ? t('locked') : (budget.noLimit ? t('no limit') : t('{minutes} min left', {minutes: (budget.remainingSeconds / 60)|round(0, 'floor')})) }}</span>
                     </li>
                 {% endfor %}
                 </ul>
@@ -52,31 +53,61 @@
                 <form method="post" class="child-actions quick-block-form form-inline">{{ csrf_field() }}
                     <input type="hidden" name="userId" value="{{ child.id }}">
                     <input type="hidden" name="limitId" value="{{ child.totalLimitId }}">
-                    <select name="duration" aria-label="Block duration">
-                        <option value="now">For now</option>
-                        <option value="today">For today</option>
-                        <option value="forever">Forever</option>
+                    <select name="duration" aria-label="{{ t('Block duration') }}">
+                        <option value="now">{{ t('For now') }}</option>
+                        <option value="today">{{ t('For today') }}</option>
+                        <option value="forever">{{ t('Forever') }}</option>
                     </select>
-                    <input type="submit" name="quickBlock" value="Block now" title="Lock the Total limit for the chosen time"
-                        onClick="submitWithUiState(this, 'Block now {{ child.id|e('js') }}?');">
+                    <input type="submit" name="quickBlock" value="{{ t('Block now') }}" title="{{ t('Lock the Total limit for the chosen time') }}"
+                        onClick="submitWithUiState(this, '{{ t('Block now {name}?', {name: child.id})|e('js') }}');">
                 </form>
                 <form method="post" class="child-actions form-inline">{{ csrf_field() }}
                     <input type="hidden" name="userId" value="{{ child.id }}">
                     <input type="hidden" name="limitId" value="{{ child.totalLimitId }}">
                     <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                    <input type="submit" name="unlockOverride" value="Allow today" title="Lift the limits for the rest of today"
-                        onClick="submitWithUiState(this, 'Allow {{ child.id|e('js') }} for today?');">
+                    <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}" title="{{ t('Lift the limits for the rest of today') }}"
+                        onClick="submitWithUiState(this, '{{ t('Allow {name} for today?', {name: child.id})|e('js') }}');">
                 </form>
             </div>
             {% endif %}
         </div>
         </section>
 
+        <section class="workspace-panel" id="history" hidden>
+        <div class="panel-content">
+            <header class="panel-header"><strong>{{ t('History') }}</strong><small>{{ t('Windows used in the last 90 days, newest first') }}</small></header>
+            {% for date, rows in history.days %}
+                {# Day and month names come from Twig in English and are translated one by one. #}
+                <h4 class="history-day">{{ t('{weekday}, {day} {month} {year}', {weekday: t(date|date('l')), day: date|date('j'), month: t(date|date('F')), year: date|date('Y')}) }}</h4>
+                <div class="activity-feed">
+                    {% for row in rows %}
+                    <div class="activity-feed-item">
+                        <div class="feed-row history-row">
+                            <strong class="feed-time">{{ row.time }}</strong>
+                            <span class="feed-main">{{ t(row.site ? '<code>{title}</code> on <code>{site}</code>' : '<code>{title}</code>', {title: row.title|e, site: row.site|e})|raw }}</span>
+                            <span class="feed-meta">
+                                <span class="activity-class">{{ row.class == 'Default' ? t('Everything else') : row.class }}</span>
+                                <span class="activity-duration">{{ t(row.duration) }}</span>
+                                {% if row.device %}<span class="activity-device" title="{{ t('PC') }}">{{ row.device }}</span>{% endif %}
+                            </span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="empty-state">{{ history.page > 1 ? t('Nothing older.') : t('No activity in the last 90 days.') }}</p>
+            {% endfor %}
+            <p class="history-pages">
+                {% if history.page > 1 %}<a href="?history={{ history.page - 1 }}#history">&larr; {{ t('Newer') }}</a>{% endif %}
+                {% if history.hasOlder %}<a href="?history={{ history.page + 1 }}#history">{{ t('Older') }} &rarr;</a>{% endif %}
+            </p>
+        </div>
+        </section>
+
         <section class="workspace-panel" id="limits" hidden>
         <div class="panel-content">
-            <header class="panel-header"><strong>Time limits</strong><small>Daily or weekly allowances and one-off changes</small></header>
-            <p class="help-text">Every child has a <strong>Total</strong> limit. Add more (for example <code>Games</code>) and choose
-                which activities count against them in <a href="/#rules">Activities</a>.</p>
+            <header class="panel-header"><strong>{{ t('Time limits') }}</strong><small>{{ t('Daily or weekly allowances and one-off changes') }}</small></header>
+            <p class="help-text">{{ t('Every child has a <strong>Total</strong> limit. Add more (for example <code>Games</code>) and choose which activities count against them in <a href="/#rules">Activities</a>.')|raw }}</p>
             {% set user = child %}
             {% include 'child-limits.twig' %}
         </div>
@@ -84,72 +115,44 @@
 
         <section class="workspace-panel" id="rules" hidden>
         <div class="panel-content">
-            <header class="panel-header"><strong>Blocked and allowed</strong><small>Sites and programs, and what happens when the time is up</small></header>
+            <header class="panel-header"><strong>{{ t('Blocked and allowed') }}</strong><small>{{ t('Sites and programs, and what happens when the time is up') }}</small></header>
             {% if scope %}{% include 'access-scope.twig' %}{% endif %}
-            <p class="help-text">The lists for <a href="/#config">everyone</a> apply as well.</p>
+            <p class="help-text">{{ t('The lists for <a href="/#config">everyone</a> apply as well.')|raw }}</p>
         </div>
         </section>
 
         <section class="workspace-panel" id="accounts" hidden>
         <div class="panel-content">
-            <header class="panel-header"><strong>Windows accounts</strong><small>Where {{ child.id }} is counted</small></header>
+            <header class="panel-header"><strong>{{ t('Windows accounts') }}</strong><small>{{ t('Where {name} is counted', {name: child.id}) }}</small></header>
             {% if childAccounts %}
                 <table class="config-table">
-                    <tr><th>Windows account</th><th>PC</th><th>Last seen</th></tr>
+                    <tr><th>{{ t('Windows account') }}</th><th>{{ t('PC') }}</th><th>{{ t('Last seen') }}</th></tr>
                     {% for account in childAccounts %}
-                        <tr><td>{{ account.name }}</td><td>{{ account.deviceName }}</td><td>{{ account.lastSeenAt|date('Y-m-d H:i') }}</td></tr>
+                        <tr><td>{{ account.name == '(name not reported yet)' ? t('(name not reported yet)') : account.name }}</td><td>{{ account.deviceName == '(unnamed)' ? t('(unnamed)') : account.deviceName }}</td><td>{{ account.lastSeenAt|date('Y-m-d H:i') }}</td></tr>
                     {% endfor %}
                 </table>
             {% else %}
-                <p class="empty-state">No Windows account is counted for {{ child.id }} yet. Add a PC in <a href="/#users">Children and devices</a>
-                    and choose {{ child.id }} for its account.</p>
+                <p class="empty-state">{{ t('No Windows account is counted for {name} yet. Add a PC in <a href="/#users">Children and devices</a> and choose {name} for its account.', {name: child.id|e})|raw }}</p>
             {% endif %}
         </div>
         </section>
 
         <section class="workspace-panel" id="technical" hidden>
         <div class="panel-content">
-            <header class="panel-header"><strong>Technical settings</strong><small>Rarely needed</small></header>
+            <header class="panel-header"><strong>{{ t('Technical settings') }}</strong><small>{{ t('Rarely needed') }}</small></header>
             <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
                 <input type="hidden" name="userId" value="{{ child.id }}">
-                <label for="childName">Name{{ ui.tip("The name this child has here. Renaming keeps their history, limits, lists and Windows accounts. The Windows account names do not change.") }}</label>
+                <label for="childName">{{ t('Name') }}{{ ui.tip(t("The name this child has here. Renaming keeps their history, limits, lists and Windows accounts. The Windows account names do not change.")) }}</label>
                 <input id="childName" type="text" name="newName" maxlength="32" required value="{{ child.id }}">
-                <input type="submit" name="renameUser" value="Rename" onclick="return submitWithUiState(this);">
+                <input type="submit" name="renameUser" value="{{ t('Rename') }}" onclick="return submitWithUiState(this);">
             </form>
-            <details>
-                <summary>Check-in interval, theme and raw settings of {{ child.id }}</summary>
-                <form method="post" class="settings-form">{{ csrf_field() }}
-                    <input type="hidden" name="selectedUser" value="{{ child.id }}">
-                    <input type="hidden" name="configKey" value="sample_interval_seconds">
-                    <label for="sampleIntervalSeconds">Check-in interval (seconds){{ ui.tip("How often the PC of this child reports what is open. Shorter is more exact but sends more data.") }}</label>
-                    <input id="sampleIntervalSeconds" type="number" name="configValue" min="5" required value="{{ userConfig[child.id].sample_interval_seconds ?? 15 }}">
-                    <input type="submit" name="setUserConfig" value="Save interval" onClick="submitWithUiState(this);">
-                </form>
-                <table class="config-table">
-                    <thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
-                    <tbody>
-                    {% for key, value in userConfig[child.id] ?? {} %}
-                        <tr>
-                            <td><code>{{ key }}</code></td><td>{{ value }}</td>
-                            <td>
-                                <form method="post" class="form-inline">{{ csrf_field() }}
-                                    <input type="hidden" name="selectedUser" value="{{ child.id }}">
-                                    <input type="hidden" name="configKey" value="{{ key }}">
-                                    <input type="submit" name="clearUserConfig" value="Delete"
-                                        onclick="return submitWithUiState(this, 'Delete setting {{ key|e('js') }} of {{ child.id|e('js') }}?');">
-                                </form>
-                            </td>
-                        </tr>
-                    {% else %}
-                        <tr><td colspan="3">No special settings.</td></tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </details>
+            <h3>{{ t('Settings of {name}\'s PCs', {name: child.id|e})|raw }}</h3>
+            <p class="help-text">{{ t('An empty field means the value for everyone applies.') }}</p>
+            {% include 'settings-list.twig' with {values: userConfig[child.id] ?? {}, scopeUser: child.id} %}
             <form method="post" class="form-inline">{{ csrf_field() }}
                 <input type="hidden" name="userId" value="{{ child.id }}">
-                <input type="submit" name="removeUser" value="Remove {{ child.id }}"
-                    onclick="return submitWithUiState(this, 'Remove child {{ child.id|e('js') }} and all their data?');">
+                <input type="submit" name="removeUser" value="{{ t('Remove {name}', {name: child.id}) }}"
+                    onclick="return submitWithUiState(this, '{{ t('Remove child {name} and all their data?', {name: child.id})|e('js') }}');">
             </form>
         </div>
         </section>

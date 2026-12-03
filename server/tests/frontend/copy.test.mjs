@@ -17,7 +17,8 @@ function page(text) {
     hidden: true,
     textContent: 'Copy',
     handlers: {},
-    getAttribute: () => 'token',
+    attributes: { 'data-copy-target': 'token' },
+    getAttribute(name) { return this.attributes[name] ?? null; },
     addEventListener(name, fn) { this.handlers[name] = fn; },
   };
   const doc = {
@@ -58,6 +59,15 @@ test('a failed copy tells the user to copy by hand', async () => {
   button.handlers.click();
   await new Promise((r) => setImmediate(r));
   assert.equal(button.textContent, 'Select and copy by hand');
+});
+
+test('the feedback is taken from the button, so it can be translated', async () => {
+  const { button, doc } = page('x');
+  button.attributes['data-copied'] = 'Copiado';
+  load().setupCopyButtons(doc, { clipboard: { writeText: async () => {} } });
+  button.handlers.click();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(button.textContent, 'Copiado');
 });
 
 test('a button whose target is missing stays hidden', () => {

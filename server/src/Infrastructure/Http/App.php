@@ -46,6 +46,10 @@ class App extends SlimApp
         $app->getContainer()->get(\Zieren\WYT\Infrastructure\Health\StartupHealthCheck::class)->validate();
 
         $app->addBodyParsingMiddleware();
+        $app->add(new \Zieren\WYT\Infrastructure\I18n\PreferencesMiddleware(
+            $app->getContainer()->get(\Zieren\WYT\Infrastructure\I18n\Preferences::class),
+            trim((string) (new \Zieren\WYT\Infrastructure\Config\EnvironmentConfig())->getString('APP_LANGUAGE', '')) !== ''
+        ));
         $app->add(new HttpsRedirectMiddleware(
             $app->getContainer()->get('http.force_https')
         ));

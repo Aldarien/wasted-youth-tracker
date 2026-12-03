@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.1.15
+
+### Console
+- Dark theme: Auto (follows the system), Light or Dark, switched in the page header.
+- Spanish: the console, the weekly report, alert messages, emails and ntfy texts. Switched in the
+  header (else the browser's language); `APP_LANGUAGE=es` sets the default and is the language of
+  alerts and emails. The notices on the child's PC, refusals that name a value, audit log action
+  names and command line output stay in English.
+- The dashboard's child cards have one frame and a button to the child's page.
+- Fixed: the daily-minutes box under "Get started" was squeezed to a few letters.
+- The settings (for everyone and per child) are named fields with their defaults; block and allow
+  entries are no longer repeated there as raw keys, and a limit no longer repeats its own fields in
+  a table.
+- Fixed: double frames around the lists of children and activities, the priority field running into
+  the pattern, and "Open page" is a button.
+- Each child's page has a **History** tab: the windows used in the last 90 days, by day, newest
+  first.
+- The recent window titles and the history show which PC was used. Activity recorded before this
+  update has no PC.
+
+### Fixes
+- The times in the dashboard's recent activity feed are shown in `APP_TIMEZONE` (they were in UTC).
 
 ## 0.1.14
 

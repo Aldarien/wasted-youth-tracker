@@ -81,7 +81,8 @@ class PostRxV1Action
                     $account->userId,
                     $parsed->lastError,
                     $parsed->titles,
-                    $parsed->hostnames
+                    $parsed->hostnames,
+                    (int) $device->id
                 );
                 $windowCount = count($parsed->titles);
             }

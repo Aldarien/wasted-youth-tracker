@@ -11,7 +11,8 @@ final class ActivityRecord
         public readonly int $toTs,
         public readonly int $classId,
         public readonly string $title,
-        public readonly ?string $hostname = null
+        public readonly ?string $hostname = null,
+        public readonly ?int $deviceId = null
     ) {
     }
 }

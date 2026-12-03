@@ -183,6 +183,24 @@ class DashboardQueryServiceTest extends TestCase
         $this->assertCount(50, $feed);
     }
 
+    public function testRecentActivityTimeIsInTheAppTimeZone(): void
+    {
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('America/Santiago');
+        try {
+            $this->setUp();
+            $this->activity->titleSequence['kid'] = [
+                [$this->ts('09:05:00'), $this->ts('09:06:00'), 'Games', 'A', null],
+            ];
+
+            $feed = $this->service->getView([new User('kid')])->recentActivity;
+
+            $this->assertSame('09:05', $feed[0]['time']);
+        } finally {
+            date_default_timezone_set($zone);
+        }
+    }
+
     public function testRecentActivityFormatsTimeAndDuration(): void
     {
         $this->activity->titleSequence['kid'] = [

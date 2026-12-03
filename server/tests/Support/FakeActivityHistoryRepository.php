@@ -38,4 +38,15 @@ final class FakeActivityHistoryRepository implements ActivityHistoryRepositoryIn
         usort($rows, static fn (array $a, array $b): int => [$a['from'], $a['title']] <=> [$b['from'], $b['title']]);
         return array_slice($rows, 0, $limit);
     }
+
+    /** @var list<array{from: int, to: int, class: string, title: string, hostname: ?string, device: ?string}> */
+    public array $newest = [];
+    /** @var list<array{from: int, to: int, limit: int, offset: int}> */
+    public array $newestCalls = [];
+
+    public function queryNewestPage(string $userId, int $fromTs, int $toTs, int $limit, int $offset): array
+    {
+        $this->newestCalls[] = ['from' => $fromTs, 'to' => $toTs, 'limit' => $limit, 'offset' => $offset];
+        return array_slice($this->newest, $offset, $limit);
+    }
 }

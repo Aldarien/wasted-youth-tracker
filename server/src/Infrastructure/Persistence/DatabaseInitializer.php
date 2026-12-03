@@ -47,6 +47,7 @@ class DatabaseInitializer
             . 'class_id INT NOT NULL, '
             . 'title VARCHAR(256) NOT NULL, '
             . 'hostname VARCHAR(256) DEFAULT NULL, '
+            . 'device_id INT DEFAULT NULL, '
             . 'PRIMARY KEY (user, title, from_ts), '
             . 'FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE, '
             . 'FOREIGN KEY (class_id) REFERENCES classes(id) '
@@ -57,6 +58,13 @@ class DatabaseInitializer
             . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'activity\' AND COLUMN_NAME = \'hostname\''
         ) === null) {
             $this->connection->rawQuery('ALTER TABLE activity ADD COLUMN hostname VARCHAR(256) DEFAULT NULL');
+        }
+        // The PC a window was seen on. No foreign key: history outlives a removed device.
+        if ($this->connection->queryFirstRow(
+            'SELECT 1 FROM information_schema.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'activity\' AND COLUMN_NAME = \'device_id\''
+        ) === null) {
+            $this->connection->rawQuery('ALTER TABLE activity ADD COLUMN device_id INT DEFAULT NULL');
         }
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS classification ('

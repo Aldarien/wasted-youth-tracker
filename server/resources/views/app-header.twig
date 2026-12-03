@@ -1,4 +1,4 @@
-{# The header of every signed-in page. Expects `title`, optional `subtitle` (plain text) and `current`. #}
+{# The header of every signed-in page. Expects `title`, optional `subtitle` (plain text, both already translated) and `current`. #}
 {% set openAlerts = alertBanner is defined and alertBanner.alerts ? alertBanner.alerts|length : 0 %}
         <header class="app-header">
             <div class="header-title">
@@ -10,18 +10,19 @@
                 </div>
             </div>
             <div class="header-nav">
-                <input type="checkbox" id="menu-toggle" class="menu-check" aria-label="Show the menu">
-                <label for="menu-toggle" class="menu-toggle"><span aria-hidden="true">&#9776;</span> Menu{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</label>
+                <input type="checkbox" id="menu-toggle" class="menu-check" aria-label="{{ t('Show the menu') }}">
+                <label for="menu-toggle" class="menu-toggle"><span aria-hidden="true">&#9776;</span> {{ t('Menu') }}{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</label>
                 <div class="header-menu">
-                    <nav class="header-links" aria-label="Main">
-                        <a href="/"{{ current == 'console' ? ' aria-current="page"' : '' }}>Admin console</a>
-                        <a href="/alerts"{{ current == 'alerts' ? ' aria-current="page"' : '' }}>Alerts{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</a>
-                        <a href="/report"{{ current == 'report' ? ' aria-current="page"' : '' }}>Weekly report</a>
-                        <a href="/charts"{{ current == 'charts' ? ' aria-current="page"' : '' }}>Charts &amp; export</a>
-                        <a href="/suggestions"{{ current == 'suggestions' ? ' aria-current="page"' : '' }}>Rule suggestions</a>
+                    <nav class="header-links" aria-label="{{ t('Main') }}">
+                        <a href="/"{{ current == 'console' ? ' aria-current="page"' : '' }}>{{ t('Admin console') }}</a>
+                        <a href="/alerts"{{ current == 'alerts' ? ' aria-current="page"' : '' }}>{{ t('Alerts') }}{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</a>
+                        <a href="/report"{{ current == 'report' ? ' aria-current="page"' : '' }}>{{ t('Weekly report') }}</a>
+                        <a href="/charts"{{ current == 'charts' ? ' aria-current="page"' : '' }}>{{ t('Charts & export') }}</a>
+                        <a href="/suggestions"{{ current == 'suggestions' ? ' aria-current="page"' : '' }}>{{ t('Rule suggestions') }}</a>
                     </nav>
-                    <span class="status-pill"><span></span>System online</span>
-                    {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">Sign out</button></form>{% endif %}
+                    <span class="status-pill"><span></span>{{ t('System online') }}</span>
+                    {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">{{ t('Sign out') }}</button></form>{% endif %}
                 </div>
+                {% include 'preferences.twig' %}
             </div>
         </header>
