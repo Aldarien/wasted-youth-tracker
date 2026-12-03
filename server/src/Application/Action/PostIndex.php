@@ -24,8 +24,9 @@ class PostIndex
         try {
             $command = $this->commandFactory->create($body);
             $this->commandBus->dispatch($command);
-        } catch (InvalidArgumentException) {
-            return $response->withStatus(400);
+        } catch (InvalidArgumentException $e) {
+            $response->getBody()->write($e->getMessage()); // says why, instead of a bare 400
+            return $response->withStatus(400)->withHeader('Content-Type', 'text/plain; charset=utf-8');
         }
 
         return $response->withHeader('Location', $this->backTo($request))->withStatus(303);

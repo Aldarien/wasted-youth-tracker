@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for wyt-deploy.py against a stub GitHub. Run: python3 deploy/test-wyt-deploy.py"""
+import re
 import http.server
 import importlib.util
 import io
@@ -520,6 +521,26 @@ try:
     check(False, "an unknown runtime is refused")
 except wd.DeployError:
     check(True, "an unknown runtime is refused")
+
+# --- pull and restart on their own: no file is written, they act on what is installed ---
+check(wd.installed_images(rplan, "Aldarien/x", "v0.1.3") == ["ghcr.io/aldarien/wasted-youth-tracker:latest"],
+      "units with no Image= line on disk fall back to the plan")
+web_item.path.write_text("[Container]\nImage=ghcr.io/aldarien/wasted-youth-tracker:0.1.5\n")
+check(wd.installed_images(rplan, "Aldarien/x", "v0.1.8") == ["ghcr.io/aldarien/wasted-youth-tracker:0.1.5"],
+      "the image to pull is the one the installed unit names, not the chosen version's")
+ran, before = [], {i.path: i.path.read_bytes() for i in rplan if i.path.exists()}
+real_run, wd.run = wd.run, lambda cmd, stdin=None, timeout=120: (ran.append(cmd) or (0, ""))
+said = []
+check(wd.pull_now(rplan, "Aldarien/x", "v0.1.8", said.append) and ran == [["podman", "pull", "ghcr.io/aldarien/wasted-youth-tracker:0.1.5"]],
+      "pull_now pulls the installed image and nothing else")
+ran.clear()
+check(wd.restart_now(rplan, said.append) and [re.search(r"restart (\S+)", c[-1]).group(1) for c in ran] == ["wyt-migrate.service", "wyt-assets.service", "wyt-php.service", "wyt-web.service"] and
+      not any("daemon-reload" in " ".join(c) for c in ran), "restart_now restarts the application units in order, no daemon-reload")
+wd.run = lambda cmd, stdin=None, timeout=120: (1, "boom")
+check(not wd.pull_now(rplan, "Aldarien/x", "v0.1.8", said.append) and "failed: boom" in said[-1], "a failed pull is reported and returns False")
+wd.run = real_run
+check(before == {i.path: i.path.read_bytes() for i in rplan if i.path.exists()}, "pull and restart write no file")
+check(not wd.restart_now([], said.append), "with no units installed restart says so")
 wd.ensure_supported("podman")
 try:
     wd.ensure_supported("docker")
