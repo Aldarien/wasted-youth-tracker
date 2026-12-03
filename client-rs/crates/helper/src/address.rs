@@ -1,7 +1,8 @@
 //! Reads the address bar of a browser window with UI Automation (Windows only).
 //!
-//! Chrome, Edge and Firefox expose the address bar as an Edit control: Chrome and Edge name it
-//! "Address and search bar", Firefox's has the automation id `urlbar-input`. The text read is what
+//! Chrome and Edge expose the address bar as an Edit control named "Address and search bar".
+//! Firefox and LibreWolf expose it as a ComboBox (not an Edit) with the automation id
+//! `urlbar-input`; both control types are searched. The text read is what
 //! the address bar shows (Chrome leaves out `https://`), which is all the block lists need: host
 //! and path. Anything that fails gives `None`: no address, no site rule (the title heuristic of
 //! the service still supplies a host).
@@ -15,8 +16,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationCondition, IUIAutomationElement,
-    IUIAutomationValuePattern, TreeScope_Descendants, UIA_ControlTypePropertyId,
-    UIA_EditControlTypeId, UIA_ValuePatternId,
+    IUIAutomationValuePattern, TreeScope_Descendants, UIA_ComboBoxControlTypeId,
+    UIA_ControlTypePropertyId, UIA_EditControlTypeId, UIA_ValuePatternId, UIA_CONTROLTYPE_ID,
 };
 
 /// Longest address-bar text that is believed (the rest is cut by the caller too).
@@ -41,10 +42,13 @@ impl AddressReader {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let uia: IUIAutomation =
                 CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+            let of_type = |id: UIA_CONTROLTYPE_ID| {
+                uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(id.0))
+            };
             let edit = uia
-                .CreatePropertyCondition(
-                    UIA_ControlTypePropertyId,
-                    &VARIANT::from(UIA_EditControlTypeId.0),
+                .CreateOrCondition(
+                    &of_type(UIA_EditControlTypeId).ok()?,
+                    &of_type(UIA_ComboBoxControlTypeId).ok()?,
                 )
                 .ok()?;
             Some(Self { uia, edit })
@@ -61,21 +65,36 @@ impl AddressReader {
                 .ElementFromHandle(HWND(id as usize as *mut c_void))
                 .ok()?;
             let found = root.FindAll(TreeScope_Descendants, &self.edit).ok()?;
+            // The best candidate wins, not the first: a page can have a field called "Email address".
+            let mut best: Option<(u8, String)> = None;
             for i in 0..found.Length().ok()? {
                 let Ok(el) = found.GetElement(i) else {
                     continue;
                 };
-                if !is_address_bar(&el) {
+                let (name, id) = name_and_id(&el);
+                let rank = crate::address_match::rank(&name, &id);
+                if rank == 0 || best.as_ref().is_some_and(|(r, _)| *r >= rank) {
                     continue;
                 }
-                let pattern: IUIAutomationValuePattern =
-                    el.GetCurrentPatternAs(UIA_ValuePatternId).ok()?;
-                let text = pattern.CurrentValue().ok()?.to_string();
+                let Ok(pattern) =
+                    el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                else {
+                    continue;
+                };
+                let Ok(text) = pattern.CurrentValue() else {
+                    continue;
+                };
+                let text = text.to_string();
                 let text = text.trim();
-                return (!text.is_empty() && text.chars().count() <= MAX_ADDRESS_CHARS)
-                    .then(|| text.to_owned());
+                if text.is_empty() || text.chars().count() > MAX_ADDRESS_CHARS {
+                    continue;
+                }
+                best = Some((rank, text.to_owned()));
+                if rank == 2 {
+                    break;
+                }
             }
-            None
+            best.map(|(_, text)| text)
         }
     }
 }
@@ -93,13 +112,8 @@ fn name_and_id(el: &IUIAutomationElement) -> (String, String) {
     }
 }
 
-fn is_address_bar(el: &IUIAutomationElement) -> bool {
-    let (name, id) = name_and_id(el);
-    crate::address_match::is_address_bar(&name, &id)
-}
-
 /// `wyt-helper --probe-address`: waits a few seconds (focus the browser window meanwhile), then lists
-/// every edit field of the foreground window with the name, the id and the value UI Automation gives,
+/// every edit field and combo box of the foreground window with the name, the id and the value UI Automation gives,
 /// and says which one would be taken as the address bar.
 pub fn probe_foreground() -> Vec<String> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
@@ -121,7 +135,16 @@ pub fn probe_foreground() -> Vec<String> {
             return lines;
         };
         let count = found.Length().unwrap_or(0);
-        lines.push(format!("{count} edit field(s)"));
+        lines.push(format!("{count} edit field(s) and combo box(es)"));
+        let best_rank = (0..count)
+            .filter_map(|i| found.GetElement(i).ok())
+            .map(|el| {
+                let (name, id) = name_and_id(&el);
+                crate::address_match::rank(&name, &id)
+            })
+            .max()
+            .unwrap_or(0)
+            .max(1);
         let mut taken = false;
         for i in 0..count {
             let Ok(el) = found.GetElement(i) else {
@@ -135,7 +158,7 @@ pub fn probe_foreground() -> Vec<String> {
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "(no value pattern)".into());
             let value: String = value.chars().take(80).collect();
-            let hit = !taken && crate::address_match::is_address_bar(&name, &id);
+            let hit = !taken && crate::address_match::rank(&name, &id) == best_rank;
             taken |= hit;
             lines.push(format!(
                 "{}{i}: name={name:?} id={id:?} value={value:?}",

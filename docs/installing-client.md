@@ -245,6 +245,6 @@ programs but never a site, run this on the child's PC (in the folder of the prog
 wyt-helper.exe --probe-address
 ```
 
-Click the browser window within five seconds. It prints every text field Windows reports for that
+Click the browser window within five seconds. It prints every text field and combo box Windows reports for that
 window, with its name, id and value, and marks the one taken as the address bar. If none is marked,
 send those lines to the developer: they show how that browser (or its language) names the field.
