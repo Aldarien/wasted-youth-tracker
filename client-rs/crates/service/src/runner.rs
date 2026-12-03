@@ -104,11 +104,16 @@ where
     }
 }
 
-struct Lookup<'a>(&'a dyn Desktop);
+/// Titles for the doom timers: from the helpers' last listing when they list the windows (service
+/// mode), else from the desktop itself.
+struct Lookup<'a>(&'a dyn Desktop, Option<&'a dyn HelperUi>);
 
 impl WindowLookup for Lookup<'_> {
     fn title(&self, id: u64) -> Option<String> {
-        self.0.window_title(id)
+        match self.1.filter(|ui| ui.lists_windows()) {
+            Some(ui) => ui.window_title(id),
+            None => self.0.window_title(id),
+        }
     }
 }
 
@@ -206,6 +211,11 @@ pub trait HelperUi {
     fn window_url(&self, _id: u64) -> Option<String> {
         None
     }
+    /// The title a window had in the last listing of its helper: the check "is the window still
+    /// there, and is it still that one" that the service cannot make itself.
+    fn window_title(&self, _id: u64) -> Option<String> {
+        None
+    }
     /// Show a message to the child of `sid`; false when it has no helper.
     fn notify(&self, _sid: &str, _text: &str) -> bool {
         false
@@ -279,6 +289,8 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     bars: &'a dyn AddressBarSource,
     accounts: &'a dyn AccountSource,
     ui: Option<&'a dyn HelperUi>,
+    /// What the site filter (the proxy) needs to know: the rules and the sessions of each account.
+    filter: Option<std::sync::Arc<crate::filter::FilterState>>,
     /// Defaults for accounts the server has not answered for yet, plus the local
     /// `disable_enforcement` switch.
     base_config: Config,
@@ -333,6 +345,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             bars,
             accounts,
             ui: None,
+            filter: None,
             base_config: Config::default(),
             states: BTreeMap::new(),
             enum_warned: std::collections::BTreeSet::new(),
@@ -423,11 +436,23 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         self
     }
 
+    /// Tell the site filter about the accounts: their sessions (so it knows whose connection it
+    /// is) and their block and allow lists.
+    #[must_use]
+    pub fn with_filter(mut self, filter: std::sync::Arc<crate::filter::FilterState>) -> Self {
+        filter.set_enabled(!self.base_config.disable_enforcement);
+        self.filter = Some(filter);
+        self
+    }
+
     /// Debug mode from `service.toml` (CB-014): nothing is closed or killed, the would-be actions
     /// are reported instead. A local setting: the v1 config has no such key, and the server must
     /// not be able to switch enforcement off.
     pub fn with_disable_enforcement(mut self, disabled: bool) -> Self {
         self.base_config.disable_enforcement = disabled;
+        if let Some(filter) = &self.filter {
+            filter.set_enabled(!disabled);
+        }
         if let Some(ui) = self.ui {
             ui.set_show_errors(disabled);
         }
@@ -511,8 +536,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             }
         }
         let desktop = self.desktop;
+        let ui = self.ui;
         for (sid, st) in &mut self.states {
-            let ticked = st.enforcer.tick(&Lookup(desktop));
+            let ticked = st.enforcer.tick(&Lookup(desktop, ui));
             out.entry(sid.clone()).or_default().extend(ticked);
         }
         let out: Vec<_> = out.into_iter().filter(|(_, a)| !a.is_empty()).collect();
@@ -578,6 +604,14 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                     self.states.insert(a.account.sid.clone(), st);
                 }
             }
+        }
+        if let Some(filter) = &self.filter {
+            filter.set_sessions(
+                self.states
+                    .iter()
+                    .flat_map(|(sid, st)| st.sessions.iter().map(move |s| (*s, sid.clone())))
+                    .collect(),
+            );
         }
     }
 
@@ -683,6 +717,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             );
         }
         st.access = resp.access.clone();
+        if let Some(filter) = &self.filter {
+            filter.set_access(sid, resp.access.clone());
+        }
         if let Some(until) = resp.access.expires_at {
             // Fetch again when the first temporary exception ends, so it stops on time.
             st.next_config_at = st.next_config_at.min(until + 1);
@@ -1154,6 +1191,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                     Ok(outcome) => log::info!("close '{title}' ({id}): {outcome:?}"),
                     Err(e) => log::warn!("close '{title}' ({id}) failed: {e}"),
                 },
+                Action::Kill { id } if by_helper => {
+                    log::info!("asked the helper of {sid} to end the program of window {id}");
+                }
                 Action::Kill { id } => match self.desktop.kill_window_owner(*id) {
                     Ok(()) => log::info!("killed owner of window {id}"),
                     Err(e) => log::warn!("kill owner of window {id} failed: {e}"),

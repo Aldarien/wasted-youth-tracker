@@ -56,6 +56,11 @@ pub enum ServiceMessage {
         rows: Vec<LimitRow>,
         message: Option<String>,
     },
+    /// These windows are blocked here and will be closed: a notification (or, when that is not
+    /// possible, a window) for the child.
+    ShowBlocked {
+        titles: Vec<String>,
+    },
     ShowStatus {
         rows: Vec<StatusRow>,
     },
@@ -72,6 +77,12 @@ pub enum ServiceMessage {
     /// Ask the window to close. `title` is the guard the service already checked; the helper may
     /// re-check it before posting `WM_CLOSE`.
     CloseWindow {
+        hwnd: u64,
+        title: String,
+    },
+    /// The window did not close: terminate the process that owns it. Done by the helper, because
+    /// the service (session 0) cannot reach the windows of the child's session. `title` is the guard.
+    KillWindow {
         hwnd: u64,
         title: String,
     },

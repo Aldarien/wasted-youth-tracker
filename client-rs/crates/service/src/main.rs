@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use wyt_service::enroll::EnrollToken;
 use wyt_service::{app, logging, paths};
 
-const USAGE: &str = "usage:\n  wyt-service                       run as a Windows service\n  wyt-service --console             run in the foreground (development)\n  wyt-service enroll --server URL [--token-file FILE]\n                                    token: file, WYT_ENROLL_TOKEN, or stdin\n  wyt-service --version";
+const USAGE: &str = "usage:\n  wyt-service                       run as a Windows service\n  wyt-service --console             run in the foreground (development)\n  wyt-service enroll --server URL [--token-file FILE]\n                                    token: file, WYT_ENROLL_TOKEN, or stdin\n  wyt-service remove-filter         take the site filter's browser settings away\n  wyt-service --version";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -25,12 +25,35 @@ fn main() -> ExitCode {
         None => run_as_service(),
         Some("--console") => run_console(),
         Some("enroll") => run_enroll(&args[1..]),
+        Some("remove-filter") => run_remove_filter(),
         Some("--version") => {
             println!("wyt-service {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Some(_) => usage(),
     }
+}
+
+/// Takes the site filter's browser settings away (uninstall and rescue, when the service cannot
+/// do it itself).
+#[cfg(windows)]
+fn run_remove_filter() -> ExitCode {
+    use wyt_service::filter::BrowserSettings;
+    let report =
+        wyt_service::win_filter::WinBrowserSettings.remove(wyt_service::filter::DEFAULT_PORT);
+    for line in &report {
+        println!("{line}");
+    }
+    if report.is_empty() {
+        println!("no site filter settings found");
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(not(windows))]
+fn run_remove_filter() -> ExitCode {
+    eprintln!("the site filter settings exist only on Windows");
+    ExitCode::from(2)
 }
 
 fn usage() -> ExitCode {

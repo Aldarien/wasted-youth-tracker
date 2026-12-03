@@ -73,6 +73,9 @@ struct Inner<S> {
     window_session: BTreeMap<u64, u32>,
     /// Address-bar text of the browser windows the helpers could read.
     window_url: BTreeMap<u64, String>,
+    /// Titles from the last listing of each window, for the checks the service makes itself: it
+    /// cannot look into the child session. A window missing from the last listing is gone.
+    window_title: BTreeMap<u64, String>,
     /// Accounts whose child pressed "ask for more time", not yet sent to the server.
     time_requests: Vec<AccountRef>,
 }
@@ -115,12 +118,8 @@ pub fn message_for(action: &Action) -> Option<ServiceMessage> {
         }),
         // Enforcement is disabled: the would-be action is shown in the debug window (CB-092/093).
         Action::Skipped(text) => Some(ServiceMessage::ShowError { text: text.clone() }),
-        Action::Blocked(titles) => Some(ServiceMessage::ShowTimeUp {
-            rows: Vec::new(),
-            message: Some(format!(
-                "This is blocked here and will be closed:\n{}",
-                titles.join("\n")
-            )),
+        Action::Blocked(titles) => Some(ServiceMessage::ShowBlocked {
+            titles: titles.clone(),
         }),
         Action::EndingSoon { kind, seconds } => Some(ServiceMessage::ShowEnding {
             message: format!(
@@ -157,6 +156,7 @@ impl<S: PipeServer> HelperHub<S> {
                 next_request: 0,
                 window_session: BTreeMap::new(),
                 window_url: BTreeMap::new(),
+                window_title: BTreeMap::new(),
                 time_requests: Vec::new(),
             }),
             sessions,
@@ -325,15 +325,24 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
     }
 
     fn dispatch(&self, sid: &str, action: &Action) -> bool {
-        let Some(msg) = message_for(action) else {
+        let inner = lock(&self.inner);
+        // Ending the program of a window that survived the polite close is also done by the helper:
+        // the service cannot reach the windows of the child's session.
+        let msg = match action {
+            Action::Kill { id } => Some(ServiceMessage::KillWindow {
+                hwnd: *id,
+                title: inner.window_title.get(id).cloned().unwrap_or_default(),
+            }),
+            other => message_for(other),
+        };
+        let Some(msg) = msg else {
             return false;
         };
         let session = {
-            let inner = lock(&self.inner);
             // A close goes to the helper whose session the window was enumerated in (an account
             // can be logged on in several sessions); everything else to its main session.
             let owner = match action {
-                Action::Close { id, .. } => inner
+                Action::Close { id, .. } | Action::Kill { id } => inner
                     .window_session
                     .get(id)
                     .copied()
@@ -345,6 +354,7 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
                 None => return false,
             }
         };
+        drop(inner);
         self.send_to_session(session, &msg)
     }
 
@@ -354,6 +364,10 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
 
     fn window_url(&self, id: u64) -> Option<String> {
         lock(&self.inner).window_url.get(&id).cloned()
+    }
+
+    fn window_title(&self, id: u64) -> Option<String> {
+        lock(&self.inner).window_title.get(&id).cloned()
     }
 
     fn take_time_requests(&self) -> Vec<AccountRef> {
@@ -531,10 +545,12 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
             .collect();
         for id in stale {
             inner.window_url.remove(&id);
+            inner.window_title.remove(&id);
         }
         inner.window_session.retain(|_, s| !mine.contains(s));
         for (s, w, url) in &windows {
             inner.window_session.insert(w.id, *s);
+            inner.window_title.insert(w.id, w.title.clone());
             if let Some(url) = url {
                 inner.window_url.insert(w.id, url.clone());
             }
@@ -821,11 +837,47 @@ mod tests {
     }
 
     #[test]
-    fn non_ui_actions_are_not_sent() {
+    fn killing_a_process_by_pid_is_not_sent_to_a_helper() {
         let (hub, h) = setup(Some(1));
         connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
-        assert!(!hub.dispatch(KID, &Action::Kill { id: 5 }));
         assert!(!hub.dispatch(KID, &Action::KillProcess { pid: 5 }));
+    }
+
+    #[test]
+    fn ending_the_program_of_a_window_goes_to_the_helper_that_listed_it_with_its_listed_title() {
+        let (hub, h) = setup(Some(1));
+        let console = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        let rdp = connect(&hub, &h, identity(2, KID, "kid"), hello(2, None));
+        console.auto_list_windows(vec![wi(10, "Console game")]);
+        rdp.auto_list_windows(vec![wi(20, "RDP game")]);
+        listed(&hub, KID).unwrap();
+
+        assert!(hub.dispatch(KID, &Action::Kill { id: 20 }));
+
+        assert!(rdp.received().iter().any(|m| matches!(
+            m,
+            ServiceMessage::KillWindow { hwnd: 20, title } if title == "RDP game"
+        )));
+        assert!(!console
+            .received()
+            .iter()
+            .any(|m| matches!(m, ServiceMessage::KillWindow { .. })));
+    }
+
+    #[test]
+    fn the_service_knows_titles_only_as_of_the_last_listing() {
+        use crate::runner::HelperUi;
+        let (hub, h) = setup(Some(1));
+        let c = connect(&hub, &h, identity(1, KID, "kid"), hello(1, None));
+        c.auto_list_windows(vec![wi(10, "Game one"), wi(11, "Game two")]);
+        listed(&hub, KID).unwrap();
+        assert_eq!(hub.window_title(10).as_deref(), Some("Game one"));
+
+        // The next listing lacks window 10: it is gone, and a lookup says so.
+        c.auto_list_windows(vec![wi(11, "Game two renamed")]);
+        listed(&hub, KID).unwrap();
+        assert_eq!(hub.window_title(10), None);
+        assert_eq!(hub.window_title(11).as_deref(), Some("Game two renamed"));
     }
 
     #[test]
