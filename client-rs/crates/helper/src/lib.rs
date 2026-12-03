@@ -107,6 +107,10 @@ pub trait Ui {
     fn set_show_errors(&mut self, enabled: bool);
     /// Ask the window to close; `title` is the guard to re-check.
     fn close_window(&mut self, hwnd: u64, title: &str) -> Result<(), String>;
+    /// Terminate the process that owns the window (`KillWindow`), after the guard.
+    fn kill_window(&mut self, _hwnd: u64, _title: &str) -> Result<(), String> {
+        Err("this helper cannot end programs".into())
+    }
     /// Enumerate the windows of this session (`ListWindows`). Implementations that cannot see a
     /// desktop say so; the service then enforces nothing for the account and logs it.
     fn list_windows(&mut self) -> Result<Snapshot, String> {
@@ -199,6 +203,7 @@ fn execute(ui: &mut dyn Ui, msg: &ServiceMessage) -> Option<HelperMessage> {
             Ok(())
         }
         ServiceMessage::CloseWindow { hwnd, title } => ui.close_window(*hwnd, title),
+        ServiceMessage::KillWindow { hwnd, title } => ui.kill_window(*hwnd, title),
         ServiceMessage::EndSession { kind } => ui.end_session(kind),
         ServiceMessage::ShowEnding { message, can_ask } => ui.show_ending(message, *can_ask),
         ServiceMessage::ListWindows { request } => {

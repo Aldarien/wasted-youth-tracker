@@ -75,6 +75,12 @@ pub enum ServiceMessage {
         hwnd: u64,
         title: String,
     },
+    /// The window did not close: terminate the process that owns it. Done by the helper, because
+    /// the service (session 0) cannot reach the windows of the child's session. `title` is the guard.
+    KillWindow {
+        hwnd: u64,
+        title: String,
+    },
     /// Enumerate the windows of the helper's own session. The helper answers with
     /// [`HelperMessage::Windows`] carrying the same `request`. (Protocol version 2.)
     ListWindows {

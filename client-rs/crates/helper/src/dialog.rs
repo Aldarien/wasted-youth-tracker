@@ -2,7 +2,7 @@
 //! two small traits. The Win32 adapters in `win.rs` only draw a [`DialogSpec`] and beep.
 
 use wyt_ipc::{LimitRow, StatusRow};
-use wyt_platform::{CloseOutcome, WindowCloser};
+use wyt_platform::{CloseOutcome, ProcessKiller, WindowCloser};
 
 use crate::format::{order_status_rows, render_table, status_cells, visible_rows, STATUS_HEADERS};
 use crate::{Observer, Ui};
@@ -217,7 +217,7 @@ impl Sounder for Silent {
 }
 
 /// [`Ui`] over a [`Surface`], a [`Sounder`] and a [`WindowCloser`].
-pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser> {
+pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser + ProcessKiller> {
     pub surface: S,
     pub sounder: P,
     pub closer: C,
@@ -229,7 +229,7 @@ pub struct GuiUi<S: Surface, P: Sounder, C: WindowCloser> {
     pub log: Box<dyn FnMut(&str) + Send>,
 }
 
-impl<S: Surface, P: Sounder, C: WindowCloser> std::fmt::Debug for GuiUi<S, P, C> {
+impl<S: Surface, P: Sounder, C: WindowCloser + ProcessKiller> std::fmt::Debug for GuiUi<S, P, C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GuiUi")
             .field("show_errors", &self.show_errors)
@@ -237,7 +237,7 @@ impl<S: Surface, P: Sounder, C: WindowCloser> std::fmt::Debug for GuiUi<S, P, C>
     }
 }
 
-impl<S: Surface, P: Sounder, C: WindowCloser> Ui for GuiUi<S, P, C> {
+impl<S: Surface, P: Sounder, C: WindowCloser + ProcessKiller> Ui for GuiUi<S, P, C> {
     /// The service sends a warning only for newly warned limits (CB-051/052); an empty list
     /// means no limit is low any more: destroy (CB-055).
     fn show_warning(&mut self, rows: &[LimitRow]) -> Result<(), String> {
@@ -296,6 +296,22 @@ impl<S: Surface, P: Sounder, C: WindowCloser> Ui for GuiUi<S, P, C> {
             // A guard mismatch or a vanished window is an outcome, not a failure (CB-088/089).
             Ok(other) => {
                 (self.log)(&format!("close {hwnd} '{title}': {other:?}"));
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// The window survived the polite close: end the program that owns it. Protected programs are
+    /// refused by the adapter; a window that is already gone is an outcome, not a failure.
+    fn kill_window(&mut self, hwnd: u64, title: &str) -> Result<(), String> {
+        match self.closer.kill_window_owner(hwnd) {
+            Ok(()) => {
+                (self.log)(&format!("ended the program of {hwnd} '{title}'"));
+                Ok(())
+            }
+            Err(e) if e.kind == wyt_platform::ErrorKind::NotFound => {
+                (self.log)(&format!("kill {hwnd} '{title}': the window is gone"));
                 Ok(())
             }
             Err(e) => Err(e.to_string()),
