@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.15
 
 ### Console
 - Dark theme: Auto (follows the system), Light or Dark, switched in the page header.
