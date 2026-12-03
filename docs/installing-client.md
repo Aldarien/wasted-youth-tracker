@@ -178,6 +178,26 @@ for public open-source repositories) in the workflow instead.
 
 ## Update
 
+### From the dashboard (clients 0.1.16 and later)
+
+When the server has a newer installer than a PC runs, the devices page shows **Update to X.Y.Z**
+next to that PC. Press it. The next time the PC reports (someone has to be signed in), it
+downloads the installer from your server, checks it, and installs it silently. It keeps its
+identity. Until then the page says the update is approved; when it is done the version column
+shows the new number. Each later release needs its own approval.
+
+* The server needs the MSI in its download folder (`CLIENT_MSI_DIR`).
+* The PC must reach the server over **https**. Over plain http it never updates itself.
+* The installer is not signed with a release key: whoever controls your server controls what the
+  PCs install. Keep the server and the parent accounts safe.
+* A failed install is tried again after 6 hours, three times in all. The reason is in
+  `%ProgramData%\WYT\wyt-service.log` and `%ProgramData%\WYT\update\install.log`
+  (an administrator can read them).
+
+Clients older than 0.1.16 cannot do this: update each of them by hand once, as below.
+
+### By hand
+
 Double-click the newer `wasted-youth-tracker-X.Y.Z-setup.exe` and accept the Windows prompt for
 administrator rights. It asks nothing (the PC already knows your server) and keeps its identity: no
 new token is needed and it stays in the web interface as the same device.
