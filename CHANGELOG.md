@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Client updates
+- The devices page can update a PC: press **Update to X.Y.Z** and the PC downloads the installer
+  from your server and installs it by itself (https only). Clients before 0.1.16 need one last
+  update by hand. The installer is not signed with a release key: whoever controls the server
+  controls what the PCs install. Not yet run on a real PC.
+
 ## 0.1.15
 
 ### Console

@@ -1,6 +1,7 @@
 <?php
 namespace Zieren\WYT\Application\Action;
 
+use Zieren\WYT\Application\Service\ClientUpdateService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
@@ -87,9 +88,18 @@ class GetIndex
     {
         $views = [];
         $latest = $this->clientPackages?->latest()?->version; // the installer on offer, to flag older clients
+        $msi = $this->clientPackages?->latest(ClientPackageService::KIND_MSI)?->version;
         foreach ($this->devices?->all() ?? [] as $device) {
             $view = DeviceView::fromDevice($device)->toArray();
             $view['outdated'] = $device->isOlderThan($latest);
+            // Updating from here: offer the MSI's version, or say it is on its way.
+            $view['update'] = match (true) {
+                $device->isRevoked() || !$device->isOlderThan($msi) => null,
+                !ClientUpdateService::canSelfUpdate($device->clientVersion) => 'manual',
+                $device->updateVersion === $msi => 'approved',
+                default => 'available',
+            };
+            $view['updateVersion'] = $msi;
             $view['uninstalled'] = $device->isRevoked() && $device->id !== null
                 && $this->uninstallCodes?->find($device->id)?->usedAt !== null;
             $view['accounts'] = array_map(

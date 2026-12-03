@@ -63,6 +63,7 @@ final class MetricsMiddleware implements MiddlewareInterface
             $path === '/v1/enroll' => 'v1_enroll',
             $path === '/v1/config' => 'v1_config',
             $path === '/v1/rx' => 'v1_rx',
+            $path === '/v1/client-package' => 'v1_client_package',
             in_array($path, ['/login', '/logout', '/setup'], true) => 'auth',
             in_array($path, ['/charts', '/export/activity.csv', '/suggestions', '/report', '/alerts'], true) => 'admin',
             default => 'other',

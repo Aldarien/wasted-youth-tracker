@@ -582,3 +582,33 @@ fn a_blocked_site_opened_between_two_reports_is_caught_without_waiting_for_the_n
         "closed before the next report: {closed:?}"
     );
 }
+
+#[derive(Default)]
+struct Offers(std::cell::RefCell<Vec<String>>);
+
+impl wyt_service::update::UpdateSink for Offers {
+    fn offer(&self, offer: &wyt_core::protocol::ClientUpdate, _now: i64) {
+        self.0.borrow_mut().push(offer.version.clone());
+    }
+}
+
+#[test]
+fn an_update_offer_of_the_server_reaches_the_updater() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    let offers = Offers::default();
+    let with_offer = rx_json(1500, 1).replacen(
+        '{',
+        r#"{"update":{"version":"9.0.0","size":3,"sha256":"ab"},"#,
+        1,
+    );
+    let script = vec![ok(&config_json(15)), ok(&rx_json(1500, 1)), ok(&with_offer)];
+    let mut r = runner(script, &clock, vec![vec![5; 16]], &d, &a).with_updates(&offers);
+
+    r.step();
+    assert!(offers.0.borrow().is_empty(), "no offer, nothing to do");
+    clock.advance(15);
+    r.step();
+
+    assert_eq!(*offers.0.borrow(), ["9.0.0"]);
+}

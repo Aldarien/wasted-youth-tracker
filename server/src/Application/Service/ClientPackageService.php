@@ -142,7 +142,8 @@ final class ClientPackageService
             return $cache[$key];
         }
         $hash = (string) hash_file('sha256', $path);
-        $this->writeCache([$key => $hash]); // only the latest file is worth remembering
+        // The MSI (updates) and the launcher (download page) are both asked for: keep a few.
+        $this->writeCache(array_slice([$key => $hash] + $cache, 0, 4, true));
         return $hash;
     }
 
