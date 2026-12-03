@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.16
 
 ### Client updates
 - The devices page can update a PC: press **Update to X.Y.Z** and the PC downloads the installer
