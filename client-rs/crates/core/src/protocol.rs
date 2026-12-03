@@ -163,6 +163,15 @@ pub struct WindowLimits {
     pub limit_ids: Vec<u32>,
 }
 
+/// A newer installer a parent approved for this PC (`docs/api/v1.md` section 4.6).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ClientUpdate {
+    pub version: String,
+    pub size: u64,
+    /// Lower-case hex of the file.
+    pub sha256: String,
+}
+
 /// `200 OK` body of `POST /v1/rx`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct RxResponse {
@@ -170,6 +179,8 @@ pub struct RxResponse {
     pub account: AccountState,
     pub limits: Vec<Limit>,
     pub windows: Vec<WindowLimits>,
+    #[serde(default)]
+    pub update: Option<ClientUpdate>,
 }
 
 /// Error envelope (spec section 6).
