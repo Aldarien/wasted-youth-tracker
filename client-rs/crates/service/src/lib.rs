@@ -6,6 +6,7 @@ pub mod api;
 pub mod app;
 pub mod config;
 pub mod enroll;
+pub mod filter;
 pub mod http;
 pub mod hub;
 pub mod keys;
@@ -23,6 +24,8 @@ pub mod uninstall;
 pub mod win_account;
 #[cfg(windows)]
 pub mod win_desktop;
+#[cfg(windows)]
+pub mod win_filter;
 #[cfg(windows)]
 pub mod win_pipe;
 #[cfg(windows)]
