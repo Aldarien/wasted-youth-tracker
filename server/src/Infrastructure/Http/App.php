@@ -19,6 +19,7 @@ class App extends SlimApp
     ): SlimApp
     {
         App::checkRequirements();
+        \Zieren\WYT\Infrastructure\Config\AppTimezone::apply(new \Zieren\WYT\Infrastructure\Config\EnvironmentConfig());
 
         $builder = new ContainerBuilder();
         $builder->useAutowiring(true);
@@ -80,6 +81,12 @@ class App extends SlimApp
         }
         if (!$dbName) {
             $unmet[] = 'The DB_NAME environment variable is missing.';
+        }
+        $zoneProblem = \Zieren\WYT\Infrastructure\Config\AppTimezone::problem(
+            new \Zieren\WYT\Infrastructure\Config\EnvironmentConfig()
+        );
+        if ($zoneProblem !== null) {
+            $unmet[] = $zoneProblem;
         }
         if (!$unmet) {
             return;

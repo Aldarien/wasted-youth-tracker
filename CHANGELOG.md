@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.1.12
+
+### Blocking
+- A blocked site or program is now noticed within about 3 seconds instead of at the next report
+  (every 15 seconds): between two reports the client looks at the windows again, locally, and starts
+  the short grace for blocked ones. Nothing extra is sent to the server, and only accounts that have
+  block or allow lists are looked at.
+
+### Diagnostics
+- The service log now says which access rules reached each account (blocked and allowed sites and
+  programs) and, once per site, what it made of each browser window: the host read (or "not read") and
+  the verdict. This is to find out why a site is not blocked; page paths are never logged.
+
+### Settings
+- `APP_TIMEZONE` (for example `America/Santiago`) sets the time zone of the whole console: the times
+  shown, the start of "today" for the daily limits and the weekly report. Until it is set the times
+  are in UTC. Set it in `wyt.env` (`wyt-deploy --set APP_TIMEZONE=America/Santiago`) and restart.
+
 ## 0.1.11
 
 ### Fixes
