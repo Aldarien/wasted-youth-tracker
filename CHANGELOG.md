@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Blocking
+- A blocked site or program is now noticed within about 3 seconds instead of at the next report
+  (every 15 seconds): between two reports the client looks at the windows again, locally, and starts
+  the short grace for blocked ones. Nothing extra is sent to the server, and only accounts that have
+  block or allow lists are looked at.
+
 ### Diagnostics
 - The service log now says which access rules reached each account (blocked and allowed sites and
   programs) and, once per site, what it made of each browser window: the host read (or "not read") and

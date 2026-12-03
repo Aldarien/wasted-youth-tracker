@@ -539,3 +539,46 @@ fn an_allowed_program_is_never_closed_for_a_time_limit() {
         "{actions:?}"
     );
 }
+
+#[test]
+fn a_blocked_site_opened_between_two_reports_is_caught_without_waiting_for_the_next_one() {
+    let clock = FakeClock::new(1_767_225_600);
+    let origin = clock.now();
+    let a = account();
+    let d = FakeDesktop::new();
+    d.add_process(10, "firefox.exe");
+    let cfg = config_with_access(r#"{"block_sites":["youtube.com"]}"#, "{}");
+    let mut script = vec![ok(&cfg)];
+    script.extend((0..4).map(|_| ok(&rx_json(1500, 0))));
+    let mut r = runner(script, &clock, vec![vec![5; 16]], &d, &a);
+
+    // The first report (t+0) sees no window; the page opens at t+4, 11 s before the next report; the test stops at t+14.
+    let mut actions = run_for(&mut r, &clock, 4);
+    d.add_window(1, "YouTube - Mozilla Firefox", 10);
+    actions.extend(run_for(&mut r, &clock, 10));
+
+    let announced = actions
+        .iter()
+        .find(|(_, a)| matches!(a, Action::Blocked(_)))
+        .map(|(t, _)| *t - origin);
+    assert!(
+        announced.is_some_and(|s| (4..=8).contains(&s)),
+        "announced within a few seconds of opening, not at the next report at +15: {announced:?}"
+    );
+    let reports = r
+        .api()
+        .transport()
+        .requests
+        .iter()
+        .filter(|q| q.path == "/v1/rx")
+        .count();
+    assert_eq!(reports, 1, "the quick checks send nothing to the server");
+    let closed = actions
+        .iter()
+        .find(|(_, a)| matches!(a, Action::Close { id: 1, .. }))
+        .map(|(t, _)| *t - origin);
+    assert!(
+        closed.is_some_and(|s| s <= 14),
+        "closed before the next report: {closed:?}"
+    );
+}
