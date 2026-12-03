@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.11
+
 ### Fixes
 - Websites are now recognised in Firefox and LibreWolf. Their address bar is a combo box for Windows,
   not a text field, and the client only looked at text fields, so it never saw a site and block rules
