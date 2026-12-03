@@ -7,6 +7,7 @@ import io
 import json
 import os
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -547,5 +548,74 @@ try:
     check(False, "docker is refused for now")
 except wd.DeployError as e:
     check("not supported" in str(e) and "deploy/k8s" in str(e), "docker is refused for now, with a pointer")
+
+# --- what the screen shows ---
+check(all(len(t) <= 79 for t in (wd.MAIN_KEYS, wd.CONFIRM_KEYS)) and "Enter" in wd.MAIN_KEYS and "? help" in wd.MAIN_KEYS and "q quit" in wd.MAIN_KEYS,
+      "the key lines fit an 80 column terminal")
+udir = Path(tempfile.mkdtemp())
+uvars = wd.variables({"units_dir": str(udir / "u"), "timers_dir": str(udir / "t"), "config_dir": str(udir / "a"), "tool_dir": str(udir / "bin")})
+app_image = b"[Container]\nImage=ghcr.io/aldarien/wasted-youth-tracker:latest\n"
+uentries = [
+    wd.Entry("s/web", "${UNITS}/wyt-web.container", "units"),
+    wd.Entry("s/env", "${APP}/wyt.env", "config", policy="create-only"),
+    wd.Entry("s/report", "${UNITS}/wyt-report.container", "units", optional=True),
+    wd.Entry("s/smtp", "${UNITS}/wyt-report.container.d/smtp.conf", "email", optional=True),
+]
+ucontents = {"s/web": app_image, "s/env": b"A=1\n", "s/report": app_image, "s/smtp": b"[Container]\n"}
+ustate = {}
+first = wd.make_plan(uentries, ucontents, ustate, uvars, "v0.1.1")
+check([wd.ui_selected(i) for i in first] == [True, True, False, False], "optional files you never installed are not preselected")
+check(wd.installed_versions(first) == [] and wd.pending_count(first) == 2 and "installed none  target v0.1.1  2 to review" in wd.header_text("o/r", first, "v0.1.1"),
+      "the header says nothing is installed yet")
+first[2].selected = True
+for it in first:
+    it.selected = it.selected or wd.ui_selected(it)
+wd.apply_items(first, ustate)
+same = wd.make_plan(uentries, ucontents, ustate, uvars, "v0.1.1")
+check(wd.installed_versions(same) == ["0.1.1"] and "up to date" in wd.header_text("o/r", same, "v0.1.1"), "the header names the installed version and says up to date")
+check([i.path.name for i in wd.visible_items(same, False)] == ["smtp.conf"] and len(wd.visible_items(same, True)) == 4, "unchanged and kept files are hidden until asked for")
+later = wd.make_plan(uentries, ucontents, ustate, uvars, "v0.1.2")
+check([i.action for i in later][:3] == ["update", "keep", "update"] and wd.ui_selected(later[2]) and not later[2].selected,
+      "an installed optional unit is preselected in the screen, and --yes still leaves it alone")
+rows = wd.grouped_rows(same, uvars)
+check([(k, n) for k, n, _ in rows] == [("folder", str(udir / "u")), ("item", "wyt-web.container"), ("item", "wyt-report.container"),
+                                       ("item", os.path.join("wyt-report.container.d", "smtp.conf")), ("folder", str(udir / "a")), ("item", "wyt.env")],
+      "files are listed by short name under their folder")
+for it in later:
+    it.selected = wd.ui_selected(it)
+text = "\n".join(wd.apply_summary(later, "o/r", "v0.1.2", True, True))
+check("Write 2 file(s)" in text and "[x] p  pull ghcr.io/aldarien/wasted-youth-tracker:0.1.2" in text and "restart what is running:" in text and "wyt-web" in text,
+      "the confirmation lists the files, the image and the restarts")
+
+# a failed pull: the files are written, nothing is restarted
+ran = []
+wd.run = lambda cmd, stdin=None, timeout=120: (ran.append(cmd) or ((1, "no such image") if cmd[0] == "podman" else (0, "")))
+said = []
+ok = wd.run_apply(later, ustate, udir / "state.json", "v0.1.2", "o/r", True, True, said.append)
+check(not ok and not any("restart" in " ".join(c) for c in ran) and any("skipped" in s for s in said) and b"0.1.2" in later[0].path.read_bytes(),
+      "after a failed pull nothing is restarted")
+ran.clear()
+wd.run = lambda cmd, stdin=None, timeout=120: (ran.append(cmd) or (0, ""))
+newest = wd.make_plan(uentries, ucontents, ustate, uvars, "v0.1.3")
+for it in newest:
+    it.selected = wd.ui_selected(it)
+check(wd.run_apply(newest, ustate, udir / "state.json", "v0.1.3", "o/r", True, False, said.append) and ["podman", "pull", "ghcr.io/aldarien/wasted-youth-tracker:0.1.3"] in ran
+      and not any("restart" in " ".join(c) for c in ran) and any("daemon-reload" in c for c in ran), "restart can be left out; systemd is still reloaded")
+wd.run = real_run
+
+# the restart command reports a failed restart (it used to end in `|| true`)
+restart_cmd = wd.post_steps([(web_item, None)], rplan)[-1][1][-1]
+fake = udir / "fake"
+fake.mkdir()
+(fake / "systemctl").write_text("#!/bin/sh\n[ \"$2\" = is-active ] && exit ${ACTIVE:-0}\nexit 1\n")
+(fake / "systemctl").chmod(0o755)
+if os.name == "posix":
+    sh = lambda active: subprocess.run(["sh", "-c", restart_cmd], env=dict(os.environ, PATH="%s:%s" % (fake, os.environ["PATH"]), ACTIVE=active)).returncode
+    check(sh("0") != 0 and sh("3") == 0, "a failed restart fails, a unit that does not run is fine")
+
+long = wd.wrap_lines(["restart: " + ", ".join(["wyt-web"] * 20), ""], 40)
+check(max(len(x) for x in long) <= 40 and " ".join(long).count("wyt-web") == 20 and long[-1] == "", "long lines wrap and nothing is lost")
+check(wd.notes_lines("## Fixes\r\n- one\x1b[31m two", 40) == ["## Fixes", "- one[31m two"], "release notes lose control characters")
+check(wd.GitHub("o/r", "tok").notes("master") == "", "a branch has no release notes")
 
 print("all passed")
