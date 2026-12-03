@@ -295,6 +295,17 @@ fn a_helper_that_dies_mid_request_means_nothing_to_enforce_this_round() {
 
 /// A path rule needs the address the helper read: only the `shorts` part of the site is blocked.
 fn blocked_messages(url: &str, windows_in_answer: usize) -> Vec<ServiceMessage> {
+    blocked_messages_on(url, windows_in_answer, desktop(), 8)
+}
+
+/// `d` is the service's own view of the desktop. In the real service it knows nothing of the
+/// child's session (it runs in session 0): only the helper lists the windows.
+fn blocked_messages_on(
+    url: &str,
+    windows_in_answer: usize,
+    d: FakeDesktop,
+    steps: u32,
+) -> Vec<ServiceMessage> {
     let clock = FakeClock::new(1_767_225_600);
     let (hub, pipe) = hub(Some(1));
     let kid = pipe.connect(os_identity(1, KID, "kid"));
@@ -302,7 +313,6 @@ fn blocked_messages(url: &str, windows_in_answer: usize) -> Vec<ServiceMessage> 
     let mut window = firefox();
     window.url = Some(url.into());
     kid.auto_list_windows(vec![window]);
-    let d = desktop();
     let (skew_clock, handle) = SkewClock::new(clock.clone());
     let signer = RequestSigner::new(
         ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
@@ -326,7 +336,7 @@ fn blocked_messages(url: &str, windows_in_answer: usize) -> Vec<ServiceMessage> 
     )
     .with_skew(handle);
     let mut r = Runner::new(api, clock.clone(), &d, &NoAddressBar, &hub).with_ui(&hub);
-    for _ in 0..8 {
+    for _ in 0..steps {
         r.step();
         clock.advance(1);
     }
@@ -340,7 +350,8 @@ fn blocked_messages(url: &str, windows_in_answer: usize) -> Vec<ServiceMessage> 
 fn a_path_rule_blocks_the_page_the_helper_read() {
     let got = blocked_messages("https://www.youtube.com/shorts/abc?feature=share", 0);
     assert!(
-        got.iter().any(|m| matches!(m, ServiceMessage::ShowTimeUp { message: Some(t), .. } if t.contains("blocked"))),
+        got.iter()
+            .any(|m| matches!(m, ServiceMessage::ShowBlocked { titles } if !titles.is_empty())),
         "{got:?}"
     );
     assert!(got
@@ -357,5 +368,27 @@ fn another_page_of_the_same_site_is_left_alone() {
             ServiceMessage::CloseWindow { .. } | ServiceMessage::ShowTimeUp { .. }
         )),
         "{got:?}"
+    );
+}
+
+#[test]
+fn a_blocked_window_is_closed_and_then_ended_although_the_service_cannot_see_its_session() {
+    // The helper lists the window; the service's own desktop is empty, as in session 0. The close
+    // and the kill after it must still go to the helper.
+    let got = blocked_messages_on(
+        "https://www.youtube.com/shorts/abc",
+        0,
+        FakeDesktop::new(),
+        30,
+    );
+    assert!(
+        got.iter()
+            .any(|m| matches!(m, ServiceMessage::CloseWindow { hwnd: 1, .. })),
+        "the polite close: {got:?}"
+    );
+    assert!(
+        got.iter()
+            .any(|m| matches!(m, ServiceMessage::KillWindow { hwnd: 1, .. })),
+        "the window survived, so its program is ended: {got:?}"
     );
 }

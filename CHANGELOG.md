@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixes
+- Blocked sites and programs are now really closed. The service cannot see the child's session, so it
+  dropped the pending close (and the kill after it) before sending it. The title check now uses the
+  helper's last window listing, and ending a program that survived the close is done by the helper.
+- The "blocked" notice is a Windows notification instead of a window. If Windows cannot show one,
+  the window is now readable: its own "Blocked" title, a one-line message and the titles as a list
+  (it used the "Time is up" window, with the titles cut off).
+
 ## 0.1.12
 
 ### Blocking

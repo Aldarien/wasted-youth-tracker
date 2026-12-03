@@ -104,11 +104,16 @@ where
     }
 }
 
-struct Lookup<'a>(&'a dyn Desktop);
+/// Titles for the doom timers: from the helpers' last listing when they list the windows (service
+/// mode), else from the desktop itself.
+struct Lookup<'a>(&'a dyn Desktop, Option<&'a dyn HelperUi>);
 
 impl WindowLookup for Lookup<'_> {
     fn title(&self, id: u64) -> Option<String> {
-        self.0.window_title(id)
+        match self.1.filter(|ui| ui.lists_windows()) {
+            Some(ui) => ui.window_title(id),
+            None => self.0.window_title(id),
+        }
     }
 }
 
@@ -204,6 +209,11 @@ pub trait HelperUi {
     /// The address-bar text of a browser window as its helper read it (the service cannot: the
     /// window is in another session).
     fn window_url(&self, _id: u64) -> Option<String> {
+        None
+    }
+    /// The title a window had in the last listing of its helper: the check "is the window still
+    /// there, and is it still that one" that the service cannot make itself.
+    fn window_title(&self, _id: u64) -> Option<String> {
         None
     }
     /// Show a message to the child of `sid`; false when it has no helper.
@@ -511,8 +521,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             }
         }
         let desktop = self.desktop;
+        let ui = self.ui;
         for (sid, st) in &mut self.states {
-            let ticked = st.enforcer.tick(&Lookup(desktop));
+            let ticked = st.enforcer.tick(&Lookup(desktop, ui));
             out.entry(sid.clone()).or_default().extend(ticked);
         }
         let out: Vec<_> = out.into_iter().filter(|(_, a)| !a.is_empty()).collect();
@@ -1154,6 +1165,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                     Ok(outcome) => log::info!("close '{title}' ({id}): {outcome:?}"),
                     Err(e) => log::warn!("close '{title}' ({id}) failed: {e}"),
                 },
+                Action::Kill { id } if by_helper => {
+                    log::info!("asked the helper of {sid} to end the program of window {id}");
+                }
                 Action::Kill { id } => match self.desktop.kill_window_owner(*id) {
                     Ok(()) => log::info!("killed owner of window {id}"),
                     Err(e) => log::warn!("kill owner of window {id} failed: {e}"),
