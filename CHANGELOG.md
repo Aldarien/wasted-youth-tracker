@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.9
+
 ### Fixes
 - Renaming a child to the same name in another letter case (or accents) was refused with a bare
   400 because the database treats them as the same name. It now works, and a refused rename says why.
