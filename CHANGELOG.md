@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Diagnostics
+- The service log now says which access rules reached each account (blocked and allowed sites and
+  programs) and, once per site, what it made of each browser window: the host read (or "not read") and
+  the verdict. This is to find out why a site is not blocked; page paths are never logged.
+
 ### Settings
 - `APP_TIMEZONE` (for example `America/Santiago`) sets the time zone of the whole console: the times
   shown, the start of "today" for the daily limits and the weekly report. Until it is set the times
