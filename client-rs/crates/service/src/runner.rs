@@ -33,6 +33,9 @@ use crate::transport::Transport;
 pub const CONFIG_REFRESH_SECONDS: i64 = 300;
 /// ...and this often while it does not.
 pub const CONFIG_RETRY_SECONDS: i64 = 30;
+/// Between two reports the windows are checked against the block lists this often (locally, nothing
+/// is sent), so a blocked site does not wait for the next report.
+pub const BLOCK_CHECK_SECONDS: i64 = 3;
 /// A `Retry-After` is honored up to this long.
 const MAX_RETRY_AFTER_SECONDS: i64 = 300;
 /// `last_error` sent to the server is cut to this many characters.
@@ -287,6 +290,7 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     /// of "a site is not recognised or not blocked"); capped.
     sites_logged: std::cell::RefCell<std::collections::BTreeSet<String>>,
     next_sample_at: i64,
+    next_block_check_at: i64,
     /// `last_error` of the offline queue batches.
     last_error: String,
     /// Wall-clock time of the previous iteration, to detect standby by the jump.
@@ -334,6 +338,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             enum_warned: std::collections::BTreeSet::new(),
             sites_logged: std::cell::RefCell::new(std::collections::BTreeSet::new()),
             next_sample_at: now,
+            next_block_check_at: now,
             last_error: String::new(),
             last_step: now,
             resume: Arc::new(AtomicBool::new(false)),
@@ -494,7 +499,14 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         let mut out: BTreeMap<String, Vec<Action>> = BTreeMap::new();
         if now >= self.next_sample_at {
             self.next_sample_at = now + self.sample_interval();
+            self.next_block_check_at = now + BLOCK_CHECK_SECONDS;
             for (sid, actions) in self.sample_round(now) {
+                out.entry(sid).or_default().extend(actions);
+            }
+        } else if now >= self.next_block_check_at {
+            // Not a report, only a look at the windows for blocked sites and programs.
+            self.next_block_check_at = now + BLOCK_CHECK_SECONDS;
+            for (sid, actions) in self.block_check() {
                 out.entry(sid).or_default().extend(actions);
             }
         }
@@ -709,22 +721,11 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         out
     }
 
-    fn sample_account(
-        &mut self,
-        sid: &str,
-        now: i64,
-        flushed: &mut bool,
-        round_error: &mut Option<ApiError>,
-    ) -> Vec<Action> {
-        let Some(st) = self.states.get(sid) else {
-            return Vec::new();
-        };
-        let status = st.status.or_else(|| self.cache.status(sid, now));
-        // Not tracked: reported once so the server knows the account, never sampled again
-        // (CB-304). A parent's later decision arrives with the next config refresh.
-        if status == Some(AccountStatus::Untracked) && st.reported {
-            return Vec::new();
-        }
+    /// The filtered windows of an account as they are right now, from its helper (service mode)
+    /// or from the desktop. `None` when they cannot be listed: logged once per outage, nothing to
+    /// enforce.
+    fn list_windows(&mut self, sid: &str) -> Option<Vec<Window>> {
+        let st = self.states.get(sid)?;
         let sampled = match self.ui.filter(|ui| ui.lists_windows()) {
             // Service mode: the windows are in the child's session, which only that session's
             // helper can see. No helper, no windows, nothing to enforce (logged once per outage).
@@ -745,17 +746,78 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                             ),
                         }
                     }
-                    return Vec::new();
+                    return None;
                 }
             },
             None => self.desktop.sample(&st.config.filter, &st.sessions),
         };
-        let windows = match sampled {
-            Ok(w) => w,
+        match sampled {
+            Ok(w) => Some(w),
             Err(e) => {
                 log::warn!("enumerating windows of {sid} failed: {e}");
-                return Vec::new();
+                None
             }
+        }
+    }
+
+    /// Between two reports: the windows are looked at again and those of blocked sites and
+    /// programs are doomed, so a block does not wait for the next report. Nothing is sent to the
+    /// server. Only accounts with lists are looked at (listing windows and reading the address
+    /// bars is not free).
+    fn block_check(&mut self) -> Vec<(String, Vec<Action>)> {
+        let sids: Vec<String> = self
+            .states
+            .iter()
+            .filter(|(_, st)| !st.access.is_empty() && st.status != Some(AccountStatus::Untracked))
+            .map(|(sid, _)| sid.clone())
+            .collect();
+        let mut out = Vec::new();
+        for sid in sids {
+            let Some(windows) = self.list_windows(&sid) else {
+                continue;
+            };
+            let Some(st) = self.states.get(&sid) else {
+                continue;
+            };
+            let (_, _, blocked) = self.split_by_access(&st.access, windows);
+            if blocked.is_empty() {
+                continue;
+            }
+            if let Some(st) = self.states.get_mut(&sid) {
+                let actions = st.enforcer.block(&blocked);
+                if !actions.is_empty() {
+                    log::info!(
+                        "block check of {sid}: {} window(s) of blocked sites or programs",
+                        blocked.len()
+                    );
+                    out.push((sid, actions));
+                }
+            }
+        }
+        out
+    }
+
+    fn sample_account(
+        &mut self,
+        sid: &str,
+        now: i64,
+        flushed: &mut bool,
+        round_error: &mut Option<ApiError>,
+    ) -> Vec<Action> {
+        let Some(st) = self.states.get(sid) else {
+            return Vec::new();
+        };
+        let status = st.status.or_else(|| self.cache.status(sid, now));
+        // Not tracked: reported once so the server knows the account, never sampled again
+        // (CB-304). A parent's later decision arrives with the next config refresh.
+        if status == Some(AccountStatus::Untracked) && st.reported {
+            return Vec::new();
+        }
+        let Some(windows) = self.list_windows(sid) else {
+            return Vec::new();
+        };
+        let Some(st) = self.states.get(sid) else {
+            return Vec::new();
         };
         // Block and allow lists: blocked windows are closed after a short grace and not reported
         // as usage; allowed windows are reported but never enforced.
