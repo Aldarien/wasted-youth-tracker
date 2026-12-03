@@ -67,6 +67,9 @@ pub struct Enforcer<C: Clock + Clone> {
     /// The first answer after this enforcer was created is the child signing in: "return".
     first_answer: bool,
     pending_end: Option<PendingEnd>,
+    /// The time-up action already ran since the time ran out; it runs again only while the child
+    /// still has something open (an unlocked PC, a sign-out that a program held up).
+    ended: bool,
 }
 
 impl<C: Clock + Clone> Enforcer<C> {
@@ -82,11 +85,19 @@ impl<C: Clock + Clone> Enforcer<C> {
             policy: Policy::default(),
             first_answer: true,
             pending_end: None,
+            ended: false,
         }
+    }
+
+    pub fn policy(&self) -> Policy {
+        self.policy
     }
 
     /// The server's `enforcement` settings (applied when the config is read).
     pub fn set_policy(&mut self, policy: Policy) {
+        if policy.time_up != self.policy.time_up {
+            self.ended = false; // a newly chosen action has not run yet
+        }
         self.policy = policy;
     }
 
@@ -127,6 +138,7 @@ impl<C: Clock + Clone> Enforcer<C> {
         if total.remaining > 0 {
             // time was added (or it is a new day): whatever was planned no longer applies
             self.pending_end = None;
+            self.ended = false;
             return Vec::new();
         }
         if self.pending_end.is_some() {
@@ -135,7 +147,9 @@ impl<C: Clock + Clone> Enforcer<C> {
         let now = self.clock.now();
         let (kind, seconds) = if first && self.policy.on_return != SessionEnd::None {
             (self.policy.on_return, RETURN_WARNING_SECONDS)
-        } else if self.policy.time_up != SessionEnd::None && !total.titles.is_empty() {
+        } else if self.policy.time_up != SessionEnd::None
+            && (!self.ended || !total.titles.is_empty())
+        {
             (
                 self.policy.time_up,
                 self.grace_seconds + self.kill_after_seconds + TIME_UP_EXTRA_SECONDS,
@@ -262,6 +276,7 @@ impl<C: Clock + Clone> Enforcer<C> {
         if let Some(end) = self.pending_end {
             if self.clock.now() >= end.due_at {
                 self.pending_end = None;
+                self.ended = true;
                 due.push(Action::EndSession(end.kind));
             }
         }

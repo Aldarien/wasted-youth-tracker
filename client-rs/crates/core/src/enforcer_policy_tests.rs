@@ -131,15 +131,56 @@ fn time_added_before_it_happens_cancels_the_end() {
 }
 
 #[test]
-fn nothing_happens_when_nobody_is_using_the_pc_at_the_end_of_the_time() {
+fn the_session_is_ended_even_with_nothing_open() {
     let (clock, mut e) = enforcer(policy(SessionEnd::Logoff, SessionEnd::None));
     e.on_sample(&[], &[limit(7, 100, &[])]);
     let actions = e.on_sample(&[], &total_exhausted(&[]));
-    assert!(!actions
-        .iter()
-        .any(|a| matches!(a, Action::EndingSoon { .. })));
+    let wait = 30 + 10 + TIME_UP_EXTRA_SECONDS;
+    assert_eq!(
+        actions,
+        vec![Action::EndingSoon {
+            kind: SessionEnd::Logoff,
+            seconds: wait
+        }]
+    );
+    clock.advance(wait);
+    assert_eq!(
+        e.tick(&lookup(&[])),
+        vec![Action::EndSession(SessionEnd::Logoff)]
+    );
+}
+
+#[test]
+fn an_action_chosen_after_the_time_ran_out_still_happens() {
+    let (clock, mut e) = enforcer(policy(SessionEnd::None, SessionEnd::None));
+    e.on_sample(&[], &[limit(7, 100, &[])]);
+    assert!(e.on_sample(&[], &total_exhausted(&[])).is_empty());
+    e.set_policy(policy(SessionEnd::Logoff, SessionEnd::None));
+    e.on_sample(&[], &total_exhausted(&[]));
     clock.advance(300);
-    assert!(e.tick(&lookup(&[])).is_empty());
+    assert!(ends(&e.tick(&lookup(&[]))));
+}
+
+#[test]
+fn after_it_ran_it_repeats_only_while_something_is_open() {
+    let (clock, mut e) = enforcer(policy(SessionEnd::Lock, SessionEnd::None));
+    e.on_sample(&[], &[limit(7, 100, &[])]);
+    e.on_sample(&[], &total_exhausted(&[]));
+    clock.advance(300);
+    assert!(ends(&e.tick(&lookup(&[]))));
+    // locked, nothing open: no further warnings
+    e.set_policy(policy(SessionEnd::Lock, SessionEnd::None)); // the periodic config refresh
+    assert!(e.on_sample(&[], &total_exhausted(&[])).is_empty());
+    // unlocked and using something again
+    let ws = [window(1, "Game")];
+    e.on_sample(&ws, &total_exhausted(&["Game"]));
+    clock.advance(300);
+    assert!(ends(&e.tick(&lookup(&ws))));
+    // time added and used up again: back to the start
+    e.on_sample(&[], &[limit(7, 100, &[])]);
+    e.on_sample(&[], &total_exhausted(&[]));
+    clock.advance(300);
+    assert!(ends(&e.tick(&lookup(&[]))));
 }
 
 #[test]

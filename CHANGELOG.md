@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- "When the time is up: lock / log off" now also happens when the child has no window open. Before, an
+  empty desktop stayed signed in.
+- The service log says which end-of-time actions an account has, when they arrive and when they change.
+
 ## 0.1.16
 
 ### Client updates
