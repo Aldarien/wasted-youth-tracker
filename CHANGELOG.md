@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Logo
+- A logo (a clock face with the time still available as a green arc; source `branding/logo.svg`) in
+  the header of every console page and the sign-in page, and as the browser tab icon.
+- Windows client: the icon of `wyt-setup.exe` and `wyt-helper.exe` and of the helper windows, the
+  icon of the client in Apps and features, and the images of the installer wizard.
+
 ## 0.1.9
 
 ### Fixes

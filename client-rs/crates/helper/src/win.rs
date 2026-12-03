@@ -136,6 +136,8 @@ unsafe fn register_class() -> Result<(), String> {
             hInstance: HINSTANCE(module.0),
             lpszClassName: CLASS,
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+            // The logo, resource id 1 of this executable (build.rs); none without it, the system default then.
+            hIcon: LoadIconW(HINSTANCE(module.0), PCWSTR(1 as *const u16)).unwrap_or_default(),
             // COLOR_WINDOW + 1 is the documented way to ask for the system window colour.
             hbrBackground: HBRUSH((5 + 1) as usize as *mut c_void),
             ..Default::default()

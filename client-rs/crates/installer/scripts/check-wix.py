@@ -175,7 +175,7 @@ build = (HERE / "build-msi.ps1").read_text(encoding="utf-8")
 for ext in ("WixUtilExtension.dll", "WixUIExtension.dll"):
     if build.count(ext) != 1:
         err(f"build-msi.ps1 must name {ext} exactly once (one list, passed to candle and light)")
-for needle in ("candle.exe", "light.exe", "-arch", "-dVersion=", "-dBin=", "-cultures:en-us"):
+for needle in ("candle.exe", "light.exe", "-arch", "-dVersion=", "-dBin=", "-dBranding=", "-cultures:en-us"):
     if needle not in build:
         err(f"build-msi.ps1 does not use {needle}")
 if re.search(r"cargo\s+wix|'wix'", build):
