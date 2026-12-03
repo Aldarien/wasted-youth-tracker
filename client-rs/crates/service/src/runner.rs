@@ -289,6 +289,8 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     bars: &'a dyn AddressBarSource,
     accounts: &'a dyn AccountSource,
     ui: Option<&'a dyn HelperUi>,
+    /// Takes the update offers of the server; none: this client does not update itself.
+    updates: Option<&'a dyn crate::update::UpdateSink>,
     /// What the site filter (the proxy) needs to know: the rules and the sessions of each account.
     filter: Option<std::sync::Arc<crate::filter::FilterState>>,
     /// Defaults for accounts the server has not answered for yet, plus the local
@@ -345,6 +347,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             bars,
             accounts,
             ui: None,
+            updates: None,
             filter: None,
             base_config: Config::default(),
             states: BTreeMap::new(),
@@ -433,6 +436,13 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     #[must_use]
     pub fn with_ui(mut self, ui: &'a dyn HelperUi) -> Self {
         self.ui = Some(ui);
+        self
+    }
+
+    /// Install the updates a parent approves (see [`crate::update`]).
+    #[must_use]
+    pub fn with_updates(mut self, updates: &'a dyn crate::update::UpdateSink) -> Self {
+        self.updates = Some(updates);
         self
     }
 
@@ -891,6 +901,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             Ok(resp) => {
                 self.last_error.clear();
                 self.remember(now, sid, &resp, &windows);
+                if let (Some(updates), Some(offer)) = (self.updates, &resp.update) {
+                    updates.offer(offer, now);
+                }
                 let Some(st) = self.states.get_mut(sid) else {
                     return Vec::new();
                 };

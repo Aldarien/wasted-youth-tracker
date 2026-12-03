@@ -383,6 +383,7 @@ return [
             \Zieren\WYT\Application\Service\DeviceAccountService $accounts,
             \Zieren\WYT\Application\Service\RxBatchService $batches,
             \Zieren\WYT\Application\Command\CommandBus $commandBus,
+            \Zieren\WYT\Application\Service\ClientUpdateService $updates,
             EnvironmentConfig $config
         ): \Zieren\WYT\Application\Action\V1\PostRxV1Action {
             return new \Zieren\WYT\Application\Action\V1\PostRxV1Action(
@@ -392,7 +393,8 @@ return [
                 $batches,
                 $config->getPositiveInt('RX_BATCH_MAX_SKEW_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_SKEW_SECONDS),
                 $config->getPositiveInt('RX_BATCH_MAX_AGE_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_AGE_SECONDS),
-                $commandBus
+                $commandBus,
+                $updates
             );
         },
 
@@ -567,6 +569,7 @@ return [
             \Zieren\WYT\Application\Command\CreateFirstParentHandler $createFirstParentHandler,
             \Zieren\WYT\Application\Command\AddDeviceHandler $addDeviceHandler,
             \Zieren\WYT\Application\Command\RevokeDeviceHandler $revokeDeviceHandler,
+            \Zieren\WYT\Application\Command\ApproveClientUpdateHandler $approveClientUpdateHandler,
             \Zieren\WYT\Application\Command\IssueUninstallCodeHandler $issueUninstallCodeHandler,
             \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
@@ -715,6 +718,10 @@ return [
             );
             $bus->register(\Zieren\WYT\Application\Command\AddDeviceCommand::class, $addDeviceHandler(...));
             $bus->register(\Zieren\WYT\Application\Command\RevokeDeviceCommand::class, $revokeDeviceHandler(...));
+            $bus->register(
+                \Zieren\WYT\Application\Command\ApproveClientUpdateCommand::class,
+                $approveClientUpdateHandler(...)
+            );
             $bus->register(
                 \Zieren\WYT\Application\Command\IssueUninstallCodeCommand::class,
                 $issueUninstallCodeHandler(...)

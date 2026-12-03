@@ -73,6 +73,8 @@ return static function (App $app) {
         $v1->post('/enroll', EnrollAction::class);
         $v1->get('/config', GetConfigV1Action::class)->add(DeviceAuthMiddleware::class);
         $v1->post('/rx', PostRxV1Action::class)->add(DeviceAuthMiddleware::class);
+        $v1->get('/client-package', \Zieren\WYT\Application\Action\V1\GetClientPackageV1Action::class)
+            ->add(DeviceAuthMiddleware::class);
         $v1->post('/uninstall', \Zieren\WYT\Application\Action\V1\PostUninstallV1Action::class)
             ->add(DeviceAuthMiddleware::class);
         $v1->post('/time-request', \Zieren\WYT\Application\Action\V1\PostTimeRequestV1Action::class)

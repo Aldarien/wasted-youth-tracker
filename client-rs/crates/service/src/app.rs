@@ -13,7 +13,7 @@ use wyt_platform::NoAddressBar;
 use crate::api::{ApiClient, OsNonce};
 use crate::config::ServiceConfig;
 use crate::enroll::{enroll, EnrollParams, EnrollToken};
-use crate::http::UreqTransport;
+use crate::http::{UreqTransport, CONNECT_TIMEOUT};
 use crate::keys::{KeyStore, OsSeed};
 use crate::paths::CONFIG_FILE;
 use crate::queue::{
@@ -22,6 +22,7 @@ use crate::queue::{
 use crate::runner::{ChannelSleeper, Runner};
 use crate::skew::SkewClock;
 use crate::store::FileKeyStore;
+use crate::update::{Updater, MAX_PACKAGE_BYTES};
 
 /// Key store for this platform: DPAPI (machine scope) in an admin-only directory on Windows;
 /// an unprotected file elsewhere, for development only.
@@ -157,6 +158,14 @@ pub fn run_loop(
         log::warn!("server_url is plain http: signatures protect integrity but not privacy");
     }
 
+    // Self-update trusts the TLS connection to the server, so there is none over plain http.
+    let updater = origin
+        .starts_with("https://")
+        .then(|| updater(data_dir, &origin, &prefix, device_id));
+    if updater.is_none() {
+        log::warn!("server_url is not https: this client will not update itself");
+    }
+
     let (clock, skew) = SkewClock::new(SystemClock);
     let signer = RequestSigner::new(key, clock, OsNonce);
     let api = ApiClient::new(
@@ -178,7 +187,12 @@ pub fn run_loop(
     let desktop = platform::desktop();
     #[cfg(windows)]
     if std::env::var_os("WYT_CONSOLE").is_none() {
-        return run_with_helpers(api, &desktop, &config, data_dir, stop, resume, debug);
+        let updates = updater
+            .as_ref()
+            .map(|u| u as &dyn crate::update::UpdateSink);
+        return run_with_helpers(
+            api, &desktop, &config, data_dir, stop, resume, debug, updates,
+        );
     }
     let accounts = platform::accounts();
     let mut runner = Runner::new(api, SystemClock, &desktop, &NoAddressBar, &accounts)
@@ -187,9 +201,50 @@ pub fn run_loop(
         .with_local_offset(platform::local_offset());
     let (queue, cache) = open_offline(data_dir);
     runner = runner.with_offline(queue, cache);
+    if let Some(u) = &updater {
+        runner = runner.with_updates(u);
+    }
     runner.run(&ChannelSleeper(stop));
     log::info!("wyt-service stopped");
     Ok(())
+}
+
+/// How long the download of an installer may take.
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The installer comes through its own connection and signer, on the update thread.
+struct ServerPackage(ApiClient<UreqTransport, SkewClock<SystemClock>, OsNonce>);
+
+impl crate::update::PackageSource for ServerPackage {
+    fn download(&mut self) -> Result<Vec<u8>, String> {
+        self.0.client_package().map_err(|e| e.to_string())
+    }
+}
+
+fn updater(data_dir: &Path, origin: &str, prefix: &str, device_id: u64) -> Updater {
+    let (dir, origin, prefix) = (data_dir.to_owned(), origin.to_owned(), prefix.to_owned());
+    Updater::new(data_dir, env!("CARGO_PKG_VERSION"), move || {
+        let key = open_key_store(&dir)?
+            .load()
+            .map_err(|e| e.to_string())?
+            .ok_or("device key not found")?;
+        let (clock, skew) = SkewClock::new(SystemClock);
+        let transport = UreqTransport::with_timeouts(&origin, CONNECT_TIMEOUT, DOWNLOAD_TIMEOUT)
+            .with_max_response(MAX_PACKAGE_BYTES);
+        let signer = RequestSigner::new(key, clock, OsNonce);
+        let api = ApiClient::new(transport, signer, &prefix, Some(device_id)).with_skew(skew);
+        Ok((Box::new(ServerPackage(api)) as _, installer()?))
+    })
+}
+
+#[cfg(windows)]
+fn installer() -> Result<Box<dyn crate::update::Installer>, String> {
+    Ok(Box::new(crate::update::MsiExec))
+}
+
+#[cfg(not(windows))]
+fn installer() -> Result<Box<dyn crate::update::Installer>, String> {
+    Err("updates are installed on Windows only".into())
 }
 
 #[cfg(windows)]
@@ -248,6 +303,7 @@ mod platform {
 /// the service starts itself (P3-8). The account is the one Windows reports for the helper's
 /// pipe connection, not anything the helper says.
 #[cfg(windows)]
+#[allow(clippy::too_many_arguments)] // the wiring of the service
 fn run_with_helpers(
     api: ApiClient<UreqTransport, SkewClock<SystemClock>, OsNonce>,
     desktop: &dyn crate::runner::Desktop,
@@ -256,6 +312,7 @@ fn run_with_helpers(
     stop: Receiver<()>,
     resume: Arc<AtomicBool>,
     debug: bool,
+    updates: Option<&dyn crate::update::UpdateSink>,
 ) -> Result<(), String> {
     use crate::hub::HelperHub;
     use crate::sessions::SharedSession;
@@ -286,6 +343,9 @@ fn run_with_helpers(
     }
     let (queue, cache) = open_offline(data_dir);
     runner = runner.with_offline(queue, cache);
+    if let Some(u) = updates {
+        runner = runner.with_updates(u);
+    }
     runner.run(&ChannelSleeper(stop));
     if let Some(f) = filter.as_mut() {
         f.stop();

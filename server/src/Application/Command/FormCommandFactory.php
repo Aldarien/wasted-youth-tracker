@@ -186,6 +186,9 @@ final class FormCommandFactory
                 $this->requiredString($body, 'duration')
             );
         }
+        if (isset($body['approveUpdate'])) {
+            return new ApproveClientUpdateCommand($this->requiredInt($body, 'deviceId'));
+        }
         if (isset($body['revokeDevice'])) {
             return new RevokeDeviceCommand($this->requiredInt($body, 'deviceId'));
         }

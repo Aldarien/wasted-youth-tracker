@@ -60,16 +60,27 @@ prints it as a note. You can set it with `--runtime`, the `WYT_RUNTIME` variable
 `k8s` the tool stops with a message. For Kubernetes use the manifests in `deploy/k8s`
 (`kubectl apply -k`).
 
-Afterwards `wyt-deploy` updates itself like any other file. The screen lists every file with its
-destination and a state: **new**, **update** (the repository changed, your copy did not),
-**EDITED** (you changed the file here: it is a conflict and is not selected), **same**, **keep**
-(your `wyt.env`, copied once and never touched again). On a wide terminal (110 columns or more) the right half shows the diff of the file under the
-cursor, and it changes as you move. Keys: up/down, PgUp/PgDn and Home/End move through the
-files, `[` and `]` scroll the diff page by page, `d` opens the diff full screen (up/down, PgUp/PgDn
-or `b`/Space, Home/End), Space toggles a file, `a` selects the safe ones, `n` none, `v` picks
-another release or a branch, `p` the folders, `e` the settings files, `l` the local settings (required mounts and unit override lines), Enter writes, `q` quits.
-The top and bottom lines are coloured bars. Optional files (the database unit, the report and fetch-client units, the
-email and ntfy drop-ins) are not selected by default.
+Afterwards `wyt-deploy` updates itself like any other file. The header of the screen shows the
+installed version (read from the units), the chosen one, and "up to date" or how many files there
+are to review. Files are listed by name under their folder, with the full path of the highlighted
+one below the list. The states are **new**, **update** (the repository changed, your copy did
+not), **EDITED** (you changed the file here: it is a conflict and is not selected), **same** and
+**keep** (your `wyt.env`, copied once and never touched again); **same** and **keep** are hidden
+until you press `.`. On a wide terminal (110 columns or more) the right half shows the diff of the
+file under the cursor.
+
+Keys (`?` shows them): up/down, PgUp/PgDn and Home/End move, Space toggles a file, `a` selects the
+safe ones, `n` none, `d` opens the diff full screen, `[` and `]` scroll it beside the list, `v`
+picks another release or a branch, `i` shows its release notes, `p` the folders, `e` the settings
+files, `l` the local settings (required mounts and unit override lines), `q` quits. Esc cancels a
+menu or a text prompt. New and updated files are preselected, and so are updates of the optional
+files you installed; optional files you never installed (the database unit, the report and
+fetch-client units, the email and ntfy drop-ins) are not.
+
+**Applying.** Enter shows one confirmation with the files to write, the image to pull (`p` turns
+it off) and the units to restart (`r` turns it off); `y` goes ahead. Each step appears as it
+happens, and the same lines stay in the terminal after you leave. If the pull fails nothing is
+restarted, so the running containers keep serving.
 
 **Where the files go.** The defaults are the rootless standard folders. Change any of them with
 `p` in the screen: it lists the five folders, Enter opens a **folder browser** (Enter opens a
@@ -168,10 +179,9 @@ and plans the units again, so apply them from the file list afterwards. `S` spli
 into its default file at once, like `--split-env`. Typing the name of the file another context uses
 puts both contexts in that file.
 
-Every replaced file is first saved as `<name>.bak-<time>`. After writing it offers to reload
-systemd, restart the changed units that are running, and pull the matching image
-(`ghcr.io/<owner>/wasted-youth-tracker:<version>`). Your local edits belong in drop-ins
-(`wyt-web.container.d/*.conf`) so updates do not conflict.
+Every replaced file is first saved as `<name>.bak-<time>`. Your local edits belong in drop-ins
+(`wyt-web.container.d/*.conf`) so updates do not conflict. The image is
+`ghcr.io/<owner>/wasted-youth-tracker:<version>`.
 
 Without a terminal: `wyt-deploy --plan` (print only), `--plain` (list and ask once), `--yes`
 (apply new and updated files, never conflicts), `--ref v0.1.4` (a release or branch). The tool

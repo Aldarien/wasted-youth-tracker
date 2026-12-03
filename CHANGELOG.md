@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.16
+
+### Client updates
+- The devices page can update a PC: press **Update to X.Y.Z** and the PC downloads the installer
+  from your server and installs it by itself (https only). Clients before 0.1.16 need one last
+  update by hand. The installer is not signed with a release key: whoever controls the server
+  controls what the PCs install. Not yet run on a real PC.
+
+### wyt-deploy screen
+- Short key line with a `?` help screen; files listed by name under their folder; unchanged files
+  hidden until `.`; the header shows the installed and chosen versions; `i` shows release notes.
+- Updates of optional files you installed are preselected in the screen (`--yes` is unchanged).
+- Enter shows one confirmation (write, pull, restart) and then each step as it happens. After a
+  failed pull nothing is restarted. A failed restart is now reported as failed.
+- Long menus scroll, and Esc cancels a text prompt.
+
 ## 0.1.15
 
 ### Console

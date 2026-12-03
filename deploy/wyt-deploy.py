@@ -32,6 +32,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import textwrap
 import time
 import urllib.error
 import urllib.request
@@ -395,6 +396,13 @@ class GitHub:
             tags = [latest] + [t for t in tags if t != latest]
         return tags
 
+    def notes(self, ref):
+        """The text of a release; a branch or other ref has none."""
+        if not re.fullmatch(r"v\d+\.\d+\.\d+", ref or ""):
+            return ""
+        with self._open(self._req("/repos/%s/releases/tags/%s" % (self.repo, ref), "application/vnd.github+json")) as r:
+            return json.load(r).get("body") or ""
+
     def tarball(self, ref):
         if not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", ref):
             raise DeployError("bad ref %r" % ref)
@@ -532,7 +540,8 @@ def post_steps(done, items=(), pulled=False):
             names.append(n)
     for n in names:
         svc = n + ".service"
-        steps.append(("restart %s if it runs" % svc, ["sh", "-c", "systemctl --user is-active --quiet %s && systemctl --user restart %s || true" % (svc, svc)]))
+        # `if`, not `&& ... || true`: a restart that fails has to be reported as failed
+        steps.append(("restart %s if it runs" % svc, ["sh", "-c", "if systemctl --user is-active --quiet %s; then systemctl --user restart %s\nfi" % (svc, svc)]))
     return steps
 
 
@@ -973,13 +982,161 @@ def plain(items, state, state_file, ref, gh, args):
     return 0
 
 
+# --- what the screen shows -------------------------------------------------------------------------
+
+MAIN_KEYS = "Space select  d diff  Enter apply  . all files  ? help  q quit"
+CONFIRM_KEYS = "y apply  p pull on/off  r restart on/off  i release notes  q back"
+HELP = """Files
+  up/down, PgUp/PgDn, Home/End   move
+  Space     select or unselect the file
+  a         select the safe ones (new, updated, installed optional units)
+  n         select none
+  .         show or hide the files that need nothing (same, keep)
+  d         diff full screen        [ ]   scroll the diff beside the list
+  m         keep my edits of a unit as override lines
+  Enter     review what will happen, then apply
+
+Version
+  v         pick another release or a branch
+  i         release notes of the chosen version
+
+Settings
+  e         settings files (wyt.env and friends)
+  p         folders
+  l         required mounts and unit override lines
+
+Without writing files
+  u         pull the image the installed units name
+  r         restart the application units
+
+  q         quit (Esc cancels a menu or a text prompt)
+
+States: new, update (the repository changed), EDITED (you changed it: not selected),
+same, keep (yours, never overwritten)."""
+
+
+def ui_selected(it):
+    """What the screen preselects: like --yes, plus updates of the optional files you installed."""
+    return it.action == "update" or (it.action == "new" and not it.entry.optional)
+
+
+def visible_items(items, show_all):
+    return [it for it in items if show_all or it.action not in ("same", "keep")]
+
+
+def grouped_rows(items, vars_):
+    """[("folder", path, None) | ("item", name, item)]: names short enough to read, folders as headers."""
+    roots = sorted((vars_[k] for k in ("UNITS", "TIMERS", "APP", "TOOL")), key=len, reverse=True)
+    groups = {}
+    for it in items:
+        path = str(it.path)
+        root = next((r for r in roots if path.startswith(r.rstrip(os.sep) + os.sep)), str(it.path.parent))
+        groups.setdefault(root, []).append((os.path.relpath(path, root), it))
+    rows = []
+    for root, members in groups.items():
+        rows.append(("folder", root, None))
+        rows += [("item", name, it) for name, it in members]
+    return rows
+
+
+def installed_versions(items):
+    """The application image tags the unit files on disk name (more than one: a unit was left behind)."""
+    found = set()
+    for it in items:
+        if it.path.suffix != ".container" or not it.path.exists():
+            continue
+        text = it.path.read_text(encoding="utf-8", errors="replace")
+        found.update(re.findall(r"^Image=ghcr\.io/[A-Za-z0-9_./-]+/wasted-youth-tracker:([A-Za-z0-9_.-]+)\s*$", text, re.M))
+    return sorted(found)
+
+
+def pending_count(items):
+    """Files that differ from the chosen version (optional ones you never installed do not count)."""
+    return sum(1 for it in items if it.action in ("update", "conflict") or (it.action == "new" and not it.entry.optional))
+
+
+def header_text(repo, items, ref):
+    have = installed_versions(items)
+    pending = pending_count(items)
+    return "wyt-deploy  installed %s  target %s  %s  %d selected  %s" % (
+        ", ".join(have) or "none", ref, "%d to review" % pending if pending else "up to date",
+        sum(1 for it in items if it.selected), repo)
+
+
+def to_write(items):
+    return [it for it in items if it.selected and it.action not in ("keep", "same")]
+
+
+def apply_summary(items, repo, ref, pull, restart):
+    """The lines of the confirmation screen: everything that is about to happen."""
+    files = to_write(items)
+    out = ["Write %d file(s), keeping a backup of each replaced one:" % len(files)]
+    out += ["  %s %s%s" % (MARK[it.action], it.path, "   replaces your edits" if it.action == "conflict" else "") for it in files]
+    imgs = images_to_pull(items, repo, ref)
+    if imgs:
+        out += ["", "[%s] p  pull %s" % ("x" if pull else " ", ", ".join(imgs))]
+    steps = post_steps([(it, None) for it in files], items, pulled=pull and bool(imgs))
+    names = [m.group(1) for d, _ in steps for m in [re.match(r"restart (\S+)\.service", d)] if m]
+    out.append("[%s] r  restart what is running: %s" % ("x" if restart else " ", ", ".join(names) or "nothing to restart"))
+    return out
+
+
+def run_apply(items, state, state_file, ref, repo, pull, restart, say):
+    """Write, reload systemd, pull, restart, reporting each step through say(). After a failed pull
+    nothing is restarted: the running containers keep serving. Returns True when everything worked."""
+    done = apply_items(items, state)
+    save_state(state_file, ref, state)
+    for line in summary(done).splitlines():
+        say(line)
+    ok, pulled = True, False
+    imgs = images_to_pull(items, repo, ref) if pull else []
+    for img in imgs:
+        say("pulling %s (this can take minutes)..." % img)
+        rc, out = run(["podman", "pull", img], timeout=900)
+        say("  ok" if rc == 0 else "  failed: " + out)
+        ok = ok and rc == 0
+    pulled = bool(imgs) and ok
+    for desc, cmd in post_steps(done, items, pulled):
+        if desc.startswith("restart "):
+            if not restart:
+                continue
+            if not ok:
+                say("%s: skipped, an earlier step failed" % desc)
+                continue
+        say("%s..." % desc)
+        rc, out = run(cmd)
+        say("  ok" if rc == 0 else "  failed: " + out)
+        ok = ok and rc == 0
+    say("done" if ok else "finished with errors")
+    return ok
+
+
+def wrap_lines(lines, width):
+    """Long lines continue below, indented, so nothing is cut off at the edge of the screen."""
+    return [part for ln in lines for piece in (ln.splitlines() or [""])
+            for part in (textwrap.wrap(piece, max(20, width), subsequent_indent="      ", break_on_hyphens=False, replace_whitespace=False) or [""])]
+
+
+def notes_lines(text, width):
+    """Release notes wrapped for the screen, without control characters."""
+    out = []
+    for line in text.replace("\r", "").split("\n"):
+        line = "".join(c for c in line.expandtabs() if c.isprintable())
+        indent = " " * (len(line) - len(line.lstrip(" -*")))
+        out += textwrap.wrap(line, max(20, width), subsequent_indent=indent) or [""]
+    return out
+
+
 # --- curses UI --------------------------------------------------------------------------------------
 
 def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, envmap_fn):
+    """Returns None when you leave without applying, else (what happened as lines, all went well)."""
     import curses
 
     def main(scr):
         curses.curs_set(0)
+        if hasattr(curses, "set_escdelay"):
+            curses.set_escdelay(25)  # Esc cancels at once instead of after a second
         curses.use_default_colors()
         for i, c in enumerate((curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_RED, curses.COLOR_CYAN), 1):
             curses.init_pair(i, c, -1)
@@ -1008,32 +1165,48 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 return curses.color_pair(3)
             return curses.A_DIM if ln.startswith(("+++", "---")) else 0
 
-        def ask(prompt):
-            h, w = scr.getmaxyx()
+        def read_line(prompt, limit, hidden=False):
+            """Text typed on the last line. Esc gives an empty answer, which every caller treats as cancel."""
+            typed = []
             curses.curs_set(1)
-            curses.echo()
-            bar(h - 1, prompt)
-            s = scr.getstr(h - 1, min(len(prompt), w - 2), 60).decode("utf-8", "replace").strip()
-            curses.noecho()
-            curses.curs_set(0)
-            return s
+            try:
+                while True:
+                    h, w = scr.getmaxyx()
+                    shown = "" if hidden else "".join(typed)
+                    room = max(0, w - 2 - len(prompt))
+                    bar(h - 1, prompt + shown[max(0, len(shown) - room):])
+                    scr.move(h - 1, min(len(prompt) + min(len(shown), room), w - 2))
+                    k = scr.get_wch()
+                    if k in ("\n", "\r", curses.KEY_ENTER):
+                        return "".join(typed)
+                    if k == "\x1b":
+                        return ""
+                    if k in ("\x7f", "\b", curses.KEY_BACKSPACE):
+                        del typed[-1:]
+                    elif isinstance(k, str) and k.isprintable() and len(typed) < limit:
+                        typed.append(k)
+            finally:
+                curses.curs_set(0)
+
+        def ask(prompt):
+            return read_line(prompt, 200).strip()
 
         def ask_secret(prompt):
-            h, w = scr.getmaxyx()
-            curses.noecho()  # nothing is shown while typing
-            bar(h - 1, prompt)
-            scr.refresh()
-            return scr.getstr(h - 1, min(len(prompt), w - 2), 200).decode("utf-8", "replace")
+            return read_line(prompt, 200, hidden=True)
 
         def choose(options, title, start=0):
-            i = min(max(start, 0), len(options) - 1)
+            i, top = min(max(start, 0), len(options) - 1), 0
             while True:
                 h, w = scr.getmaxyx()
+                rows = max(1, h - 2)
+                top = min(top, i)
+                if i >= top + rows:
+                    top = i - rows + 1
                 scr.erase()
                 bar(0, title)
                 bar(h - 1, "up/down, Enter picks, q cancels")
-                for r, o in enumerate(options):
-                    scr.addnstr(1 + r, 2, o, 60, curses.A_REVERSE if r == i else 0)
+                for r, o in enumerate(options[top:top + rows]):
+                    scr.addnstr(1 + r, 2, o, max(1, w - 3), curses.A_REVERSE if top + r == i else 0)
                 k = scr.getch()
                 if k in (curses.KEY_UP, ord("k")):
                     i = max(0, i - 1)
@@ -1050,7 +1223,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             while not path.is_dir() and path != path.parent:
                 path = path.parent
             hidden, i, top = False, 0, 0
-            help_text = "Enter open  Backspace up  s choose this folder  m new folder  / type a path  . hidden  q cancel"
+            help_text = "Enter open  Bksp up  s choose  m new  / type path  . hidden  q cancel"
             msg = ""
             while True:
                 h, w = scr.getmaxyx()
@@ -1284,7 +1457,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 elif k in (10, 13, curses.KEY_ENTER):
                     return [x for x, c in zip(keep, chosen) if c]
 
-        def pager(text, title):
+        def pager(text, title, attr=diff_attr):
             lines, pos = text.splitlines() or [""], 0
             while True:
                 h, w = scr.getmaxyx()
@@ -1292,7 +1465,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 scr.erase()
                 bar(0, title)
                 for r, ln in enumerate(lines[pos:pos + page + 1]):
-                    scr.addnstr(1 + r, 0, ln, w - 1, diff_attr(ln))
+                    scr.addnstr(1 + r, 0, ln, w - 1, attr(ln))
                 bar(h - 1, "up/down line, PgUp/PgDn or b/space page, Home/End, q back  (%d-%d of %d)" % (pos + 1, min(len(lines), pos + page + 1), len(lines)))
                 k = scr.getch()
                 if k in (ord("q"), 27, 10):
@@ -1322,7 +1495,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             if not Path(vars_["APP"]).exists():
                 return "%s does not exist yet: apply the files first" % vars_["APP"]
             pending, cur, top = {}, 0, 0
-            help_text = "Enter edit  - then Enter unsets  f file of this context  S split all  w write  q back"
+            help_text = "Enter edit (- unsets)  f file of context  S split all  w write  q back"
             msg = ""
             rows = ENV_SCHEMA
             while True:
@@ -1429,36 +1602,122 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                         continue
                     return "wrote %d setting(s) to %s; restart wyt-php and the units that use them" % (len(pending), ", ".join(p.name for p, _ in written))
 
+        def release_notes():
+            try:
+                body = gh.notes(ref)
+            except DeployError as err:
+                return "no release notes: %s" % err
+            if not body.strip():
+                return "%s has no release notes" % ref
+            pager("\n".join(notes_lines(body, scr.getmaxyx()[1] - 2)), "release notes %s" % ref, lambda ln: 0)
+            return ""
+
+        def confirm_screen():
+            """Everything that will happen, in one place. Returns (pull, restart) or None."""
+            pull, restart, top, msg = True, True, 0, ""
+            while True:
+                h, w = scr.getmaxyx()
+                lines = wrap_lines(apply_summary(items, gh.repo, ref, pull, restart), w - 1)
+                rows = max(1, h - 3)
+                top = max(0, min(top, len(lines) - rows))
+                scr.erase()
+                bar(0, "apply %s?" % ref)
+                for r, ln in enumerate(lines[top:top + rows]):
+                    scr.addnstr(1 + r, 0, ln, w - 1, curses.color_pair(3) if ln.endswith("replaces your edits") else 0)
+                footer(CONFIRM_KEYS, msg)
+                msg = ""
+                k = scr.getch()
+                if k in (ord("q"), ord("n"), 27):
+                    return None
+                if k == ord("y"):
+                    return pull, restart
+                if k == ord("p"):
+                    pull = not pull
+                elif k == ord("r"):
+                    restart = not restart
+                elif k == ord("i"):
+                    msg = release_notes()
+                elif k in (curses.KEY_UP, ord("k")):
+                    top -= 1
+                elif k in (curses.KEY_DOWN, ord("j")):
+                    top += 1
+
+        def apply_screen(pull, restart):
+            """Runs the steps, showing each one as it happens; stays until you press a key."""
+            log = []
+
+            def draw(last):
+                h, w = scr.getmaxyx()
+                scr.erase()
+                bar(0, "applying %s" % ref)
+                shown = wrap_lines(log, w - 1)
+                for r, ln in enumerate(shown[-max(1, h - 2):]):
+                    scr.addnstr(1 + r, 0, ln, w - 1, curses.color_pair(3) if "failed" in ln else 0)
+                bar(h - 1, last)
+                scr.refresh()
+
+            def say(line):
+                log.append(line)
+                draw("working, please wait...")
+
+            try:
+                ok = run_apply(items, state, state_file, ref, gh.repo, pull, restart, say)
+            except OSError as err:
+                say("failed: %s" % err)
+                ok = False
+            draw("finished: press Enter to leave" if ok else "finished with errors: press Enter to leave")
+            curses.flushinp()  # keys pressed while it worked do not count
+            while scr.getch() not in (10, 13, curses.KEY_ENTER, ord("q"), 27):
+                pass
+            return log, ok
+
+        def fresh(new_items):
+            for it in new_items:
+                it.selected = ui_selected(it)
+            return new_items
+
         nonlocal items, ref
+        items = fresh(items)
         cur = top = dpos = 0
-        last_cur = -1
-        help_main = "Space toggle  d diff  [ ] scroll diff  m keep my edits  a safe  n none  v version  p folders  e settings  l local  u pull  r restart  Enter apply  q quit"
+        last_cur = None
+        show_all = False
         status = ""
         while True:
             h, w = scr.getmaxyx()
             scr.erase()
             wide = w >= 110
-            lw = (w * 55) // 100 if wide else w
+            lw = max(60, (w * 45) // 100) if wide else w  # 60: the longest file row
             rows = max(1, h - 3)
-            cur = max(0, min(cur, len(items) - 1))
-            top = min(top, cur)
-            if cur >= top + rows:
-                top = cur - rows + 1
-            if cur != last_cur:
-                dpos, last_cur = 0, cur
-            bar(0, "wyt-deploy  %s  version %s   %d selected" % (gh.repo, ref, sum(1 for it in items if it.selected)))
-            for r, it in enumerate(items[top:top + rows]):
-                line = "[%s] %s %-8s %s%s" % ("x" if it.selected else " ", MARK[it.action], it.entry.group, it.path, "  " + it.note if it.note else "")
-                attr = curses.color_pair(colour[it.action]) | (curses.A_REVERSE if top + r == cur else 0)
-                scr.addnstr(1 + r, 0, line, lw - 1, attr)
+            shown = grouped_rows(visible_items(items, show_all), ctx["vars"])
+            order = [x[2] for x in shown if x[0] == "item"]
+            cur = max(0, min(cur, len(order) - 1))
+            here = order[cur] if order else None
+            at = next((n for n, x in enumerate(shown) if x[2] is here and here is not None), 0)
+            top = min(top, max(0, at - 1))  # keep the folder header of the first file in sight
+            if at >= top + rows:
+                top = at - rows + 1
+            if here is not last_cur:
+                dpos, last_cur = 0, here
+            bar(0, header_text(gh.repo, items, ref))
+            for r, (kind, name, it) in enumerate(shown[top:top + rows]):
+                if kind == "folder":
+                    scr.addnstr(1 + r, 0, name, lw - 1, curses.A_BOLD)
+                    continue
+                line = "  [%s] %s %s%s" % ("x" if it.selected else " ", MARK[it.action], name, "  (optional)" if it.entry.optional else "")
+                scr.addnstr(1 + r, 0, line, lw - 1, curses.color_pair(colour[it.action]) | (curses.A_REVERSE if it is here else 0))
+            if here is None:
+                scr.addnstr(2, 2, "No file needs anything. Press . to show them all.", lw - 3, curses.A_DIM)
             if wide:
-                lines = diff_text(items[cur]).splitlines() or [""]
+                lines = (diff_text(here).splitlines() if here else []) or [""]
                 dpos = max(0, min(dpos, len(lines) - 1))
                 for r in range(rows):
                     scr.addstr(1 + r, lw - 1, "│")
                 for r, ln in enumerate(lines[dpos:dpos + rows]):
                     scr.addnstr(1 + r, lw + 1, ln, w - lw - 2, diff_attr(ln))
-            footer(help_main, status)
+            footer(MAIN_KEYS, status)
+            if here is not None and not status:
+                text = str(here.path) + ("  (%s)" % here.note if here.note else "")
+                scr.addnstr(h - 2, 0, text, w - 1, curses.A_DIM)
             status = ""
             k = scr.getch()
             if k in (ord("q"), 27):
@@ -1474,23 +1733,31 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             elif k in (curses.KEY_HOME, ord("g")):
                 cur = 0
             elif k in (curses.KEY_END, ord("G")):
-                cur = len(items) - 1
+                cur = len(order) - 1
             elif k == ord("]"):
                 dpos += max(1, rows - 1)
             elif k == ord("["):
                 dpos = max(0, dpos - max(1, rows - 1))
-            elif k == ord(" ") and items[cur].action != "keep":
-                items[cur].selected = not items[cur].selected
+            elif k == ord("?"):
+                pager(HELP, "keys", lambda ln: 0)
+            elif k == ord("."):
+                show_all = not show_all
+                now = [x[2] for x in grouped_rows(visible_items(items, show_all), ctx["vars"]) if x[0] == "item"]
+                cur = next((n for n, it in enumerate(now) if it is here), 0)
+                status = "showing every file" if show_all else "showing the files that need something"
+            elif k == ord(" ") and here is not None and here.action != "keep":
+                here.selected = not here.selected
             elif k == ord("a"):
-                for it in items:
-                    it.selected = it.action in ("new", "update") and not it.entry.optional
+                fresh(items)
             elif k == ord("n"):
                 for it in items:
                     it.selected = False
-            elif k == ord("d"):
-                pager(diff_text(items[cur]), "%s" % items[cur].path)
-            elif k == ord("m"):
-                it = items[cur]
+            elif k == ord("d") and here is not None:
+                pager(diff_text(here), "%s" % here.path)
+            elif k == ord("i"):
+                status = release_notes()
+            elif k == ord("m") and here is not None:
+                it = here
                 name = it.path.name
                 if it.action != "conflict" or not re.fullmatch(r"[A-Za-z0-9_.@-]+\.(container|volume|network)", name):
                     status = "m works on an EDITED Quadlet unit (.container, .volume, .network)"
@@ -1516,7 +1783,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 except DeployError as err:
                     status = str(err)
                     continue
-                items = ctx.pop("items")
+                items = fresh(ctx.pop("items"))
                 for other in items:
                     if other.path == it.path and other.entry.group == "units":
                         other.selected = True
@@ -1524,15 +1791,15 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             elif k == ord("l"):
                 status = local_screen() or "local settings closed"
                 if "items" in ctx:
-                    items = ctx.pop("items")
+                    items = fresh(ctx.pop("items"))
             elif k == ord("e"):
                 status = env_screen() or "settings closed"
                 if "items" in ctx:
-                    items = ctx.pop("items")
+                    items = fresh(ctx.pop("items"))
             elif k == ord("p"):
                 new_items, note = folders_screen()
                 if new_items is not None:
-                    items, cur, top = new_items, 0, 0
+                    items, cur, top = fresh(new_items), 0, 0
                 status = note or "folders unchanged"
             elif k == ord("v"):
                 new = choose(releases + ["(type a ref)"], "Version")
@@ -1541,16 +1808,17 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 if new:
                     try:
                         ctx["ref"] = new
-                        items = reload_fn(new)
+                        items = fresh(reload_fn(new))
                         ref, cur, top = new, 0, 0
                         status = "loaded %s" % new
                     except DeployError as e:
+                        ctx["ref"] = ref
                         status = str(e)
             elif k in (ord("u"), ord("r")):
                 pull = k == ord("u")
                 what = "Pull %s now" % ", ".join(installed_images(items, gh.repo, ref)) if pull else "Restart the application units now"
                 if ask(what + "? No file is written. (y/N) ").lower() == "y":
-                    footer(help_main, "working, this can take a while...")
+                    footer(MAIN_KEYS, "working, this can take a while...")
                     scr.refresh()
                     lines = []
                     ok = pull_now(items, gh.repo, ref, lines.append) if pull else restart_now(items, lines.append)
@@ -1558,10 +1826,14 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 else:
                     status = "cancelled"
             elif k in (10, 13, curses.KEY_ENTER):
-                n = sum(1 for it in items if it.selected)
-                if n and ask("Write %d file(s)? (y/N) " % n).lower() == "y":
-                    return ("apply", items, ref)
-                status = "nothing selected" if not n else "cancelled"
+                if not to_write(items):
+                    status = "nothing selected (u pulls and r restarts without writing files)"
+                    continue
+                choice = confirm_screen()
+                if choice is None:
+                    status = "cancelled"
+                    continue
+                return apply_screen(*choice)
 
     return curses.wrapper(main)
 
@@ -1714,24 +1986,9 @@ def main(argv=None):
         if not result:
             print("nothing changed")
             return 0
-        _, items, ref = result
-        done = apply_items(items, state)
-        save_state(state_file, ref, state)
-        print(summary(done))
-        # pull first: a restart before the pull would start the old image again
-        imgs = images_to_pull(items, repo, ref)
-        pulled = False
-        if imgs and input("Pull %s now, before the units restart? [y/N] " % ", ".join(imgs)).strip().lower() == "y":
-            pulled = True
-            for img in imgs:
-                rc, out = run(["podman", "pull", img], timeout=900)
-                print("  %s: %s" % (img, "ok" if rc == 0 else "failed: " + out))
-                pulled = pulled and rc == 0
-        for desc, cmd in post_steps(done, items, pulled):
-            if input("%s? [Y/n] " % desc).strip().lower() in ("", "y"):
-                rc, out = run(cmd)
-                print("  %s" % ("ok" if rc == 0 else "failed: " + out))
-        return 0
+        lines, ok = result
+        print("\n".join(lines))  # the screen is gone: leave the record in the terminal
+        return 0 if ok else 1
     except DeployError as e:
         print("wyt-deploy: %s" % e, file=sys.stderr)
         return 1

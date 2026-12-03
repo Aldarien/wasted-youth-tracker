@@ -267,6 +267,12 @@ impl<T: Transport, C: Clock, N: NonceSource> ApiClient<T, C, N> {
         Self::parse(&resp)
     }
 
+    /// `GET /v1/client-package` (signed, empty body): the installer approved for this device.
+    pub fn client_package(&mut self) -> Result<Vec<u8>, ApiError> {
+        let resp = self.call("GET", "/v1/client-package", self.device, Vec::new())?;
+        Ok(resp.body)
+    }
+
     /// `POST /v1/rx` with an offline batch (`samples` + `idempotency_key`). A 200 means the
     /// server has the batch (recorded now, or earlier when `batch.duplicate`); the answer's
     /// `windows` is empty.

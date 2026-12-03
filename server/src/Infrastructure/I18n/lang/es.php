@@ -455,7 +455,6 @@ return [
     '(unknown device)' => '(dispositivo desconocido)',
     '(name not reported yet)' => '(nombre aún no informado)',
     'Waiting for the PC: enter the token there. Cancel it if you do not need this device.' => 'Esperando al PC: ingresa el token allí. Cancélalo si no necesitas este dispositivo.',
-    'The installer on offer here is version {version}. Install it on this PC to update.' => 'El instalador disponible aquí es la versión {version}. Instálalo en este PC para actualizar.',
     'Outdated' => 'Desactualizado',
     'This PC has not reported its version yet; older clients never do.' => 'Este PC todavía no informa su versión; los programas antiguos nunca lo hacen.',
     'Uninstall code' => 'Código de desinstalación',
@@ -611,4 +610,13 @@ return [
     'Minutes must be whole numbers within range.' => 'Los minutos deben ser números enteros dentro del rango.',
     'Enter a site like youtube.com (or youtube.com/shorts for one part of it).' => 'Escribe un sitio como youtube.com (o youtube.com/shorts para una parte de él).',
     'Retention must be between 1 and 3650 days' => 'La conservación debe ser de 1 a 3650 días',
+
+    // Client updates
+    'The installer on offer here is version {version}.' => 'El instalador disponible aquí es la versión {version}.',
+    'Update to {version}' => 'Actualizar a {version}',
+    'The PC downloads the installer from this server and installs it by itself the next time it reports.' => 'El PC descarga el instalador desde este servidor y lo instala solo la próxima vez que se conecte.',
+    'Update to {version} approved: the PC installs it the next time it reports.' => 'Actualización a {version} aprobada: el PC la instala la próxima vez que se conecte.',
+    'Install the new version on this PC by hand this once; later ones can be done from here.' => 'Instala esta vez la versión nueva a mano en este PC; las siguientes se pueden hacer desde aquí.',
+    'There is no newer version for this PC.' => 'No hay una versión más nueva para este PC.',
+    'This PC must be updated by hand once.' => 'Este PC se debe actualizar a mano una vez.',
 ];

@@ -20,6 +20,7 @@ const MAX_RESPONSE: u64 = 1024 * 1024;
 pub struct UreqTransport {
     agent: ureq::Agent,
     origin: String,
+    max_response: u64,
 }
 
 impl UreqTransport {
@@ -38,18 +39,26 @@ impl UreqTransport {
         Self {
             agent,
             origin: origin.trim_end_matches('/').to_owned(),
+            max_response: MAX_RESPONSE,
         }
+    }
+
+    /// For the one large answer, the installer of an update.
+    #[must_use]
+    pub fn with_max_response(mut self, bytes: u64) -> Self {
+        self.max_response = bytes;
+        self
     }
 }
 
-fn to_response(resp: ureq::Response) -> Result<HttpResponse, TransportError> {
+fn to_response(resp: ureq::Response, max: u64) -> Result<HttpResponse, TransportError> {
     let status = resp.status();
     let retry_after_seconds = resp
         .header("Retry-After")
         .and_then(|v| v.trim().parse().ok());
     let mut body = Vec::new();
     resp.into_reader()
-        .take(MAX_RESPONSE)
+        .take(max)
         .read_to_end(&mut body)
         .map_err(|e| TransportError(format!("reading response: {e}")))?;
     Ok(HttpResponse {
@@ -72,7 +81,7 @@ impl Transport for UreqTransport {
             r.send_bytes(&req.body)
         };
         match result {
-            Ok(resp) | Err(ureq::Error::Status(_, resp)) => to_response(resp),
+            Ok(resp) | Err(ureq::Error::Status(_, resp)) => to_response(resp, self.max_response),
             Err(ureq::Error::Transport(t)) => Err(TransportError(t.to_string())),
         }
     }
