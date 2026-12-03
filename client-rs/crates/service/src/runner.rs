@@ -289,6 +289,8 @@ pub struct Runner<'a, T: Transport, C: Clock + Clone, N: NonceSource> {
     bars: &'a dyn AddressBarSource,
     accounts: &'a dyn AccountSource,
     ui: Option<&'a dyn HelperUi>,
+    /// What the site filter (the proxy) needs to know: the rules and the sessions of each account.
+    filter: Option<std::sync::Arc<crate::filter::FilterState>>,
     /// Defaults for accounts the server has not answered for yet, plus the local
     /// `disable_enforcement` switch.
     base_config: Config,
@@ -343,6 +345,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             bars,
             accounts,
             ui: None,
+            filter: None,
             base_config: Config::default(),
             states: BTreeMap::new(),
             enum_warned: std::collections::BTreeSet::new(),
@@ -433,11 +436,23 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         self
     }
 
+    /// Tell the site filter about the accounts: their sessions (so it knows whose connection it
+    /// is) and their block and allow lists.
+    #[must_use]
+    pub fn with_filter(mut self, filter: std::sync::Arc<crate::filter::FilterState>) -> Self {
+        filter.set_enabled(!self.base_config.disable_enforcement);
+        self.filter = Some(filter);
+        self
+    }
+
     /// Debug mode from `service.toml` (CB-014): nothing is closed or killed, the would-be actions
     /// are reported instead. A local setting: the v1 config has no such key, and the server must
     /// not be able to switch enforcement off.
     pub fn with_disable_enforcement(mut self, disabled: bool) -> Self {
         self.base_config.disable_enforcement = disabled;
+        if let Some(filter) = &self.filter {
+            filter.set_enabled(!disabled);
+        }
         if let Some(ui) = self.ui {
             ui.set_show_errors(disabled);
         }
@@ -590,6 +605,14 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 }
             }
         }
+        if let Some(filter) = &self.filter {
+            filter.set_sessions(
+                self.states
+                    .iter()
+                    .flat_map(|(sid, st)| st.sessions.iter().map(move |s| (*s, sid.clone())))
+                    .collect(),
+            );
+        }
     }
 
     /// Standby/hibernation handling (P3-6.5). Either the power event fired or the wall clock
@@ -694,6 +717,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             );
         }
         st.access = resp.access.clone();
+        if let Some(filter) = &self.filter {
+            filter.set_access(sid, resp.access.clone());
+        }
         if let Some(until) = resp.access.expires_at {
             // Fetch again when the first temporary exception ends, so it stops on time.
             st.next_config_at = st.next_config_at.min(until + 1);

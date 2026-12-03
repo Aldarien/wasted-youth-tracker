@@ -269,14 +269,27 @@ fn run_with_helpers(
     let active = SharedSession::default();
     let hub = HelperHub::new(server, Box::new(active.clone()));
     let _spawner = SpawnerThread::start(helper, active);
+    let filter_state = crate::filter::FilterState::new();
+    let mut filter = crate::filter::service::FilterService::start_or_clean(
+        Arc::clone(&filter_state),
+        Arc::new(crate::win_filter::TcpPeers),
+        Arc::new(crate::win_filter::WinBrowserSettings),
+        crate::filter::DEFAULT_PORT,
+    );
     let mut runner = Runner::new(api, SystemClock, desktop, &NoAddressBar, &hub)
         .with_ui(&hub)
         .with_disable_enforcement(debug)
         .with_resume_flag(resume)
         .with_local_offset(crate::win_account::local_utc_offset);
+    if filter.is_some() {
+        runner = runner.with_filter(filter_state);
+    }
     let (queue, cache) = open_offline(data_dir);
     runner = runner.with_offline(queue, cache);
     runner.run(&ChannelSleeper(stop));
+    if let Some(f) = filter.as_mut() {
+        f.stop();
+    }
     log::info!("wyt-service stopped");
     Ok(())
 }

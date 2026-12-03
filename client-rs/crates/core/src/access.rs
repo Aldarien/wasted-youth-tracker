@@ -80,6 +80,29 @@ impl Access {
         }
         Verdict::Neutral
     }
+
+    /// The site lists only, for the network filter, which sees hosts and no programs. Like
+    /// [`Self::verdict`], except that `only_allowed_sites` is not applied: the filter would also
+    /// meet every background connection of the PC (updates, sync), which that switch must not cut.
+    pub fn site_verdict(&self, host: &str, path: Option<&str>) -> Verdict {
+        let Some(site) = normalize_host(host) else {
+            return Verdict::Neutral;
+        };
+        let path = path.map(normalize_path);
+        let hit = |list: &[String]| {
+            list.iter()
+                .any(|rule| site_matches(rule, &site, path.as_deref()))
+        };
+        if hit(&self.except_sites) {
+            Verdict::Allowed
+        } else if hit(&self.block_sites) {
+            Verdict::Blocked
+        } else if hit(&self.allow_sites) {
+            Verdict::Allowed
+        } else {
+            Verdict::Neutral
+        }
+    }
 }
 
 fn normalize_host(host: &str) -> Option<String> {
@@ -160,6 +183,25 @@ mod tests {
         assert_eq!(v("TikTok.COM."), Verdict::Blocked);
         assert_eq!(v("nottiktok.com"), Verdict::Neutral, "not a subdomain");
         assert_eq!(v("tiktok.com.evil.org"), Verdict::Neutral);
+    }
+
+    #[test]
+    fn the_site_verdict_uses_only_the_site_lists_and_ignores_only_allowed_sites() {
+        let mut a = lists();
+        a.only_allowed_sites = true;
+        a.only_allowed_apps = true;
+        assert_eq!(a.site_verdict("www.tiktok.com", None), Verdict::Blocked);
+        assert_eq!(a.site_verdict("en.wikipedia.org", None), Verdict::Allowed);
+        assert_eq!(a.site_verdict("example.com", None), Verdict::Neutral);
+        assert_eq!(a.site_verdict("", None), Verdict::Neutral);
+        // A path rule needs the path: a tunnel to youtube.com (no path) is not blocked by it.
+        assert_eq!(a.site_verdict("youtube.com", None), Verdict::Neutral);
+        assert_eq!(
+            a.site_verdict("youtube.com", Some("/shorts/x")),
+            Verdict::Blocked
+        );
+        a.except_sites = s(&["tiktok.com"]);
+        assert_eq!(a.site_verdict("tiktok.com", None), Verdict::Allowed);
     }
 
     #[test]
