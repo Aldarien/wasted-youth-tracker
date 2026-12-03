@@ -300,7 +300,8 @@ mod tests {
                 "/elsewhere/Portable/waterfox.exe",
                 "/elsewhere/Portable/other.exe",
             ]
-            .contains(&p.to_str().unwrap())
+            // Windows joins with a backslash.
+            .contains(&p.to_str().unwrap().replace('\\', "/").as_str())
         };
         let known = [
             PathBuf::from("/elsewhere/Portable/waterfox.exe"),
@@ -308,12 +309,16 @@ mod tests {
             PathBuf::from("/pf/LibreWolf/librewolf.exe"), // already found by name
         ];
         let dirs = firefox_install_dirs(&[program_files], &known, &exists);
+        let dirs: Vec<String> = dirs
+            .iter()
+            .map(|d| d.to_str().unwrap().replace('\\', "/"))
+            .collect();
         assert_eq!(
             dirs,
             vec![
-                PathBuf::from("/pf/Firefox Developer Edition"),
-                PathBuf::from("/pf/LibreWolf"),
-                PathBuf::from("/elsewhere/Portable"),
+                "/pf/Firefox Developer Edition",
+                "/pf/LibreWolf",
+                "/elsewhere/Portable"
             ]
         );
     }
