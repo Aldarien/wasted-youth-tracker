@@ -603,6 +603,35 @@ check(wd.run_apply(newest, ustate, udir / "state.json", "v0.1.3", "o/r", True, F
       and not any("restart" in " ".join(c) for c in ran) and any("daemon-reload" in c for c in ran), "restart can be left out; systemd is still reloaded")
 wd.run = real_run
 
+# the Windows client: offered when the latest release is newer than what the client folder holds
+cvars = {"CLIENT": str(udir / "client"), "UNITS": str(udir / "cunits")}
+releases = ["v0.1.3", "v0.1.2"]
+Path(cvars["UNITS"]).mkdir()
+check(wd.client_update([], cvars, releases) is None, "without the wyt-fetch-client unit there is nothing to offer")
+(Path(cvars["UNITS"]) / "wyt-fetch-client.container").write_text("[Container]" + chr(10))
+check(wd.client_update([], cvars, releases) == (None, "0.1.3"), "an empty or missing client folder gets the latest")
+Path(cvars["CLIENT"]).mkdir()
+for name in ("wasted-youth-tracker-0.1.2.msi", "wasted-youth-tracker-0.1.10.msi", "wasted-youth-tracker-0.1.99-setup.exe", "notes.txt"):
+    (Path(cvars["CLIENT"]) / name).write_text("x")
+check(wd.client_version(cvars) == "0.1.10", "versions compare as numbers, only installers (.msi) count")
+check(wd.client_update([], cvars, releases) is None, "nothing to fetch when the folder is as new or newer")
+check(wd.client_update([], cvars, ["v0.2.0"]) == ("0.1.10", "0.2.0") and wd.client_update([], cvars, ["master"]) is None, "only release tags count")
+check("client 0.1.10 -> 0.2.0" in wd.header_text("o/r", [], "v0.2.0", ("0.1.10", "0.2.0")), "the header names the client update")
+only = wd.apply_summary([], "o/r", "v0.2.0", False, False, ("0.1.10", "0.2.0"), True)
+check(only[0] == "No file is written." and any(ln.startswith("[x] f  fetch the Windows client 0.2.0") for ln in only), "the confirmation offers the client alone")
+
+ran = []
+wd.run = lambda cmd, stdin=None, timeout=120: (ran.append(cmd) or (0, "fetch-client: installed x.msi (v0.2.0)" if cmd[0] == "journalctl" else ""))
+said, empty_state = [], {}
+check(wd.run_apply([], empty_state, udir / "client-state.json", "v0.2.0", "o/r", False, False, said.append, True)
+      and ["systemctl", "--user", "start", "wyt-fetch-client.service"] in ran and any("installed x.msi" in s for s in said)
+      and not (udir / "client-state.json").exists(), "fetching alone runs the unit, shows its log and records no version")
+wd.run = lambda cmd, stdin=None, timeout=120: (ran.append(cmd) or (1, "boom"))
+said = []
+check(not wd.run_apply([], {}, udir / "client-state.json", "v0.2.0", "o/r", False, False, said.append, True) and any("failed: boom" in s for s in said),
+      "a failed fetch is reported")
+wd.run = real_run
+
 # the restart command reports a failed restart (it used to end in `|| true`)
 restart_cmd = wd.post_steps([(web_item, None)], rplan)[-1][1][-1]
 fake = udir / "fake"
