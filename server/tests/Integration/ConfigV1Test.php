@@ -32,7 +32,9 @@ final class ConfigV1Test extends IntegrationTestCase
                 new \Zieren\WYT\Infrastructure\Persistence\PdoLimitRepository($this->connection)
             ),
             $clock,
-            new DeviceAccountService(new PdoDeviceAccountRepository($this->connection), $this->devices, $clock)
+            new DeviceAccountService(new PdoDeviceAccountRepository($this->connection), $this->devices, $clock),
+            // No installer on offer: no update is mentioned.
+            new \Zieren\WYT\Application\Service\ClientUpdateService(new \Zieren\WYT\Application\Service\ClientPackageService(''))
         );
     }
 

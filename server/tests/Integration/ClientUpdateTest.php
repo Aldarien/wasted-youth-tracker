@@ -78,6 +78,17 @@ final class ClientUpdateTest extends WebTestCase
         );
     }
 
+    /** @return array<string, mixed> */
+    private function config(string $version): array
+    {
+        $response = $this->app->handle(
+            $this->device->request('GET', '/v1/config?sid=S-1-5-21-1-2-3-500')
+                ->withHeader('X-WYT-Client-Version', $version)
+        );
+        $this->assertSame(200, $response->getStatusCode());
+        return json_decode((string) $response->getBody(), true);
+    }
+
     private function download(string $version): ResponseInterface
     {
         return $this->app->handle(
@@ -130,6 +141,25 @@ final class ClientUpdateTest extends WebTestCase
         $this->assertArrayNotHasKey('update', json_decode((string) $this->checkIn('0.2.0')->getBody(), true));
         $this->assertSame(404, $this->download('0.2.0')->getStatusCode());
         $this->assertStringNotContainsString('name="approveUpdate"', $this->page());
+    }
+
+    /** An account that is not tracked reports once, then only fetches its configuration. */
+    public function testAnApprovedUpdateIsAlsoOfferedWithTheConfiguration(): void
+    {
+        $this->offerVersion('0.2.0');
+        $this->checkIn('0.1.16');
+        $before = $this->config('0.1.16');
+        $this->assertArrayNotHasKey('update', $before);
+
+        $this->approve();
+
+        $config = $this->config('0.1.16');
+        $this->assertSame(
+            ['version' => '0.2.0', 'size' => strlen(self::MSI), 'sha256' => hash('sha256', self::MSI)],
+            $config['update']
+        );
+        $this->assertSame($before['settings_version'], $config['settings_version']);
+        $this->assertArrayNotHasKey('update', $this->config('0.2.0'));
     }
 
     public function testALaterInstallerNeedsANewApproval(): void
