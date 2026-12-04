@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: "When the time is up" and "When the child signs in again" never did anything. Since they were
+  added, the server did not tell the PC which limit is the child's total. Updating the server fixes it,
+  including for PCs that are not updated (those still need a window open to be signed out).
+- Fixed: the page shown after adding a device now names the installer file in the server's client folder.
 - "When the time is up: lock / log off" now also happens when the child has no window open. Before, an
   empty desktop stayed signed in.
 - The service log says which end-of-time actions an account has, when they arrive and when they change.

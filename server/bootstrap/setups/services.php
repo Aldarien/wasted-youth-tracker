@@ -768,6 +768,14 @@ return [
     },
 
     // PHP-DI skips optional constructor parameters, so the optional collaborators are named here.
+    \Zieren\WYT\Application\Action\V1\GetConfigV1Action::class =>
+        \DI\autowire()
+            ->constructorParameter('limits', get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)),
+
+    \Zieren\WYT\Application\Action\PostDeviceAction::class =>
+        \DI\autowire()
+            ->constructorParameter('packages', get(\Zieren\WYT\Application\Service\ClientPackageService::class)),
+
     \Zieren\WYT\Application\Action\GetIndex::class =>
         \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
             ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))

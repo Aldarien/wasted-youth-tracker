@@ -699,7 +699,7 @@ impl Mock {
                 "enforcement": {
                     "time_up": "none",
                     "on_return": "none",
-                    "total_limit_id": null,
+                    "total_limit_id": if mapped { Some(1) } else { None },
                 },
             }),
         )
