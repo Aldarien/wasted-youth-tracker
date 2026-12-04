@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.17
 
 - Fixed: "When the time is up" and "When the child signs in again" never did anything. Since they were
   added, the server did not tell the PC which limit is the child's total. Updating the server fixes it,
