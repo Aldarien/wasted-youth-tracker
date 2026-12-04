@@ -275,6 +275,7 @@ components:
               process: { type: string }
               title: { type: string }
         settings_version: { type: string, description: Changes whenever the configuration does. }
+        update: { $ref: "#/components/schemas/ClientUpdate" }
     Window:
       type: object
       required: [title, hostname, process]

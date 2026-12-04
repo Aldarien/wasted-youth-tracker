@@ -663,6 +663,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
     fn refresh_config(&mut self, sid: &str, now: i64) {
         match self.api.config(sid) {
             Ok(resp) => {
+                if let (Some(updates), Some(offer)) = (self.updates, &resp.update) {
+                    updates.offer(offer, now);
+                }
                 self.cache.record_status(now, sid, resp.account.status);
                 let Some(st) = self.states.get_mut(sid) else {
                     return;
