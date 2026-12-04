@@ -313,7 +313,8 @@ the devices tab, with its SHA-256 and an "unsigned installer" hint.
 The version is read from the file name (`...-X.Y.Z.msi` or `...-X.Y.Z-setup.exe`); with several
 files the highest version wins, and at the same version the setup `.exe` is the one offered (file
 date if names carry no version). The "Add device" page names the newest `.msi` in its PowerShell
-command. `wyt-fetch-client` downloads both files of the latest release. Remove old files when you like. Without a file, or
+command. `wyt-fetch-client` downloads both files of the latest release; with that unit installed, the
+`wyt-deploy` screen offers to run it when the latest release is newer than the installer in the folder. Remove old files when you like. Without a file, or
 without `CLIENT_MSI_DIR`, no card is shown and the download URL answers 404. To switch the feature
 off delete `CLIENT_MSI_DIR` from the env file and the `Volume=` line from `wyt-php.container`.
 

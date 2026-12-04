@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `wyt-deploy` screen: when the latest release is newer than the installer in the client folder, the
+  screen says so and Enter offers to run `wyt-fetch-client` (needs that optional unit).
+
 ## 0.1.17
 
 - Fixed: "When the time is up" and "When the child signs in again" never did anything. Since they were
