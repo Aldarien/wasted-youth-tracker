@@ -46,6 +46,8 @@ struct Acct {
 #[derive(Default)]
 struct Model {
     accounts: BTreeMap<String, Acct>,
+    /// `settings_version` of both answers; empty: a server that does not send one.
+    version: String,
     /// (path, parsed body) of every request.
     log: Vec<(String, Value)>,
 }
@@ -94,8 +96,12 @@ impl Transport for FakeServer {
             if a.status == "unassigned" {
                 account["default_limit"] = json!({"daily_seconds": a.default_daily});
             }
-            return json_ok(&json!({"server_time": now, "account": account,
-                "settings": settings, "ignore_processes": [], "watch_processes": []}));
+            let mut config = json!({"server_time": now, "account": account,
+                "settings": settings, "ignore_processes": [], "watch_processes": []});
+            if !m.version.is_empty() {
+                config["settings_version"] = json!(m.version);
+            }
+            return json_ok(&config);
         }
         let sid = body["account"]["sid"].as_str().unwrap_or("").to_owned();
         let a = m.accounts.get(&sid).cloned().unwrap_or(Acct {
@@ -113,8 +119,12 @@ impl Transport for FakeServer {
         } else {
             (json!([]), json!([]))
         };
-        json_ok(&json!({"server_time": now, "account": {"status": a.status},
-            "limits": limits, "windows": (0..n).map(|_| json!({"limit_ids": ids})).collect::<Vec<_>>()}))
+        let mut answer = json!({"server_time": now, "account": {"status": a.status},
+            "limits": limits, "windows": (0..n).map(|_| json!({"limit_ids": ids})).collect::<Vec<_>>()});
+        if !m.version.is_empty() {
+            answer["settings_version"] = json!(m.version);
+        }
+        json_ok(&answer)
     }
 }
 
@@ -229,6 +239,23 @@ fn helper(pipe: &FakePipeHandle, session: u32, sid: &str, name: &str) -> FakeCli
         url: None,
     }]);
     c
+}
+
+#[test]
+fn a_changed_settings_version_fetches_the_configuration_at_the_next_report() {
+    let w = World::new(&[(KID, mapped(3600))]);
+    w.model().version = "one".into();
+    let accounts = SharedAccounts::default();
+    accounts.set(vec![active(KID, "kid", 1)]);
+    let d = desktop(&[1]);
+    let mut r = Runner::new(w.api(), w.clock.clone(), &d, &NoAddressBar, &accounts);
+    run(&mut r, 60, &w.clock);
+    assert_eq!(w.model().configs_for(KID), 1, "unchanged: no refetch");
+    w.model().version = "two".into();
+    run(&mut r, 20, &w.clock);
+    assert_eq!(w.model().configs_for(KID), 2);
+    run(&mut r, 60, &w.clock);
+    assert_eq!(w.model().configs_for(KID), 2, "once is enough");
 }
 
 #[test]
