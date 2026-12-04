@@ -985,7 +985,7 @@ def plain(items, state, state_file, ref, gh, args):
 # --- what the screen shows -------------------------------------------------------------------------
 
 MAIN_KEYS = "Space select  d diff  Enter apply  . all files  ? help  q quit"
-CONFIRM_KEYS = "y apply  p pull on/off  r restart on/off  i release notes  q back"
+CONFIRM_KEYS = "y apply  p pull  r restart  f client  i release notes  q back"
 HELP = """Files
   up/down, PgUp/PgDn, Home/End   move
   Space     select or unselect the file
@@ -995,6 +995,10 @@ HELP = """Files
   d         diff full screen        [ ]   scroll the diff beside the list
   m         keep my edits of a unit as override lines
   Enter     review what will happen, then apply
+
+Windows client
+  When the latest release is newer than the installer in the client folder and wyt-fetch-client is
+  installed, the screen says so, and Enter offers to fetch it (f on the review screen).
 
 Version
   v         pick another release or a branch
@@ -1055,22 +1059,54 @@ def pending_count(items):
     return sum(1 for it in items if it.action in ("update", "conflict") or (it.action == "new" and not it.entry.optional))
 
 
-def header_text(repo, items, ref):
+CLIENT_UNIT = "wyt-fetch-client"
+CLIENT_MSI = re.compile(r"^wasted-youth-tracker[A-Za-z0-9_.-]*-(\d+\.\d+\.\d+)\.msi$")
+
+
+def version_key(version):
+    return tuple(int(n) for n in version.split("."))
+
+
+def client_version(vars_):
+    """The newest installer version in the client folder, or None."""
+    try:
+        names = os.listdir(vars_["CLIENT"])
+    except OSError:
+        return None
+    found = [m.group(1) for m in map(CLIENT_MSI.match, names) if m]
+    return max(found, key=version_key) if found else None
+
+
+def client_update(items, vars_, releases):
+    """(version in the folder or None, version of the latest release) when wyt-fetch-client has something
+    to fetch. None when it is up to date, or when the optional unit is neither installed nor selected."""
+    unit = CLIENT_UNIT + ".container"
+    if not (Path(vars_["UNITS"], unit).exists() or any(it.path.name == unit for it in to_write(items))):
+        return None
+    want = next((t[1:] for t in releases if re.fullmatch(r"v\d+\.\d+\.\d+", t)), None)  # newest first
+    have = client_version(vars_)
+    if want is None or (have is not None and version_key(have) >= version_key(want)):
+        return None
+    return have, want
+
+
+def header_text(repo, items, ref, client=None):
     have = installed_versions(items)
     pending = pending_count(items)
-    return "wyt-deploy  installed %s  target %s  %s  %d selected  %s" % (
+    return "wyt-deploy  installed %s  target %s  %s  %d selected  %s%s" % (
         ", ".join(have) or "none", ref, "%d to review" % pending if pending else "up to date",
-        sum(1 for it in items if it.selected), repo)
+        sum(1 for it in items if it.selected),
+        "client %s -> %s  " % (client[0] or "none", client[1]) if client else "", repo)
 
 
 def to_write(items):
     return [it for it in items if it.selected and it.action not in ("keep", "same")]
 
 
-def apply_summary(items, repo, ref, pull, restart):
+def apply_summary(items, repo, ref, pull, restart, client=None, fetch=False):
     """The lines of the confirmation screen: everything that is about to happen."""
     files = to_write(items)
-    out = ["Write %d file(s), keeping a backup of each replaced one:" % len(files)]
+    out = ["Write %d file(s), keeping a backup of each replaced one:" % len(files) if files else "No file is written."]
     out += ["  %s %s%s" % (MARK[it.action], it.path, "   replaces your edits" if it.action == "conflict" else "") for it in files]
     imgs = images_to_pull(items, repo, ref)
     if imgs:
@@ -1078,14 +1114,18 @@ def apply_summary(items, repo, ref, pull, restart):
     steps = post_steps([(it, None) for it in files], items, pulled=pull and bool(imgs))
     names = [m.group(1) for d, _ in steps for m in [re.match(r"restart (\S+)\.service", d)] if m]
     out.append("[%s] r  restart what is running: %s" % ("x" if restart else " ", ", ".join(names) or "nothing to restart"))
+    if client:
+        out.append("[%s] f  fetch the Windows client %s (the client folder has %s)" % ("x" if fetch else " ", client[1], client[0] or "none"))
     return out
 
 
-def run_apply(items, state, state_file, ref, repo, pull, restart, say):
+def run_apply(items, state, state_file, ref, repo, pull, restart, say, fetch=False):
     """Write, reload systemd, pull, restart, reporting each step through say(). After a failed pull
-    nothing is restarted: the running containers keep serving. Returns True when everything worked."""
+    nothing is restarted: the running containers keep serving. The client installer is fetched last.
+    Returns True when everything worked."""
     done = apply_items(items, state)
-    save_state(state_file, ref, state)
+    if done:  # fetching the client alone installs no version
+        save_state(state_file, ref, state)
     for line in summary(done).splitlines():
         say(line)
     ok, pulled = True, False
@@ -1107,8 +1147,23 @@ def run_apply(items, state, state_file, ref, repo, pull, restart, say):
         rc, out = run(cmd)
         say("  ok" if rc == 0 else "  failed: " + out)
         ok = ok and rc == 0
+    if fetch and not ok:
+        say("fetch the Windows client: skipped, an earlier step failed")
+    elif fetch:
+        ok = fetch_client(say)
     say("done" if ok else "finished with errors")
     return ok
+
+
+def fetch_client(say):
+    """Runs wyt-fetch-client once (a oneshot: start waits for it) and shows what it logged."""
+    say("fetching the Windows client...")
+    rc, out = run(["systemctl", "--user", "start", CLIENT_UNIT + ".service"], timeout=900)
+    say("  ok" if rc == 0 else "  failed: " + out)
+    _, log = run(["journalctl", "--user", "-u", CLIENT_UNIT + ".service", "-n", "20", "--no-pager", "-o", "cat"])
+    for line in [ln for ln in log.splitlines() if ln.startswith("fetch-client: ")][-3:]:
+        say("  " + line)
+    return rc == 0
 
 
 def wrap_lines(lines, width):
@@ -1613,11 +1668,13 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
             return ""
 
         def confirm_screen():
-            """Everything that will happen, in one place. Returns (pull, restart) or None."""
-            pull, restart, top, msg = True, True, 0, ""
+            """Everything that will happen, in one place. Returns (pull, restart, fetch) or None."""
+            files = bool(to_write(items))  # only the client to fetch: leave the server alone
+            client = client_update(items, ctx["vars"], releases)
+            pull, restart, fetch, top, msg = files, files, client is not None, 0, ""
             while True:
                 h, w = scr.getmaxyx()
-                lines = wrap_lines(apply_summary(items, gh.repo, ref, pull, restart), w - 1)
+                lines = wrap_lines(apply_summary(items, gh.repo, ref, pull, restart, client, fetch), w - 1)
                 rows = max(1, h - 3)
                 top = max(0, min(top, len(lines) - rows))
                 scr.erase()
@@ -1630,11 +1687,13 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 if k in (ord("q"), ord("n"), 27):
                     return None
                 if k == ord("y"):
-                    return pull, restart
+                    return pull, restart, fetch
                 if k == ord("p"):
                     pull = not pull
                 elif k == ord("r"):
                     restart = not restart
+                elif k == ord("f") and client:
+                    fetch = not fetch
                 elif k == ord("i"):
                     msg = release_notes()
                 elif k in (curses.KEY_UP, ord("k")):
@@ -1642,7 +1701,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 elif k in (curses.KEY_DOWN, ord("j")):
                     top += 1
 
-        def apply_screen(pull, restart):
+        def apply_screen(pull, restart, fetch):
             """Runs the steps, showing each one as it happens; stays until you press a key."""
             log = []
 
@@ -1661,7 +1720,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 draw("working, please wait...")
 
             try:
-                ok = run_apply(items, state, state_file, ref, gh.repo, pull, restart, say)
+                ok = run_apply(items, state, state_file, ref, gh.repo, pull, restart, say, fetch)
             except OSError as err:
                 say("failed: %s" % err)
                 ok = False
@@ -1698,7 +1757,8 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 top = at - rows + 1
             if here is not last_cur:
                 dpos, last_cur = 0, here
-            bar(0, header_text(gh.repo, items, ref))
+            client = client_update(items, ctx["vars"], releases)
+            bar(0, header_text(gh.repo, items, ref, client))
             for r, (kind, name, it) in enumerate(shown[top:top + rows]):
                 if kind == "folder":
                     scr.addnstr(1 + r, 0, name, lw - 1, curses.A_BOLD)
@@ -1715,7 +1775,10 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 for r, ln in enumerate(lines[dpos:dpos + rows]):
                     scr.addnstr(1 + r, lw + 1, ln, w - lw - 2, diff_attr(ln))
             footer(MAIN_KEYS, status)
-            if here is not None and not status:
+            if client and not status:  # said on its own line: the header is cut off on a narrow screen
+                text = "Windows client %s is available (folder: %s): Enter offers to fetch it" % (client[1], client[0] or "none")
+                scr.addnstr(h - 2, 0, text, w - 1, curses.color_pair(2) | curses.A_BOLD)
+            elif here is not None and not status:
                 text = str(here.path) + ("  (%s)" % here.note if here.note else "")
                 scr.addnstr(h - 2, 0, text, w - 1, curses.A_DIM)
             status = ""
@@ -1826,7 +1889,7 @@ def tui(items, state, state_file, ref, gh, releases, reload_fn, ctx, repath_fn, 
                 else:
                     status = "cancelled"
             elif k in (10, 13, curses.KEY_ENTER):
-                if not to_write(items):
+                if not to_write(items) and not client:
                     status = "nothing selected (u pulls and r restarts without writing files)"
                     continue
                 choice = confirm_screen()

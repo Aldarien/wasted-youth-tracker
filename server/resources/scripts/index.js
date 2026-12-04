@@ -1,16 +1,9 @@
-function toggleCollapsed(tr) {
-  if (tr.classList.contains("expanded")) {
-    tr.classList.remove("expanded");
-  } else {
-    tr.classList.add("expanded");
-  }
-};
 // A list with a "Show N rows" choice: rows beyond N are hidden, the rest scroll in their box.
-function setupRowLimits() {
-  if (typeof document.querySelectorAll !== "function") {
+function setupRowLimits(root = document) {
+  if (typeof root.querySelectorAll !== "function") {
     return;
   }
-  document.querySelectorAll(".row-limit").forEach(function(select) {
+  root.querySelectorAll(".row-limit").forEach(function(select) {
     const apply = function() {
       const limit = parseInt(select.value, 10);
       document.querySelectorAll(select.dataset.items).forEach(function(row, index) {
@@ -25,8 +18,8 @@ function setupRowLimits() {
 // "Needs attention" lines about unsorted apps can be dismissed for the rest of the day. This is
 // remembered in this browser only; the app stays in "Apps not sorted yet" below.
 const DISMISS_KEY = "wyt.dismissedAttention";
-function setupAttentionDismiss() {
-  if (typeof document.querySelectorAll !== "function") {
+function setupAttentionDismiss(root = document) {
+  if (typeof root.querySelectorAll !== "function") {
     return;
   }
   const today = new Date().toISOString().slice(0, 10);
@@ -36,7 +29,7 @@ function setupAttentionDismiss() {
   } catch (e) {
     stored = {};
   }
-  const rows = document.querySelectorAll(".attention-row");
+  const rows = root.querySelectorAll(".attention-row");
   const section = document.querySelector(".needs-attention");
   const refresh = function() {
     if (!section) {
@@ -79,20 +72,6 @@ function setup() {
   setupTabs();
   setupAttentionDismiss();
   setupRowLimits();
-  const tableActivity = document.querySelector("#idTableActivity");
-  if (!tableActivity) {
-    return; // activity table is not present on every page
-  }
-  const header = tableActivity.rows[0];
-  for (var i = 0; i < header.cells.length; i++) {
-    const f = function(ii) { return function() { sortActivityTable(ii); }; };
-    header.cells[i].addEventListener("click", f(i));
-  }
-  const trs = document.querySelectorAll("table.collapsible tr");
-  trs.forEach(function(tr, index) {
-    tr.addEventListener("click", function() { toggleCollapsed(tr); });
-  });
-  sortActivityTable(0);
   setupRuleTemplates();
   setupAutoRefresh();
 }
@@ -158,13 +137,16 @@ function setupTabs() {
     || document.querySelector('.section-tab[aria-selected="true"]') || tabs[0];
   selectTab(initiallySelected);
 
-  document.querySelectorAll('.tab-link').forEach(function(link) {
+  setupTabLinks(document);
+}
+// Links in the text that switch to another tab of the same page.
+function setupTabLinks(root) {
+  root.querySelectorAll('.tab-link').forEach(function(link) {
     link.addEventListener('click', function(event) {
       event.preventDefault();
-      const tabId = link.dataset.tab;
-      const tab = document.querySelector('.section-tab[data-tab="' + tabId + '"]');
+      const tab = document.querySelector('.section-tab[data-tab="' + link.dataset.tab + '"]');
       if (tab) {
-        selectTab(tab);
+        tab.click();
       }
     });
   });
@@ -226,51 +208,11 @@ function submitWithUiState(elem, confirmMessage = null) {
   }
   // Undefined return value will proceed with submit action.
 }
-function sortActivityTable(column) {
-  const table = document.getElementById("idTableActivity");
-  const header = table.rows[0];
-  var updated = true;
-  const sortByTimeOrDate = column <= 1;
-  // Default (first click) sort order is descending for date and time columns, and ascending for
-  // class and title.
-  var descending = sortByTimeOrDate;
-  if ("descending" in header.cells[column]) {
-    descending = !header.cells[column].descending;
+function setupRuleTemplates(root = document) {
+  if (typeof root.querySelectorAll !== 'function') {
+    return;
   }
-  // Clear sort markers for other columns.
-  for (var i = 0; i < header.cells.length; i++) {
-    if (i !== column) {
-      delete header.cells[i].descending;
-    }
-  }
-  while (updated) {
-    updated = false;
-    const rows = table.rows;
-    // Skip header row 0.
-    for (var i = 1; i < rows.length - 1; i++) {
-      // Lexicographic comparison works for all columns.
-      var a = rows[i].getElementsByTagName("TD")[column].innerHTML.toLowerCase();
-      var b = rows[i + 1].getElementsByTagName("TD")[column].innerHTML.toLowerCase();
-      // When sorting by date, always sort 2nd descending by time.
-      var swap;
-      if (sortByTimeOrDate && a === b) {
-        a = rows[i].getElementsByTagName("TD")[1 - column].innerHTML;
-        b = rows[i + 1].getElementsByTagName("TD")[1 - column].innerHTML;
-        swap = a < b;
-      } else {
-        swap = descending ? a < b : a > b;
-      }
-      if (swap) {
-        rows[i].parentNode.insertBefore(rows[i + 1], rows[i]);
-        updated = true;
-      }
-    }
-  }
-  header.cells[column].descending = descending;
-}
-
-function setupRuleTemplates() {
-  const templates = document.querySelectorAll('.rule-template');
+  const templates = root.querySelectorAll('.rule-template');
   templates.forEach(function(select) {
     select.addEventListener('change', function() {
       const form = select.closest('form');
@@ -288,26 +230,95 @@ function setupRuleTemplates() {
   });
 }
 
+// The tabs that show what the PCs report. Their content is fetched again every few seconds and put
+// in place, without reloading the page.
+const LIVE_PANELS = ['dashboard', 'now', 'history'];
+const REFRESH_MS = 15000;
+
+// The live panel the parent is looking at, unless replacing it now would take something away.
+function panelToRefresh() {
+  if (document.hidden) {
+    return null;
+  }
+  const tab = document.querySelector('.section-tab[aria-selected="true"]');
+  if (!tab || LIVE_PANELS.indexOf(tab.dataset.tab) < 0) {
+    return null;
+  }
+  const panel = document.getElementById(tab.dataset.tab);
+  // An open "sort or block" box would vanish.
+  if (!panel || document.querySelector('.sort-popover:popover-open')) {
+    return null;
+  }
+  const focused = document.activeElement;
+  // A field in use. Buttons do not count: a clicked tab keeps the focus for as long as one reads it.
+  if (focused && ['INPUT', 'SELECT', 'TEXTAREA'].indexOf(focused.tagName) >= 0 && panel.contains(focused)) {
+    return null;
+  }
+  // Something typed and not sent yet. A "sort or block" box that was closed again was given up.
+  const typed = Array.from(panel.querySelectorAll('input[type="text"], input[type="number"], textarea'))
+    .some(function(field) { return field.value !== field.defaultValue && !field.closest('.sort-popover'); });
+  return typed ? null : panel;
+}
+
+// Puts the new content in place; "show N rows" choices and scroll positions stay as they were.
+function replacePanel(panel, html) {
+  const choices = Array.from(panel.querySelectorAll('select.row-limit'))
+    .map(function(select) { return [select.id, select.value]; });
+  const scrolled = Array.from(panel.querySelectorAll('.scroll-box'))
+    .map(function(box) { return [box.id, box.scrollTop]; });
+  panel.innerHTML = html;
+  choices.forEach(function(choice) {
+    const select = document.getElementById(choice[0]);
+    if (select) {
+      select.value = choice[1];
+    }
+  });
+  setupRowLimits(panel);
+  setupAttentionDismiss(panel);
+  setupRuleTemplates(panel);
+  setupTabLinks(panel);
+  scrolled.forEach(function(position) {
+    const box = document.getElementById(position[0]);
+    if (box) {
+      box.scrollTop = position[1];
+    }
+  });
+}
+
+function refreshLivePanel() {
+  const panel = panelToRefresh();
+  if (!panel) {
+    return Promise.resolve();
+  }
+  return fetch(location.href, { credentials: 'same-origin', cache: 'no-store' })
+    .then(function(response) {
+      // A redirect is the sign-in page of an expired session: leave what is shown.
+      return response.ok && !response.redirected ? response.text() : null;
+    })
+    .then(function(page) {
+      if (page === null) {
+        return;
+      }
+      const next = new DOMParser().parseFromString(page, 'text/html').getElementById(panel.id);
+      // Asked again: the parent may have started something while the page was on its way.
+      if (next && panelToRefresh() === panel && next.innerHTML !== panel.innerHTML) {
+        replacePanel(panel, next.innerHTML);
+      }
+    })
+    .catch(function() {
+      // no connection: try again at the next turn
+    });
+}
+
 function setupAutoRefresh() {
-  const intervalMs = 15000;
-  setInterval(function() {
-    if (document.hidden) {
-      return;
-    }
-    const activeTab = document.querySelector('.section-tab[aria-selected="true"]');
-    const focused = document.activeElement;
-    // An open "sort or block" box would vanish with the reload.
-    if (document.querySelector('.sort-popover:popover-open')) {
-      return;
-    }
-    const typing = focused &&(focused.tagName === 'INPUT' || focused.tagName === 'SELECT' || focused.tagName === 'TEXTAREA' || focused.tagName === 'BUTTON');
-    if (activeTab && activeTab.dataset.tab === 'dashboard' && !typing) {
-      location.reload();
-    }
-  }, intervalMs);
+  if (typeof setInterval !== 'function' || typeof document.getElementById !== 'function') {
+    return;
+  }
+  setInterval(refreshLivePanel, REFRESH_MS);
 }
 
 globalThis.setup = setup;
+globalThis.refreshLivePanel = refreshLivePanel;
 globalThis.setToday = setToday;
 globalThis.setWeekStart = setWeekStart;
 globalThis.setSameDay = setSameDay;

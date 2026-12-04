@@ -96,6 +96,29 @@ fn config_json(interval: i64) -> String {
     )
 }
 
+#[test]
+fn an_account_that_is_not_tracked_gets_the_update_offer_with_its_config() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (d, a) = (desktop(), account());
+    let offers = Offers::default();
+    let plain = config_json(15).replacen("mapped", "untracked", 1);
+    let with_offer = plain.replacen(
+        '{',
+        r#"{"update":{"version":"9.0.0","size":3,"sha256":"ab"},"#,
+        1,
+    );
+    // The account reports once; the approval comes after that.
+    let script = vec![ok(&plain), ok(&rx_json(1500, 1)), ok(&with_offer)];
+    let mut r = runner(script, &clock, vec![vec![5; 16]], &d, &a).with_updates(&offers);
+
+    r.step();
+    assert!(offers.0.borrow().is_empty(), "no offer, nothing to do");
+    clock.advance(wyt_service::runner::CONFIG_REFRESH_SECONDS);
+    r.step();
+
+    assert_eq!(*offers.0.borrow(), ["9.0.0"]);
+}
+
 /// `/rx` answer with one limit that applies to the first window.
 fn rx_json(remaining: i64, windows: usize) -> String {
     let entries: Vec<String> = (0..windows)

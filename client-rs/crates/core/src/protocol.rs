@@ -85,6 +85,10 @@ pub struct ConfigResponse {
     /// Changes whenever the configuration does; absent from older servers.
     #[serde(default)]
     pub settings_version: Option<String>,
+    /// As in `RxResponse`: an account that is not tracked reports only once, but keeps fetching
+    /// its configuration.
+    #[serde(default)]
+    pub update: Option<ClientUpdate>,
 }
 
 /// What happens at the end of the time (`enforcement` in `/v1/config`): `time_up` after the total

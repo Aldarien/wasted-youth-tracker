@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.18
+
+- An approved client update now also installs while only an account that is not tracked (a parent's)
+  is signed in, within about 5 minutes. PCs need this version first: to reach it, sign in to a
+  child's account once.
+- The Dashboard and a child's "Right now" and "History" tabs update by themselves every 15 seconds,
+  without reloading the page. The old refresh had stopped running. The "Rule template" menu works again.
+- `wyt-deploy` screen: when the latest release is newer than the installer in the client folder, the
+  screen says so and Enter offers to run `wyt-fetch-client` (needs that optional unit).
+
 ## 0.1.17
 
 - Fixed: "When the time is up" and "When the child signs in again" never did anything. Since they were
