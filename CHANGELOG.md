@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.18
 
 - An approved client update now also installs while only an account that is not tracked (a parent's)
   is signed in, within about 5 minutes. PCs need this version first: to reach it, sign in to a
