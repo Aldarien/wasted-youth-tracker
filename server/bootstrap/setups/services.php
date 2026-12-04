@@ -382,6 +382,7 @@ return [
             \Zieren\WYT\Domain\Clock $clock,
             \Zieren\WYT\Application\Service\DeviceAccountService $accounts,
             \Zieren\WYT\Application\Service\RxBatchService $batches,
+            \Zieren\WYT\Application\Service\DeviceConfigService $deviceConfig,
             \Zieren\WYT\Application\Command\CommandBus $commandBus,
             \Zieren\WYT\Application\Service\ClientUpdateService $updates,
             EnvironmentConfig $config
@@ -391,6 +392,7 @@ return [
                 $clock,
                 $accounts,
                 $batches,
+                $deviceConfig,
                 $config->getPositiveInt('RX_BATCH_MAX_SKEW_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_SKEW_SECONDS),
                 $config->getPositiveInt('RX_BATCH_MAX_AGE_SECONDS', \Zieren\WYT\Application\Action\V1\PostRxV1Action::DEFAULT_MAX_AGE_SECONDS),
                 $commandBus,
@@ -403,6 +405,13 @@ return [
             ->constructor(
                 get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Clock::class)
+            ),
+
+    \Zieren\WYT\Application\Service\DeviceConfigService::class =>
+        create(\Zieren\WYT\Application\Service\DeviceConfigService::class)
+            ->constructor(
+                get(\Zieren\WYT\Application\Service\ClientConfigService::class),
+                get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Service\ConfigManagementService::class =>
@@ -768,10 +777,6 @@ return [
     },
 
     // PHP-DI skips optional constructor parameters, so the optional collaborators are named here.
-    \Zieren\WYT\Application\Action\V1\GetConfigV1Action::class =>
-        \DI\autowire()
-            ->constructorParameter('limits', get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)),
-
     \Zieren\WYT\Application\Action\PostDeviceAction::class =>
         \DI\autowire()
             ->constructorParameter('packages', get(\Zieren\WYT\Application\Service\ClientPackageService::class)),

@@ -82,6 +82,9 @@ pub struct ConfigResponse {
     pub access: crate::access::Access,
     #[serde(default)]
     pub enforcement: Enforcement,
+    /// Changes whenever the configuration does; absent from older servers.
+    #[serde(default)]
+    pub settings_version: Option<String>,
 }
 
 /// What happens at the end of the time (`enforcement` in `/v1/config`): `time_up` after the total
@@ -181,6 +184,9 @@ pub struct RxResponse {
     pub windows: Vec<WindowLimits>,
     #[serde(default)]
     pub update: Option<ClientUpdate>,
+    /// The server's current `ConfigResponse::settings_version` for this account.
+    #[serde(default)]
+    pub settings_version: Option<String>,
 }
 
 /// Error envelope (spec section 6).

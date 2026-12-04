@@ -6,6 +6,9 @@
   added, the server did not tell the PC which limit is the child's total. Updating the server fixes it,
   including for PCs that are not updated (those still need a window open to be signed out).
 - Fixed: the page shown after adding a device now names the installer file in the server's client folder.
+- Settings changed on the server (block and allow lists, "When the time is up", timing) now reach the PC
+  with its next report, about every 15 seconds, instead of within 5 minutes. Needs the new server and the
+  new client; each still works with the other's older version, at the old pace.
 - "When the time is up: lock / log off" now also happens when the child has no window open. Before, an
   empty desktop stayed signed in.
 - The service log says which end-of-time actions an account has, when they arrive and when they change.

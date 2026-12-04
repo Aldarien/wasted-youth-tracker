@@ -122,6 +122,10 @@ final class RxV1ParityTest extends IntegrationTestCase
                 new \Zieren\WYT\Infrastructure\Persistence\PdoBatchKeyStore($this->connection),
                 $transactions,
                 PostRxV1Action::DEFAULT_MAX_AGE_SECONDS
+            ),
+            new \Zieren\WYT\Application\Service\DeviceConfigService(
+                new \Zieren\WYT\Application\Service\ClientConfigService($config),
+                $limits
             )
         );
     }

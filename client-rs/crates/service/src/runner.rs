@@ -274,6 +274,8 @@ struct AccountState<C: Clock + Clone> {
     /// Daily allowance of an `unassigned` account, in seconds (`/v1/config`).
     default_daily: Option<i64>,
     next_config_at: i64,
+    /// Version of the configuration in use; the server repeats the current one with every report.
+    settings_version: Option<String>,
     /// `last_error` sent in this account's next request.
     last_error: String,
     /// The server has answered a `/v1/rx` for this account since the service started.
@@ -578,6 +580,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
             status: None,
             default_daily: None,
             next_config_at: now,
+            settings_version: None,
             last_error: String::new(),
             reported: false,
             access: Access::default(),
@@ -713,6 +716,7 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         );
         let interval_changed = fresh.sample_interval_seconds != st.config.sample_interval_seconds;
         st.config = fresh;
+        st.settings_version.clone_from(&resp.settings_version);
         if first_config || st.access != resp.access {
             let a = &resp.access;
             log::info!(
@@ -917,6 +921,9 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                 };
                 st.last_error.clear();
                 st.reported = true;
+                if resp.settings_version.is_some() && resp.settings_version != st.settings_version {
+                    st.next_config_at = now; // something was changed on the server
+                }
                 if st.status != Some(resp.account.status) {
                     // Mapped, unmapped or reassigned: the settings and the allowance may differ.
                     st.status = Some(resp.account.status);

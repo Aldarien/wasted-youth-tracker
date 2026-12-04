@@ -44,6 +44,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "mapped"
                     },
@@ -101,6 +102,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "mapped"
                     },
@@ -154,6 +156,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "unassigned"
                     },
