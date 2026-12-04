@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Dashboard and a child's "Right now" and "History" tabs update by themselves every 15 seconds,
+  without reloading the page. The old refresh had stopped running. The "Rule template" menu works again.
 - `wyt-deploy` screen: when the latest release is newer than the installer in the client folder, the
   screen says so and Enter offers to run `wyt-fetch-client` (needs that optional unit).
 
