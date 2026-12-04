@@ -204,6 +204,28 @@ final class AccountMappingV1Test extends WebTestCase
         $this->assertCount(1, $this->accounts->findByDevice((int) $this->device->id));
     }
 
+    public function testTheConfigurationNamesTheMappedChildsTotalLimit(): void
+    {
+        $this->config();
+        $this->accounts->assign((int) $this->account()->id, 'kevin');
+        $user = $this->connection->queryFirstRow('SELECT total_limit_id FROM users WHERE id = %s', 'kevin');
+
+        $this->assertNotNull($user['total_limit_id'] ?? null);
+        $this->assertSame((int) $user['total_limit_id'], $this->config()['enforcement']['total_limit_id']);
+    }
+
+    public function testRxRepeatsTheSettingsVersionOfTheConfiguration(): void
+    {
+        $before = $this->config()['settings_version'];
+        $this->assertSame($before, $this->rx()['settings_version']);
+
+        $this->connection->insert('global_config', ['k' => 'warn_seconds', 'v' => '120']);
+
+        $after = $this->rx()['settings_version'];
+        $this->assertNotSame($before, $after);
+        $this->assertSame($after, $this->config()['settings_version']);
+    }
+
     public function testConfigAloneAlsoRegistersAnUnknownAccount(): void
     {
         $this->config('S-1-5-21-9-9-9-1500');

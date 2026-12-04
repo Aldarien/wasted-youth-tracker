@@ -27,7 +27,10 @@ final class ConfigV1Test extends IntegrationTestCase
         $clock = new FrozenClock(new \DateTimeImmutable('@1767225600'));
         $this->devices = new PdoDeviceRepository($this->connection);
         $this->action = new GetConfigV1Action(
-            new ClientConfigService($this->config),
+            new \Zieren\WYT\Application\Service\DeviceConfigService(
+                new ClientConfigService($this->config),
+                new \Zieren\WYT\Infrastructure\Persistence\PdoLimitRepository($this->connection)
+            ),
             $clock,
             new DeviceAccountService(new PdoDeviceAccountRepository($this->connection), $this->devices, $clock)
         );
@@ -100,6 +103,17 @@ final class ConfigV1Test extends IntegrationTestCase
         $this->assertSame(['tiktok.com'], $other['access']['block_sites'], 'an unassigned account gets only the global list');
         $this->assertFalse($other['access']['only_allowed_sites']);
         $this->assertSame(['time_up' => 'none', 'on_return' => 'none', 'total_limit_id' => null], $other['enforcement']);
+    }
+
+    public function testTheSettingsVersionChangesOnlyWithTheConfiguration(): void
+    {
+        $first = $this->get()['settings_version'];
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $first);
+        $this->assertSame($first, $this->get()['settings_version'], 'nothing changed');
+
+        $this->config->setGlobalConfig('time_up_action', 'logoff');
+
+        $this->assertNotSame($first, $this->get()['settings_version']);
     }
 
     public function testAnUnknownActionNeverLogsAnybodyOff(): void

@@ -274,6 +274,7 @@ components:
             properties:
               process: { type: string }
               title: { type: string }
+        settings_version: { type: string, description: Changes whenever the configuration does. }
     Window:
       type: object
       required: [title, hostname, process]
@@ -373,3 +374,4 @@ components:
                 items: { type: integer }
         batch: { $ref: "#/components/schemas/RxBatchResult" }
         update: { $ref: "#/components/schemas/ClientUpdate" }
+        settings_version: { type: string, description: The current version of GET /v1/config for this account. }

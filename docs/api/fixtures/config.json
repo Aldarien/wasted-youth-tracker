@@ -47,6 +47,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "mapped"
                     },
@@ -78,7 +79,7 @@
                     "enforcement": {
                         "time_up": "none",
                         "on_return": "none",
-                        "total_limit_id": null
+                        "total_limit_id": 1
                     }
                 }
             }
@@ -112,6 +113,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "unassigned",
                         "default_limit": {
@@ -184,6 +186,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "unassigned",
                         "default_limit": {
@@ -261,6 +264,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "untracked"
                     },
@@ -322,6 +326,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "mapped"
                     },
@@ -355,7 +360,7 @@
                     "enforcement": {
                         "time_up": "none",
                         "on_return": "none",
-                        "total_limit_id": null
+                        "total_limit_id": 1
                     }
                 }
             }
@@ -560,6 +565,7 @@
                 "status": 200,
                 "body": {
                     "server_time": 1767225600,
+                    "settings_version": "*",
                     "account": {
                         "status": "mapped"
                     },
@@ -591,7 +597,7 @@
                     "enforcement": {
                         "time_up": "none",
                         "on_return": "none",
-                        "total_limit_id": null
+                        "total_limit_id": 1
                     }
                 }
             }

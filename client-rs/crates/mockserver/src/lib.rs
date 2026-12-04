@@ -633,6 +633,14 @@ impl Mock {
             return invalid(&["sid"]);
         }
         let mode = self.account_mode(id, sid, None);
+        let mut body = self.config_body(&mode);
+        body["settings_version"] = json!(version_of(&body));
+        body["server_time"] = json!(now);
+        ok(200, body)
+    }
+
+    /// `GET /v1/config` for an account in `mode`, without `server_time` and `settings_version`.
+    fn config_body(&self, mode: &str) -> Value {
         let mapped = mode == "mapped";
         let mut account = json!({ "status": mode });
         if mode == "unassigned" {
@@ -671,10 +679,7 @@ impl Mock {
             .filter_map(|w| w.split_once('='))
             .map(|(p, t)| json!({ "process": p, "title": t }))
             .collect();
-        ok(
-            200,
-            json!({
-                "server_time": now,
+        json!({
                 "account": account,
                 "settings": {
                     "sample_interval_seconds": self.setting("sample_interval_seconds", mapped, 15),
@@ -699,10 +704,9 @@ impl Mock {
                 "enforcement": {
                     "time_up": "none",
                     "on_return": "none",
-                    "total_limit_id": null,
+                    "total_limit_id": if mapped { Some(1) } else { None },
                 },
-            }),
-        )
+        })
     }
 
     fn rx(&mut self, now: i64, req: &Request) -> Response {
@@ -801,6 +805,7 @@ impl Mock {
                                    "duplicate": duplicate });
         }
         res["windows"] = Value::Array(windows);
+        res["settings_version"] = json!(version_of(&self.config_body(&mode)));
         ok(200, res)
     }
 
@@ -850,4 +855,11 @@ impl Mock {
         }
         ok(200, json!({ "ok": true }))
     }
+}
+
+/// Opaque like the real server's: it changes exactly when the configuration does.
+fn version_of(config: &Value) -> String {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&config.to_string(), &mut hasher);
+    format!("{:016x}", std::hash::Hasher::finish(&hasher))
 }

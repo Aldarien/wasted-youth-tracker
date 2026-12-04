@@ -8,6 +8,7 @@ use Zieren\WYT\Application\Command\CommandBus;
 use Zieren\WYT\Application\Command\EvaluateAlertsCommand;
 use Zieren\WYT\Application\Service\ClientUpdateService;
 use Zieren\WYT\Application\Service\DeviceAccountService;
+use Zieren\WYT\Application\Service\DeviceConfigService;
 use Zieren\WYT\Application\Service\RxBatchService;
 use Zieren\WYT\Application\Service\RxService;
 use Zieren\WYT\Domain\Clock;
@@ -29,6 +30,7 @@ class PostRxV1Action
         private readonly Clock $clock,
         private readonly DeviceAccountService $accounts,
         private readonly RxBatchService $batches,
+        private readonly DeviceConfigService $deviceConfig,
         private readonly int $maxSkewSeconds = self::DEFAULT_MAX_SKEW_SECONDS,
         private readonly int $maxAgeSeconds = self::DEFAULT_MAX_AGE_SECONDS,
         private readonly ?CommandBus $commandBus = null,
@@ -105,6 +107,8 @@ class PostRxV1Action
         if ($batch !== null) {
             $payload['batch'] = $batch;
         }
+        // Differs from the one of the last GET /v1/config when the client should fetch it again.
+        $payload['settings_version'] = DeviceConfigService::version($this->deviceConfig->forAccount($account));
         // An update a parent approved for this PC (docs/api/v1.md section 4.6).
         $running = trim($request->getHeaderLine(DeviceAuthMiddleware::HEADER_VERSION));
         $update = $this->updates?->approvedPackage($device, $running === '' ? null : $running);
