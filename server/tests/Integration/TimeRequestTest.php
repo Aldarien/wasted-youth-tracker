@@ -10,6 +10,8 @@ use Zieren\WYT\Application\Action\V1\PostTimeRequestV1Action;
 use Zieren\WYT\Application\Command\ApproveTimeRequestCommand;
 use Zieren\WYT\Application\Command\CommandBus;
 use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
+use Zieren\WYT\Application\Service\RxService;
+use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 use Zieren\WYT\Domain\Alert\AlertType;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
@@ -25,6 +27,7 @@ final class TimeRequestTest extends WebTestCase
     private const SID = 'S-1-5-21-1-2-3-1001';
     private const NOW = 1767225600;
 
+    private \DI\Container $container;
     private PostTimeRequestV1Action $action;
     private AlertRepositoryInterface $alerts;
     private CommandBus $bus;
@@ -37,6 +40,7 @@ final class TimeRequestTest extends WebTestCase
         $app = $this->buildApp('proxy');
         $container = $app->getContainer();
         $this->assertInstanceOf(\DI\Container::class, $container);
+        $this->container = $container;
         $this->clock = new FrozenClock(new DateTimeImmutable('@' . self::NOW));
         $container->set(Clock::class, $this->clock);
         $container->get(UserManagementServiceInterface::class)->addUser('kevin');
@@ -115,6 +119,61 @@ final class TimeRequestTest extends WebTestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->bus->dispatch(new ApproveTimeRequestCommand((int) $alert->id, 30));
+    }
+
+    public function testTheMinutesGivenAreMinutesLeftAfterTheAllowanceWasUsedUp(): void
+    {
+        $container = $this->container;
+        $this->ask();
+        $alert = $this->alerts->unacknowledged()[0];
+        [, , $limitId] = explode(':', $alert->conditionKey);
+        $container->get(ConfigRepositoryInterface::class)->setLimitConfig((int) $limitId, 'minutes_day', '30');
+        $rx = $container->get(RxService::class);
+
+        // A sample every 30 seconds for half an hour: the allowance is used up.
+        $answer = $rx->handle('kevin', '', ['Game']);
+        for ($i = 0; $i < 60; $i++) {
+            $this->clock->advance(30);
+            $answer = $rx->handle('kevin', '', ['Game']);
+        }
+        $this->assertSame(0, $this->secondsLeft($answer, (int) $limitId));
+
+        $this->bus->dispatch(new ApproveTimeRequestCommand((int) $alert->id, 15));
+
+        $this->assertSame(15 * 60, $this->secondsLeft($rx->handle('kevin', '', ['Game']), (int) $limitId));
+    }
+
+    public function testApprovingOutsideTheAllowedHoursOpensAWindowForTheMinutesGiven(): void
+    {
+        $container = $this->container;
+        $this->ask();
+        $alert = $this->alerts->unacknowledged()[0];
+        [, , $limitId] = explode(':', $alert->conditionKey);
+        $config = $container->get(ConfigRepositoryInterface::class);
+        $config->setLimitConfig((int) $limitId, 'minutes_day', '30');
+        $config->setLimitConfig((int) $limitId, 'times', '17:00-19:00');
+        $rx = $container->get(RxService::class);
+
+        $this->clock->advance(15 * 3600 + 50 * 60);
+        $this->assertSame(0, $this->secondsLeft($rx->handle('kevin', '', ['Game']), (int) $limitId), 'before the window');
+
+        $this->bus->dispatch(new ApproveTimeRequestCommand((int) $alert->id, 15));
+
+        $answer = $rx->handle('kevin', '', ['Game']);
+        $this->assertSame(15 * 60, $this->secondsLeft($answer, (int) $limitId), 'the minutes given, from now');
+        $rows = $this->connection->query('SELECT slots FROM overrides WHERE user = %s AND limit_id = %i', 'kevin', (int) $limitId);
+        $this->assertSame('15:50-16:05, 17:00-19:00', $rows[0]['slots'], 'the day\'s windows keep the usual one');
+    }
+
+    private function secondsLeft(string $rxResponse, int $limitId): int
+    {
+        foreach (explode("\n", $rxResponse) as $line) {
+            $parts = explode(';', $line);
+            if ((int) $parts[0] === $limitId && count($parts) > 2) {
+                return (int) $parts[2];
+            }
+        }
+        $this->fail('The limit is not in the answer: ' . $rxResponse);
     }
 
     public function testTheMinutesAreBounded(): void

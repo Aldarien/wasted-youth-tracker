@@ -101,13 +101,12 @@ class TimeCalculationService
     public function computeTimeLeftToday(array $config, array $overrides, array $timeSpentByDate): TimeLeft
     {
         $now = $this->clock->now();
-        $dow = strtolower($now->format('D'));
         $nowString = $now->format('Y-m-d');
 
         $locked = !empty($config['locked']) && empty($overrides['unlocked']);
 
-        $slotsSpec = $overrides['slots'] ?? $config["times_$dow"] ?? $config['times'] ?? null;
-        $minutesToday = $overrides['minutes'] ?? $config["minutes_$dow"] ?? $config['minutes_day'] ?? null;
+        $slotsSpec = $this->slotsSpecToday($config, $overrides);
+        $minutesToday = $this->minutesToday($config, $overrides);
 
         if ($minutesToday === null) {
             $secondsLimitToday = $slotsSpec === null ? 0 : PHP_INT_MAX;
@@ -135,6 +134,42 @@ class TimeCalculationService
         }
 
         return $timeLeft;
+    }
+
+    /**
+     * The seconds of today's allowance (the day's override, else the weekday's minutes, else the
+     * daily minutes), whatever was already used; null when no minutes are set.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $overrides
+     */
+    public function allowanceSecondsToday(array $config, array $overrides): ?int
+    {
+        $minutes = $this->minutesToday($config, $overrides);
+        return $minutes === null ? null : (int) $minutes * 60;
+    }
+
+    /**
+     * The allowed time windows of today (the day's override, else the weekday's, else the usual
+     * ones) as a spec, e.g. "17:00-19:00"; null when the whole day is open.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $overrides
+     */
+    public function slotsSpecToday(array $config, array $overrides): ?string
+    {
+        $dow = strtolower($this->clock->now()->format('D'));
+        return $overrides['slots'] ?? $config["times_$dow"] ?? $config['times'] ?? null;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $overrides
+     */
+    private function minutesToday(array $config, array $overrides): mixed
+    {
+        $dow = strtolower($this->clock->now()->format('D'));
+        return $overrides['minutes'] ?? $config["minutes_$dow"] ?? $config['minutes_day'] ?? null;
     }
 
     /**

@@ -48,6 +48,7 @@ class AdminViewTest extends TestCase
                 [
                     'u1' => new ChildStatusView(null, false, null, null, null, '', [
                         new BudgetStatusView('Browsing', 300, false, false),
+                        new BudgetStatusView('Games', 0, false, false, '17:00'),
                     ]),
                 ],
                 []
@@ -82,6 +83,7 @@ class AdminViewTest extends TestCase
         $this->assertStringContainsString('u1', $body);
         $this->assertStringContainsString('Work', $body);
         $this->assertStringContainsString('Browsing', $body);
+        $this->assertStringContainsString('opens at 17:00', $body);
         $this->assertStringContainsString('warn_seconds', $body);
         $this->assertStringContainsString('spotify.exe = Spotify', $body);
     }
