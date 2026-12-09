@@ -96,6 +96,7 @@ return [
     'locked' => 'bloqueado',
     'no limit' => 'sin límite',
     '{minutes} min left' => 'quedan {minutes} min',
+    'opens at {time}' => 'abre a las {time}',
     'No limits yet.' => 'Todavía no hay límites.',
     'Recent window titles (last 24 hours)' => 'Títulos de ventana recientes (últimas 24 horas)',
     'Show' => 'Mostrar',
