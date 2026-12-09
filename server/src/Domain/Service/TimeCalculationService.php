@@ -107,7 +107,7 @@ class TimeCalculationService
         $locked = !empty($config['locked']) && empty($overrides['unlocked']);
 
         $slotsSpec = $overrides['slots'] ?? $config["times_$dow"] ?? $config['times'] ?? null;
-        $minutesToday = $overrides['minutes'] ?? $config["minutes_$dow"] ?? $config['minutes_day'] ?? null;
+        $minutesToday = $this->minutesToday($config, $overrides);
 
         if ($minutesToday === null) {
             $secondsLimitToday = $slotsSpec === null ? 0 : PHP_INT_MAX;
@@ -135,6 +135,29 @@ class TimeCalculationService
         }
 
         return $timeLeft;
+    }
+
+    /**
+     * The seconds of today's allowance (the day's override, else the weekday's minutes, else the
+     * daily minutes), whatever was already used; null when no minutes are set.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $overrides
+     */
+    public function allowanceSecondsToday(array $config, array $overrides): ?int
+    {
+        $minutes = $this->minutesToday($config, $overrides);
+        return $minutes === null ? null : (int) $minutes * 60;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $overrides
+     */
+    private function minutesToday(array $config, array $overrides): mixed
+    {
+        $dow = strtolower($this->clock->now()->format('D'));
+        return $overrides['minutes'] ?? $config["minutes_$dow"] ?? $config['minutes_day'] ?? null;
     }
 
     /**

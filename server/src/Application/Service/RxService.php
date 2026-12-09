@@ -67,16 +67,8 @@ class RxService
     private function computeTimeLeftForUser(string $userId): array
     {
         $limits = $this->limitRepository->findByUser($userId);
-        $overrides = $this->overrideRepository->findByUserForDate(
-            $userId,
-            $this->clock->now()->format('Y-m-d')
-        );
-        $rawRows = $this->activityRepository->queryTimeSpentByLimitAndDate(
-            $userId,
-            $this->getWeekStart($this->clock->now()),
-            null
-        );
-        $timeSpentByLimitAndDate = $this->timeCalculationService->computeTimeSpentByLimitAndDate($rawRows);
+        $overrides = $this->overridesToday($userId);
+        $timeSpentByLimitAndDate = $this->timeSpentByLimitAndDate($userId);
 
         $timeLeftByLimit = [];
         foreach ($limits as $limit) {
@@ -91,6 +83,53 @@ class RxService
         }
         ksort($timeLeftByLimit, SORT_NUMERIC);
         return $timeLeftByLimit;
+    }
+
+    /**
+     * Today's allowance of each limit of the child and what was already used of it, in seconds: what
+     * a parent adds minutes to when a child asks for more time. The allowance is null when no
+     * minutes are set.
+     *
+     * @return array<int, array{allowance: ?int, spent: int}> keyed by limit id
+     */
+    public function usageToday(string $userId): array
+    {
+        $overrides = $this->overridesToday($userId);
+        $spentByLimitAndDate = $this->timeSpentByLimitAndDate($userId);
+        $today = $this->clock->now()->format('Y-m-d');
+
+        $usage = [];
+        foreach ($this->limitRepository->findByUser($userId) as $limit) {
+            $usage[$limit->id] = [
+                'allowance' => $this->timeCalculationService->allowanceSecondsToday(
+                    $this->configRepository->getLimitConfig($limit->id),
+                    $overrides[$limit->id] ?? []
+                ),
+                'spent' => $spentByLimitAndDate[$limit->id][$today] ?? 0,
+            ];
+        }
+        return $usage;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function overridesToday(string $userId): array
+    {
+        return $this->overrideRepository->findByUserForDate($userId, $this->clock->now()->format('Y-m-d'));
+    }
+
+    /**
+     * @return array<int, array<string, int>>
+     */
+    private function timeSpentByLimitAndDate(string $userId): array
+    {
+        $rawRows = $this->activityRepository->queryTimeSpentByLimitAndDate(
+            $userId,
+            $this->getWeekStart($this->clock->now()),
+            null
+        );
+        return $this->timeCalculationService->computeTimeSpentByLimitAndDate($rawRows);
     }
 
     private function getWeekStart(\DateTimeImmutable $date): \DateTimeImmutable

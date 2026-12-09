@@ -76,18 +76,18 @@ class TimeRequestService
         }
         $alert = $this->openRequest($alertId);
         [, $userId, $limitId] = explode(':', $alert->conditionKey);
-        $timeLeft = $this->rx->snapshot($userId)->timeLeftByLimit[(int) $limitId] ?? null;
-        if ($timeLeft === null) {
+        $usage = $this->rx->usageToday($userId)[(int) $limitId] ?? null;
+        if ($usage === null) {
             throw new InvalidArgumentException('The time limit of this request no longer exists.');
         }
-        // The allowance of the day plus what was already used beyond it (a child can overrun by the
-        // grace period), plus the minutes granted.
-        $allowedMinutes = intdiv($timeLeft->totalSeconds() + 59, 60);
+        // What the child has had today (the allowance, or more when it overran by the grace
+        // period), plus the minutes granted: the child is left with exactly those minutes.
+        $hadSeconds = max($usage['allowance'] ?? 0, $usage['spent']);
         $this->overrides->setMinutes(
             $userId,
             $this->clock->now()->format('Y-m-d'),
             (int) $limitId,
-            $allowedMinutes + $minutes
+            intdiv($hadSeconds + 59, 60) + $minutes
         );
         $this->alerts->acknowledge($alertId, $this->clock->now()->getTimestamp());
     }

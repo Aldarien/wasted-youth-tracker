@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the minutes a parent gives when a child asks for more time were counted from the time
+  already left, not from the time already used, so a child who had used up the day stayed at zero (or
+  below) after "Give N min". The child is now left with exactly the minutes given.
+
 ## 0.1.18
 
 - An approved client update now also installs while only an account that is not tracked (a parent's)
