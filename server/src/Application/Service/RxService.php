@@ -87,10 +87,10 @@ class RxService
 
     /**
      * Today's allowance of each limit of the child and what was already used of it, in seconds: what
-     * a parent adds minutes to when a child asks for more time. The allowance is null when no
-     * minutes are set.
+     * a parent adds minutes to when a child asks for more time, and the time windows of today. The
+     * allowance is null when no minutes are set, the windows when the whole day is open.
      *
-     * @return array<int, array{allowance: ?int, spent: int}> keyed by limit id
+     * @return array<int, array{allowance: ?int, spent: int, slots: ?string}> keyed by limit id
      */
     public function usageToday(string $userId): array
     {
@@ -100,12 +100,14 @@ class RxService
 
         $usage = [];
         foreach ($this->limitRepository->findByUser($userId) as $limit) {
+            $config = $this->configRepository->getLimitConfig($limit->id);
             $usage[$limit->id] = [
                 'allowance' => $this->timeCalculationService->allowanceSecondsToday(
-                    $this->configRepository->getLimitConfig($limit->id),
+                    $config,
                     $overrides[$limit->id] ?? []
                 ),
                 'spent' => $spentByLimitAndDate[$limit->id][$today] ?? 0,
+                'slots' => $this->timeCalculationService->slotsSpecToday($config, $overrides[$limit->id] ?? []),
             ];
         }
         return $usage;

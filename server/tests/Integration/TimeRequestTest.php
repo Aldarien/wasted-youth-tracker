@@ -143,6 +143,28 @@ final class TimeRequestTest extends WebTestCase
         $this->assertSame(15 * 60, $this->secondsLeft($rx->handle('kevin', '', ['Game']), (int) $limitId));
     }
 
+    public function testApprovingOutsideTheAllowedHoursOpensAWindowForTheMinutesGiven(): void
+    {
+        $container = $this->container;
+        $this->ask();
+        $alert = $this->alerts->unacknowledged()[0];
+        [, , $limitId] = explode(':', $alert->conditionKey);
+        $config = $container->get(ConfigRepositoryInterface::class);
+        $config->setLimitConfig((int) $limitId, 'minutes_day', '30');
+        $config->setLimitConfig((int) $limitId, 'times', '17:00-19:00');
+        $rx = $container->get(RxService::class);
+
+        $this->clock->advance(15 * 3600 + 50 * 60);
+        $this->assertSame(0, $this->secondsLeft($rx->handle('kevin', '', ['Game']), (int) $limitId), 'before the window');
+
+        $this->bus->dispatch(new ApproveTimeRequestCommand((int) $alert->id, 15));
+
+        $answer = $rx->handle('kevin', '', ['Game']);
+        $this->assertSame(15 * 60, $this->secondsLeft($answer, (int) $limitId), 'the minutes given, from now');
+        $rows = $this->connection->query('SELECT slots FROM overrides WHERE user = %s AND limit_id = %i', 'kevin', (int) $limitId);
+        $this->assertSame('15:50-16:05, 17:00-19:00', $rows[0]['slots'], 'the day\'s windows keep the usual one');
+    }
+
     private function secondsLeft(string $rxResponse, int $limitId): int
     {
         foreach (explode("\n", $rxResponse) as $line) {

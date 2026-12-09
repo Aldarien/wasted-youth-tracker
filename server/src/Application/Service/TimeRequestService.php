@@ -9,6 +9,7 @@ use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
 use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
+use Zieren\WYT\Domain\Service\SlotParser;
 use Zieren\WYT\Infrastructure\I18n\Preferences;
 
 /**
@@ -33,6 +34,7 @@ class TimeRequestService
         private readonly RxService $rx,
         private readonly OverrideManagementService $overrides,
         private readonly Clock $clock,
+        private readonly SlotParser $slotParser,
         private readonly Preferences $preferences = new Preferences()
     ) {
     }
@@ -83,12 +85,17 @@ class TimeRequestService
         // What the child has had today (the allowance, or more when it overran by the grace
         // period), plus the minutes granted: the child is left with exactly those minutes.
         $hadSeconds = max($usage['allowance'] ?? 0, $usage['spent']);
-        $this->overrides->setMinutes(
-            $userId,
-            $this->clock->now()->format('Y-m-d'),
-            (int) $limitId,
-            intdiv($hadSeconds + 59, 60) + $minutes
-        );
+        $date = $this->clock->now()->format('Y-m-d');
+        $this->overrides->setMinutes($userId, $date, (int) $limitId, intdiv($hadSeconds + 59, 60) + $minutes);
+        // Outside the allowed hours the minutes alone change nothing: open a window for them, from now.
+        if ($usage['slots'] !== null) {
+            $this->overrides->setSlots(
+                $userId,
+                $date,
+                (int) $limitId,
+                $this->slotParser->withWindowFromNow($usage['slots'], $minutes)
+            );
+        }
         $this->alerts->acknowledge($alertId, $this->clock->now()->getTimestamp());
     }
 

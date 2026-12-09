@@ -74,6 +74,46 @@ class SlotParser
         return $slots;
     }
 
+    /**
+     * The windows of `$slotsSpec` with one more that starts this minute and lasts at least `$minutes`
+     * (to the end of the day at most), merged with the ones it touches, as a spec again.
+     *
+     * @throws InvalidSlotException
+     */
+    public function withWindowFromNow(string $slotsSpec, int $minutes): string
+    {
+        $now = $this->clock->now();
+        $startOfDay = $now->setTime(0, 0);
+        $endOfDay = $startOfDay->modify('+1 day')->getTimestamp();
+        $from = $now->setTime((int) $now->format('G'), (int) $now->format('i'))->getTimestamp();
+        $to = min($endOfDay, $now->modify("+$minutes minutes")->getTimestamp());
+        $to = (int) (ceil($to / 60) * 60);
+
+        $slots = $this->parse($slotsSpec);
+        $slots[] = new TimeSlot($from, $to);
+        usort($slots, fn (TimeSlot $a, TimeSlot $b) => $a->from <=> $b->from);
+
+        $merged = [];
+        foreach ($slots as $slot) {
+            $last = $merged ? $merged[count($merged) - 1] : null;
+            if ($last !== null && $slot->from <= $last->to) {
+                $merged[count($merged) - 1] = new TimeSlot($last->from, max($last->to, $slot->to));
+            } else {
+                $merged[] = $slot;
+            }
+        }
+
+        return implode(', ', array_map(
+            fn (TimeSlot $s) => $this->clockTime($s->from, $endOfDay) . '-' . $this->clockTime($s->to, $endOfDay),
+            $merged
+        ));
+    }
+
+    private function clockTime(int $timestamp, int $endOfDay): string
+    {
+        return $timestamp >= $endOfDay ? '24:00' : $this->clock->now()->setTimestamp($timestamp)->format('H:i');
+    }
+
     private function adjust12hFormat(int $h, ?string $amOrPm): int
     {
         if ($amOrPm === 'a') {

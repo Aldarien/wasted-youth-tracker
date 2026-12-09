@@ -5,6 +5,9 @@
 - Fixed: the minutes a parent gives when a child asks for more time were counted from the time
   already left, not from the time already used, so a child who had used up the day stayed at zero (or
   below) after "Give N min". The child is now left with exactly the minutes given.
+- Fixed: "Give N min" did nothing outside the child's allowed time windows (for example at 15:50 with
+  17:00-19:00 allowed), because the window still said the time was used up. It now also opens a window
+  from that minute for the minutes given, for that day only, merged with the usual ones.
 
 ## 0.1.18
 
