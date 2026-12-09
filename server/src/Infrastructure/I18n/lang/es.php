@@ -204,7 +204,7 @@ return [
     'Counts against' => 'Se descuenta de',
     'Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.'
         => 'Cada interruptor es un límite de tiempo de un hijo. Activado: el tiempo en esta actividad se descuenta de ese límite. Desactivado: no se descuenta.',
-    'The Total limit of {name} always counts this. It cannot be switched off.' => 'El límite Total de {name} siempre cuenta esto. No se puede desactivar.',
+    'The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.' => 'El límite Total de {name} siempre cuenta todo lo que no está en una actividad. No se puede desactivar.',
     'Counts against {limit} of {name}. Click to stop counting.' => 'Se descuenta de {limit} de {name}. Haz clic para dejar de contarlo.',
     'Does not count against {limit} of {name}. Click to count it.' => 'No se descuenta de {limit} de {name}. Haz clic para contarlo.',
     'No activities yet. Create one above, or use the <em>Create rule</em> button on a recent window title in the Dashboard.'
