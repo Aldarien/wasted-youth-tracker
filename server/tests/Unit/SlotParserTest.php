@@ -59,4 +59,25 @@ class SlotParserTest extends TestCase
         $this->expectException(InvalidSlotException::class);
         $parser->parse('08:00-12:00,09:00-13:00');
     }
+
+    /** @return array<string, array{string, string, int, string}> */
+    public static function windowsFromNow(): array
+    {
+        return [
+            'before the usual window' => ['2026-09-11 15:50:00', '17:00-19:00', 15, '15:50-16:05, 17:00-19:00'],
+            'the end rounds up to the minute' => ['2026-09-11 15:50:20', '17:00-19:00', 15, '15:50-16:06, 17:00-19:00'],
+            'inside a window it is extended' => ['2026-09-11 18:50:00', '17:00-19:00', 30, '17:00-19:20'],
+            'touching the next window it joins it' => ['2026-09-11 16:50:00', '17:00-19:00', 10, '16:50-19:00'],
+            'it stops at the end of the day' => ['2026-09-11 23:50:00', '17:00-19:00', 60, '17:00-19:00, 23:50-24:00'],
+            'after the usual windows' => ['2026-09-11 20:00:00', '17:00-19:00', 15, '17:00-19:00, 20:00-20:15'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('windowsFromNow')]
+    public function testOpensAWindowFromNow(string $now, string $spec, int $minutes, string $expected): void
+    {
+        $parser = new SlotParser(new FrozenClock(new DateTimeImmutable($now)));
+
+        $this->assertSame($expected, $parser->withWindowFromNow($spec, $minutes));
+    }
 }

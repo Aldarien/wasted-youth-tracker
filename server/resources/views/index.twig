@@ -156,6 +156,8 @@
                                         {{ t('locked') }}
                                     {% elseif budget.noLimit %}
                                         {{ t('no limit') }}
+                                    {% elseif budget.opensAt %}
+                                        {{ t('opens at {time}', {time: budget.opensAt}) }}
                                     {% else %}
                                         {{ t('{minutes} min left', {minutes: (budget.remainingSeconds / 60)|round(0, 'floor')}) }}
                                     {% endif %}

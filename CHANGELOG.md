@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the minutes a parent gives when a child asks for more time were counted from the time
+  already left, not from the time already used, so a child who had used up the day stayed at zero (or
+  below) after "Give N min". The child is now left with exactly the minutes given.
+- Fixed: "Give N min" did nothing outside the child's allowed time windows (for example at 15:50 with
+  17:00-19:00 allowed), because the window still said the time was used up. It now also opens a window
+  from that minute for the minutes given, for that day only, merged with the usual ones.
+- A limit that is outside its allowed time windows now says "opens at 17:00" on the Dashboard and the
+  child's page, instead of "0 min left".
+
 ## 0.1.18
 
 - An approved client update now also installs while only an account that is not tracked (a parent's)

@@ -218,6 +218,39 @@ class DashboardQueryServiceTest extends TestCase
         $this->assertSame('kid', $feed[1]['user']);
     }
 
+    /** Before the allowed hours the budget says when they open, not just "0 min left". */
+    public function testABudgetOutsideItsTimeWindowSaysWhenItOpens(): void
+    {
+        $before = $this->budgetAt('2026-03-10 12:00:00', '17:00-19:00');
+        $this->assertSame('17:00', $before->opensAt);
+        $this->assertSame(0, $before->remainingSeconds);
+
+        $this->assertNull($this->budgetAt('2026-03-10 18:00:00', '17:00-19:00')->opensAt, 'inside the window');
+        $this->assertNull($this->budgetAt('2026-03-10 20:00:00', '17:00-19:00')->opensAt, 'no window left today');
+        $this->assertNull($this->budgetAt('2026-03-10 12:00:00', null)->opensAt, 'no windows at all');
+    }
+
+    private function budgetAt(string $now, ?string $times): \Zieren\WYT\Application\ViewModel\BudgetStatusView
+    {
+        $clock = new FrozenClock(new DateTimeImmutable($now));
+        $limits = $this->createStub(LimitRepositoryInterface::class);
+        $limits->method('findByUser')->willReturn([new \Zieren\WYT\Domain\Entity\Limit(1, 'kid', 'Total')]);
+        $config = $this->createStub(ConfigRepositoryInterface::class);
+        $config->method('getLimitConfig')->willReturn(array_filter(['minutes_day' => '30', 'times' => $times]));
+        $service = new DashboardQueryService(
+            $clock,
+            $this->activity,
+            $this->createStub(ClassRepositoryInterface::class),
+            $limits,
+            $config,
+            $this->createStub(OverrideRepositoryInterface::class),
+            $this->createStub(ClassLimitMappingRepositoryInterface::class),
+            new TimeCalculationService($clock, new SlotParser($clock))
+        );
+
+        return $service->getView([new User('kid')])->children['kid']->budgets[0];
+    }
+
     /**
      * @param array<int, array{user: string, site: string, seconds: int, lastSeen: int}> $rows
      * @return array<string, array{user: string, site: string, seconds: int, lastSeen: int}>
