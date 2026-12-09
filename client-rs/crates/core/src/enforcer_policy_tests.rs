@@ -248,3 +248,50 @@ fn with_enforcement_disabled_the_end_is_only_reported() {
         .any(|a| matches!(a, Action::Skipped(m) if m.contains("signed out"))));
     assert!(!ends(&actions));
 }
+
+#[test]
+fn an_activity_that_does_not_count_against_the_total_keeps_the_session_while_it_has_time() {
+    let (clock, mut e) = enforcer(policy(SessionEnd::Logoff, SessionEnd::None));
+    let ws = [window(1, "Homework")];
+    e.on_sample(&ws, &[limit(7, 100, &[]), limit(8, 3000, &["Homework"])]);
+    // the total ran out, the homework is on its own limit and still has time
+    let now = [limit(7, 0, &[]), limit(8, 2900, &["Homework"])];
+    assert!(e.on_sample(&ws, &now).is_empty());
+    clock.advance(1000);
+    assert!(!ends(&e.tick(&lookup(&ws))));
+}
+
+#[test]
+fn the_session_ends_when_the_free_activity_runs_out_too() {
+    let (clock, mut e) = enforcer(policy(SessionEnd::Logoff, SessionEnd::None));
+    let ws = [window(1, "Homework")];
+    e.on_sample(&ws, &[limit(7, 0, &[]), limit(8, 100, &["Homework"])]);
+    let out = [limit(7, 0, &[]), limit(8, 0, &["Homework"])];
+    assert!(!e.on_sample(&ws, &out).is_empty());
+    clock.advance(300);
+    assert!(ends(&e.tick(&lookup(&ws))));
+}
+
+#[test]
+fn something_that_counts_against_the_total_still_ends_the_session() {
+    let (clock, mut e) = enforcer(policy(SessionEnd::Logoff, SessionEnd::None));
+    let ws = [window(1, "Homework"), window(2, "Game")];
+    let now = [limit(7, 0, &["Game"]), limit(8, 2900, &["Homework"])];
+    assert!(!e.on_sample(&ws, &now).is_empty());
+    clock.advance(300);
+    assert!(ends(&e.tick(&lookup(&ws))));
+}
+
+#[test]
+fn opening_something_that_counts_after_the_free_activity_ends_the_session() {
+    let (clock, mut e) = enforcer(policy(SessionEnd::Logoff, SessionEnd::None));
+    let school = [window(1, "Homework")];
+    assert!(e
+        .on_sample(&school, &[limit(7, 0, &[]), limit(8, 2900, &["Homework"])])
+        .is_empty());
+    let both = [window(1, "Homework"), window(2, "Game")];
+    let now = [limit(7, 0, &["Game"]), limit(8, 2900, &["Homework"])];
+    assert!(!e.on_sample(&both, &now).is_empty());
+    clock.advance(300);
+    assert!(ends(&e.tick(&lookup(&both))));
+}

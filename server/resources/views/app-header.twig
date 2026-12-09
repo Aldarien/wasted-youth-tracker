@@ -11,11 +11,11 @@
             </div>
             <div class="header-nav">
                 <input type="checkbox" id="menu-toggle" class="menu-check" aria-label="{{ t('Show the menu') }}">
-                <label for="menu-toggle" class="menu-toggle"><span aria-hidden="true">&#9776;</span> {{ t('Menu') }}{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</label>
+                <label for="menu-toggle" class="menu-toggle"><span aria-hidden="true">&#9776;</span> {{ t('Menu') }}<span class="alert-count">{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</span></label>
                 <div class="header-menu">
                     <nav class="header-links" aria-label="{{ t('Main') }}">
                         <a href="/"{{ current == 'console' ? ' aria-current="page"' : '' }}>{{ t('Admin console') }}</a>
-                        <a href="/alerts"{{ current == 'alerts' ? ' aria-current="page"' : '' }}>{{ t('Alerts') }}{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</a>
+                        <a href="/alerts"{{ current == 'alerts' ? ' aria-current="page"' : '' }}>{{ t('Alerts') }}<span class="alert-count">{{ openAlerts ? ' (' ~ openAlerts ~ ')' : '' }}</span></a>
                         <a href="/report"{{ current == 'report' ? ' aria-current="page"' : '' }}>{{ t('Weekly report') }}</a>
                         <a href="/charts"{{ current == 'charts' ? ' aria-current="page"' : '' }}>{{ t('Charts & export') }}</a>
                         <a href="/suggestions"{{ current == 'suggestions' ? ' aria-current="page"' : '' }}>{{ t('Rule suggestions') }}</a>

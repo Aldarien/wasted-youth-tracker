@@ -48,6 +48,52 @@ function setupToasts(doc, storage) {
   });
 }
 
+// New alerts appear without reloading: every few seconds the server is asked for the banner, the
+// list of open alerts (on /alerts) and their number (in the header).
+const ALERT_REFRESH_MS = 15000;
+
+function applyAlertUpdate(doc, update, storage) {
+  const banner = doc.getElementById("alerts-live");
+  if (banner && banner.innerHTML !== update.banner) {
+    banner.innerHTML = update.banner;
+    setupToasts(doc, storage);
+  }
+  const list = doc.getElementById("open-alerts");
+  // A button the parent is on would lose the focus.
+  const inUse = doc.activeElement && list && list.contains(doc.activeElement);
+  if (list && !inUse && list.innerHTML !== update.list) {
+    list.innerHTML = update.list;
+  }
+  const count = update.count ? " (" + update.count + ")" : "";
+  doc.querySelectorAll(".alert-count").forEach(function (label) {
+    label.textContent = count;
+  });
+}
+
+function refreshAlerts(doc, fetchFn) {
+  if (doc.hidden) {
+    return Promise.resolve();
+  }
+  return fetchFn("/alerts/live", { credentials: "same-origin", cache: "no-store" })
+    .then(function (response) {
+      // A redirect is the sign-in page of an expired session: leave what is shown.
+      return response.ok && !response.redirected ? response.json() : null;
+    })
+    .then(function (update) {
+      if (update) {
+        applyAlertUpdate(doc, update);
+      }
+    })
+    .catch(function () {
+      // no connection: try again at the next turn
+    });
+}
+
 if (typeof document !== "undefined") {
   setupToasts();
+  if (typeof setInterval === "function" && typeof fetch === "function") {
+    setInterval(function () {
+      refreshAlerts(document, fetch);
+    }, ALERT_REFRESH_MS);
+  }
 }
