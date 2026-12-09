@@ -141,6 +141,16 @@ impl<C: Clock + Clone> Enforcer<C> {
             self.ended = false;
             return Vec::new();
         }
+        // Only activities that do not count against the total are open, and one of them still has
+        // time on its own limit: the total running out does not end the session yet.
+        let only_free_activities = total.titles.is_empty()
+            && limits
+                .iter()
+                .any(|l| l.id != total_id && l.remaining > 0 && !l.titles.is_empty());
+        if only_free_activities {
+            self.pending_end = None;
+            return Vec::new();
+        }
         if self.pending_end.is_some() {
             return Vec::new();
         }
