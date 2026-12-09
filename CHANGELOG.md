@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New alerts, such as a child asking for more time, now appear by themselves, within about 15 seconds,
+  without reloading: in the banner of every page, in the list on the Alerts page and in the number in
+  the menu. The Alerts page lists what is open as before.
+
 ## 0.1.19
 
 - Fixed: the minutes a parent gives when a child asks for more time were counted from the time

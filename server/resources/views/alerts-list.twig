@@ -1,0 +1,28 @@
+{# The open alerts of /alerts. Expects `alerts`. What /alerts/live sends and the page shows. #}
+                    {% if alerts %}
+                        <table class="config-table">
+                            <tr><th>{{ t('When') }}</th><th>{{ t('Alert') }}</th><th>{{ t('Details') }}</th><th></th></tr>
+                            {% for alert in alerts %}
+                                <tr>
+                                    <td>{{ alert.createdAt|date('Y-m-d H:i') }}</td>
+                                    <td>{{ t(alert.type.label) }}</td>
+                                    <td>{{ alert.message }}</td>
+                                    <td>
+                                        {% if alert.type.value == 'time_request' %}
+                                            {% for minutes in [15, 30, 60] %}
+                                                <form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
+                                                    <input type="hidden" name="alertId" value="{{ alert.id }}">
+                                                    <input type="hidden" name="minutes" value="{{ minutes }}">
+                                                    <input type="submit" name="approveTimeRequest" value="{{ t('Give {minutes} min', {minutes: minutes}) }}"></form>
+                                            {% endfor %}
+                                        {% endif %}
+                                        <form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
+                                        <input type="hidden" name="alertId" value="{{ alert.id }}">
+                                        <input type="submit" name="acknowledgeAlert" value="{{ alert.type.value == 'time_request' ? t('Say no') : t('Dismiss') }}"></form></td>
+                                </tr>
+                            {% endfor %}
+                        </table>
+                        <form method="post" action="/alerts">{{ csrf_field() }}<input type="submit" name="acknowledgeAllAlerts" value="{{ t('Dismiss all') }}"></form>
+                    {% else %}
+                        <p class="empty-state">{{ t('No open alerts.') }}</p>
+                    {% endif %}

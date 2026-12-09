@@ -54,6 +54,8 @@ return static function (App $app) {
     $adminRoute($csrf($app->get('/suggestions', \Zieren\WYT\Application\Action\GetSuggestionsAction::class)));
     $adminRoute($app->get('/report', \Zieren\WYT\Application\Action\GetReportAction::class));
     $adminRoute($csrf($app->get('/alerts', \Zieren\WYT\Application\Action\GetAlertsAction::class)));
+    // What the open alerts look like now, polled by the pages (toasts.js). CSRF: the list has forms.
+    $adminRoute($csrf($app->get('/alerts/live', \Zieren\WYT\Application\Action\GetAlertsLiveAction::class)));
     $adminRoute($csrf($app->post('/alerts', \Zieren\WYT\Application\Action\PostAlertsAction::class)));
     // Windows installer from CLIENT_MSI_DIR (no CSRF: a read-only GET that changes nothing).
     $adminRoute($app->get('/downloads/windows-client', \Zieren\WYT\Application\Action\GetClientDownloadAction::class));
