@@ -5,6 +5,11 @@
 - New alerts, such as a child asking for more time, now appear by themselves, within about 15 seconds,
   without reloading: in the banner of every page, in the list on the Alerts page and in the number in
   the menu. The Alerts page lists what is open as before.
+- An activity such as "School" can now stop counting against a child's Total limit: switch the Total
+  off in that activity's "Counts against" and give it a limit of its own. "Everything else" always
+  counts against the Total. The PC client (new version needed) no longer logs the child off, locks or
+  shuts down at the end of the Total while only such activities are open and one of them still has
+  time; it does as soon as something that counts is open, or when that time ends.
 
 ## 0.1.19
 

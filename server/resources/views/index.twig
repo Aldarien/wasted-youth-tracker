@@ -408,9 +408,9 @@
                                 {% for mappingUser in users %}
                                     {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
                                         {% set counted = mappingLimitId in (mappings[class.id] ?? []) %}
-                                        {% if counted and mappingUser.totalLimitId == mappingLimitId %}
+                                        {% if counted and mappingUser.totalLimitId == mappingLimitId and isDefault %}
                                             <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
-                                                title="{{ t('The Total limit of {name} always counts this. It cannot be switched off.', {name: mappingUser.id}) }}">
+                                                title="{{ t('The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.', {name: mappingUser.id}) }}">
                                                 <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
                                                 <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
                                             </span></span>

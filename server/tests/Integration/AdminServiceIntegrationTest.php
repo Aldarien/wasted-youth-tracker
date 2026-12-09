@@ -284,6 +284,22 @@ class AdminServiceIntegrationTest extends TestCase
         $this->assertNotContains($limitId, $limits);
     }
 
+    public function testTheTotalCanBeSwitchedOffForAnActivityButNotForEverythingElse(): void
+    {
+        $mappingService = $this->createMappingManagementService();
+        $totalId = $this->createUserManagementService()->addUser('u1');
+        $schoolId = $this->createClassManagementService()->addClass('school');
+        $repository = new PdoClassLimitMappingRepository($this->connection);
+        $mappingService->addMapping($schoolId, $totalId);
+        $mappingService->addMapping(Defaults::DEFAULT_CLASS_ID, $totalId);
+
+        $mappingService->removeMapping($schoolId, $totalId);
+        $mappingService->removeMapping(Defaults::DEFAULT_CLASS_ID, $totalId);
+
+        $this->assertNotContains($totalId, $repository->findLimitIdsByClass($schoolId), 'school no longer uses the total');
+        $this->assertContains($totalId, $repository->findLimitIdsByClass(Defaults::DEFAULT_CLASS_ID), 'unsorted use always does');
+    }
+
     public function testLimitConfigWithSlots(): void
     {
         $service = $this->createLimitManagementService();

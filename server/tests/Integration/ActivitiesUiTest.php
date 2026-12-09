@@ -5,6 +5,7 @@ namespace Zieren\WYT\Tests\Integration;
 use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Domain\Repository\ClassRepositoryInterface;
 use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
+use Zieren\WYT\Domain\Repository\UserRepositoryInterface;
 
 /** The Activities panel: each limit an activity counts against is a switch that shows its state. */
 final class ActivitiesUiTest extends WebTestCase
@@ -37,9 +38,17 @@ final class ActivitiesUiTest extends WebTestCase
 
         $html = $get();
         $this->assertStringContainsString('kevin &middot; Play', $html);
-        $this->assertStringContainsString('aria-disabled="true"', $html, 'the Total limit always counts and is shown locked');
+        $this->assertSame(1, substr_count($html, 'aria-disabled="true"'), 'only Everything else is locked to the Total');
         $off = $count($html, 'addMapping');
         $on = $count($html, 'removeMapping');
+
+        $total = (int) $container?->get(UserRepositoryInterface::class)->findById('kevin')?->totalLimitId;
+        $this->assertGreaterThan(0, $total);
+        $this->request($app, 'POST', '/', ['removeMapping' => '1', 'classId' => (string) $classId, 'limitId' => (string) $total]);
+        $html = $get();
+        $this->assertSame($on - 1, $count($html, 'removeMapping'), 'Games stopped counting against the Total');
+        $this->request($app, 'POST', '/', ['addMapping' => '1', 'classId' => (string) $classId, 'limitId' => (string) $total]);
+        $this->assertSame($on, $count($get(), 'removeMapping'), 'and it can be put back');
 
         $this->request($app, 'POST', '/', ['addMapping' => '1', 'classId' => (string) $classId, 'limitId' => (string) $playId]);
         $html = $get();
