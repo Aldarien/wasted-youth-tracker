@@ -56,6 +56,46 @@ final class AlertsAndReportUiTest extends WebTestCase
         $this->assertStringContainsString('/assets/js/toasts.js?v=', $html);
     }
 
+    public function testThePagesCarryWhatTheLiveRefreshReplaces(): void
+    {
+        $console = (string) $this->request($this->app, 'GET', '/')->getBody();
+        $this->assertStringContainsString('id="alerts-live"', $console, 'the banner, also when there are no alerts yet');
+        $this->assertStringContainsString('/assets/js/toasts.js?v=', $console, 'the script that refreshes it');
+        $this->assertStringContainsString('class="alert-count"', $console);
+
+        $page = (string) $this->request($this->app, 'GET', '/alerts')->getBody();
+        $this->assertStringContainsString('id="open-alerts"', $page);
+        $this->assertStringContainsString('/assets/js/toasts.js?v=', $page);
+    }
+
+    public function testTheLiveAnswerHasTheBannerTheListAndTheCount(): void
+    {
+        $empty = $this->request($this->app, 'GET', '/alerts/live');
+        $this->assertSame(200, $empty->getStatusCode());
+        $this->assertStringContainsString('application/json', $empty->getHeaderLine('Content-Type'));
+        $none = json_decode((string) $empty->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(0, $none['count']);
+        $this->assertStringContainsString('No open alerts.', $none['list']);
+
+        $this->raise('kevin asks for more time');
+        $this->raise('<b>x</b>');
+        $live = json_decode((string) $this->request($this->app, 'GET', '/alerts/live')->getBody(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame(2, $live['count']);
+        $this->assertStringContainsString('kevin asks for more time', $live['banner']);
+        $this->assertStringContainsString('class="toast"', $live['banner']);
+        $this->assertStringContainsString('kevin asks for more time', $live['list']);
+        $this->assertStringContainsString('name="acknowledgeAlert"', $live['list']);
+        $this->assertStringNotContainsString('<b>x</b>', $live['banner'] . $live['list'], 'messages are escaped');
+        $this->assertStringNotContainsString('<script', $live['banner'], 'the answer is only the toasts');
+    }
+
+    public function testTheLiveAnswerNeedsASignedInParent(): void
+    {
+        $other = $this->buildApp('session');
+        $this->assertNotSame(200, $this->request($other, 'GET', '/alerts/live', null, false)->getStatusCode());
+    }
+
     public function testBannerEscapesMessages(): void
     {
         $this->raise('<script>alert(1)</script>');
