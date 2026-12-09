@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.19
 
 - Fixed: the minutes a parent gives when a child asks for more time were counted from the time
   already left, not from the time already used, so a child who had used up the day stayed at zero (or
