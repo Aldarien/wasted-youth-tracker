@@ -49,6 +49,25 @@ class RxServiceIntegrationTest extends IntegrationTestCase
         $this->assertSame($firstCurrentSeconds - 5, $secondCurrentSeconds);
     }
 
+    public function testTheAllowanceStartsFullOnANewDay(): void
+    {
+        $clock = new FrozenClock(new DateTimeImmutable('2026-09-09 15:00:00'));
+        $service = $this->createRxServiceWithClock($clock);
+        $this->addUser();
+
+        // Fifty minutes used on Wednesday, one sample every 30 seconds.
+        $answer = $service->handle('u1', '', ['window 1']);
+        for ($i = 0; $i < 100; $i++) {
+            $clock->advance(30);
+            $answer = $service->handle('u1', '', ['window 1']);
+        }
+        $this->assertSame(10 * 60, $this->extractCurrentSeconds($answer));
+
+        // The next Wednesday: the week and the day have both started over.
+        $clock->advance(7 * 86400);
+        $this->assertSame(3600, $this->extractCurrentSeconds($service->handle('u1', '', ['window 1'])));
+    }
+
     private function createRxService(DateTimeImmutable $now): RxService
     {
         $clock = new FrozenClock($now);
