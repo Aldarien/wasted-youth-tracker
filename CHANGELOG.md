@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.20
 
 - New alerts, such as a child asking for more time, now appear by themselves, within about 15 seconds,
   without reloading: in the banner of every page, in the list on the Alerts page and in the number in
