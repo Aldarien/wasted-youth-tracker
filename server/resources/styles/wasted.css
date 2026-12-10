@@ -1514,12 +1514,13 @@ label,
   line-height: 1.4;
   text-align: left;
   white-space: normal;
-  opacity: 0;
   pointer-events: none;
+  /* Not just transparent: a hidden bubble would still widen the page on a phone. */
+  display: none;
 }
 .tip:hover::after,
 .tip:focus::after {
-  opacity: 1;
+  display: block;
 }
 
 /* A program name; pressing it pops up its path and page address. */
