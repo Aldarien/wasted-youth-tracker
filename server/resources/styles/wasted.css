@@ -2161,6 +2161,14 @@ button.program {
 }
 .app-group-card header .activity-edit { margin-left: auto; border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
 .activity-popover .pattern-list { margin-top: 12px; }
+/* Buttons inside a table row: small where there is a mouse; phones keep the full touch size. */
+.config-table .row-button.quiet { border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
+@media (min-width: 821px) {
+  .config-table input.row-button,
+  .config-table button.row-button { height: 30px; min-height: 30px; padding: 0 10px; font-size: 13px; }
+}
+/* The account's box sits in a table cell, whose alignment it must not take over. */
+.account-popover { text-align: left; white-space: normal; }
 .pattern-row.site-row { grid-template-columns: minmax(0, 1fr) auto; }
 .pattern-row.site-row .icon-button { grid-column: 2; }
 .site-name { overflow-wrap: anywhere; }

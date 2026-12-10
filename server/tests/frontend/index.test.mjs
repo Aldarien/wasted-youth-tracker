@@ -160,3 +160,35 @@ test('saving in an activity box brings the box back after the page reloads, once
   assert.equal(reloaded.store.has('wyt.activity'), false);
 });
 
+function devicesPage(saved) {
+  const store = new Map(saved ? [['wyt.accounts', saved]] : []);
+  const list = {
+    id: 'accounts-3', open: false, listeners: {},
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: (s) => (s === 'details.device-accounts' ? [list] : []),
+  };
+  const sessionStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  const context = { document, sessionStorage };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  context.setup();
+  return { list, store };
+}
+
+test('after deciding on an account its list is open again, once', () => {
+  const first = devicesPage();
+  assert.equal(first.list.open, false);
+  first.list.listeners.submit();
+  assert.equal(first.store.get('wyt.accounts'), 'accounts-3');
+
+  const reloaded = devicesPage('accounts-3');
+  assert.equal(reloaded.list.open, true);
+  assert.equal(reloaded.store.has('wyt.accounts'), false);
+});

@@ -59,6 +59,22 @@ final class AccountMappingUiTest extends WebTestCase
         $this->assertStringNotContainsString('name="unassignAccount"', $page);
     }
 
+    public function testAccountListIsClosedAndEachAccountIsDecidedInItsOwnBox(): void
+    {
+        $page = (string) $this->request($this->app, 'GET', '/')->getBody();
+
+        $device = (int) $this->device->id;
+        $account = (int) $this->account->id;
+        $this->assertStringContainsString('<details class="device-accounts" id="accounts-' . $device . '">', $page);
+        $this->assertStringContainsString('popovertarget="account-' . $account . '">Edit</button>', $page);
+        $this->assertMatchesRegularExpression(
+            '~<div id="account-' . $account . '" popover class="sort-popover account-popover">'
+            . '(?:(?!</div>).)*name="assignAccount"~s',
+            $page
+        );
+        $this->assertMatchesRegularExpression('~<input type="submit" class="row-button" name="revokeDevice"~', $page);
+    }
+
     public function testDashboardCardListsAccountsWaitingForADecisionWithOneClickAssign(): void
     {
         $page = (string) $this->request($this->app, 'GET', '/')->getBody();

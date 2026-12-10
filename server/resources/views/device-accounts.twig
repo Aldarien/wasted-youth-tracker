@@ -8,7 +8,15 @@
                 <td>{{ account.mode == 'tracked' ? t('Tracked') : (account.mode == 'untracked' ? t('Parent / untracked') : t('Unassigned')) }}</td>
                 <td>{{ account.childId ?: '-' }}</td>
                 <td>{{ account.lastSeenAt|date('Y-m-d H:i') }}</td>
-                <td>{% include 'account-actions.twig' %}</td>
+                <td>
+                    {% set accountName = account.name == '(name not reported yet)' ? t('(name not reported yet)') : account.name %}
+                    <button type="button" class="row-button quiet" popovertarget="account-{{ account.id }}">{{ t('Edit') }}</button>
+                    <div id="account-{{ account.id }}" popover class="sort-popover account-popover">
+                        <button type="button" class="sort-close" popovertarget="account-{{ account.id }}" popovertargetaction="hide" aria-label="{{ t('Close') }}">&times;</button>
+                        <h4>{{ t('Windows account') }}: {{ accountName }}</h4>
+                        {% include 'account-actions.twig' %}
+                    </div>
+                </td>
             </tr>
         {% endfor %}
     </table>
