@@ -2,8 +2,6 @@
 
 namespace Zieren\WYT\Infrastructure\Persistence;
 
-use InvalidArgumentException;
-use PDOException;
 use Zieren\WYT\Domain\Entity\Classification;
 use Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface;
 
@@ -129,10 +127,6 @@ class PdoClassificationRepository implements ClassificationRepositoryInterface
 
     private function validateRegex(string $regex): void
     {
-        try {
-            $this->connection->query("SELECT 'test' REGEXP %s", $regex);
-        } catch (PDOException $e) {
-            throw new InvalidArgumentException('That pattern is not valid: ' . $regex, 0, $e);
-        }
+        RegexCheck::assertValid($this->connection, $regex);
     }
 }

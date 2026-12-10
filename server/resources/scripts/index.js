@@ -75,6 +75,7 @@ function setup() {
   setupRuleTemplates();
   setupActivityBoxes();
   setupAccountLists();
+  setupPatternBuilders();
   setupAutoRefresh();
 }
 // Saving a pattern or a site reloads the page: the activity's box opens again where one was working.
@@ -127,6 +128,64 @@ function setupAccountLists() {
     if (list.id === open) {
       list.open = true;
     }
+  });
+}
+// The builder asks the server for the pattern and what it would catch, and puts the pattern in the
+// "new pattern" field; nothing is saved until "Add pattern".
+function previewPattern(builder, query) {
+  const field = builder.closest(".pattern-list").querySelector('.pattern-add input[name="regex"]');
+  const result = builder.querySelector(".builder-result");
+  const refuse = function(message) {
+    result.textContent = message;
+    result.className = "builder-result builder-error";
+  };
+  const asked = new URLSearchParams(query === null ? { regex: field.value } : query);
+  return fetch("/patterns/preview?" + asked, { credentials: "same-origin", cache: "no-store" })
+    .then(function(response) {
+      // A redirect is the sign-in page of an expired session.
+      if (response.redirected || (!response.ok && response.status !== 400)) {
+        throw new Error("preview failed");
+      }
+      return response.text().then(function(body) {
+        if (!response.ok) {
+          refuse(body);
+          return;
+        }
+        result.className = "builder-result";
+        result.innerHTML = body;
+        const found = result.querySelector("[data-pattern]");
+        if (found) {
+          field.value = found.dataset.pattern;
+        }
+      });
+    })
+    .catch(function() {
+      refuse(result.dataset.failed);
+    });
+}
+function setupPatternBuilders() {
+  if (typeof document.querySelectorAll !== "function") {
+    return;
+  }
+  document.querySelectorAll(".pattern-builder").forEach(function(builder) {
+    const words = builder.querySelector(".builder-words");
+    const build = function() {
+      const query = { mode: builder.querySelector(".builder-mode").value, words: words.value };
+      if (builder.querySelector(".builder-whole").checked) {
+        query.whole = "1";
+      }
+      return previewPattern(builder, query);
+    };
+    builder.querySelector(".builder-build").addEventListener("click", build);
+    builder.querySelector(".builder-preview").addEventListener("click", function() {
+      return previewPattern(builder, null);
+    });
+    words.addEventListener("keydown", function(event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        build();
+      }
+    });
   });
 }
 const TAB_KEY = "wyt.tab";

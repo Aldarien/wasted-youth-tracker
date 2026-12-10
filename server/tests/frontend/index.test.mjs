@@ -192,3 +192,55 @@ test('after deciding on an account its list is open again, once', () => {
   assert.equal(reloaded.list.open, true);
   assert.equal(reloaded.store.has('wyt.accounts'), false);
 });
+
+function builderPage(response) {
+  const field = { value: 'typed' };
+  const result = { dataset: { failed: 'no preview' }, className: '', textContent: '', innerHTML: '',
+    querySelector: () => (result.innerHTML ? { dataset: { pattern: 'built' } } : null) };
+  const control = (extra) => ({ listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }, ...extra });
+  const parts = {
+    '.builder-mode': control({ value: 'starts' }),
+    '.builder-words': control({ value: 'a, b' }),
+    '.builder-whole': control({ checked: true }),
+    '.builder-build': control(),
+    '.builder-preview': control(),
+    '.builder-result': result,
+  };
+  const builder = {
+    querySelector: (s) => parts[s],
+    closest: () => ({ querySelector: () => field }),
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: (s) => (s === '.pattern-builder' ? [builder] : []),
+  };
+  const asked = [];
+  const fetch = (url) => {
+    asked.push(url);
+    return Promise.resolve({ ok: response.status === 200, status: response.status, redirected: false,
+      text: () => Promise.resolve(response.body) });
+  };
+  const context = { document, fetch, URLSearchParams };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  context.setup();
+  return { parts, field, result, asked };
+}
+
+test('building a pattern asks with the choices and fills the new pattern field', async () => {
+  const page = builderPage({ status: 200, body: '<div></div>' });
+  await page.parts['.builder-build'].listeners.click();
+
+  assert.equal(page.asked[0], '/patterns/preview?mode=starts&words=a%2C+b&whole=1');
+  assert.equal(page.field.value, 'built');
+});
+
+test('a typed pattern can be tried, and a refusal is shown as text', async () => {
+  const page = builderPage({ status: 400, body: 'That pattern is not valid: typed' });
+  await page.parts['.builder-preview'].listeners.click();
+
+  assert.equal(page.asked[0], '/patterns/preview?regex=typed');
+  assert.equal(page.result.textContent, 'That pattern is not valid: typed');
+  assert.equal(page.field.value, 'typed');
+});
+

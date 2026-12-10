@@ -407,6 +407,24 @@
                                     <input type="text" name="regex" required placeholder="{{ t('New pattern, e.g. minecraft|steam') }}" aria-label="{{ t('New window-title pattern') }}">
                                     <input type="submit" name="addClassification" value="{{ t('Add pattern') }}">
                                 </form>
+                                <details class="pattern-builder" id="builder-{{ class.id }}">
+                                    <summary>{{ t('Build or try a pattern') }}</summary>
+                                    <div class="builder-fields">
+                                        <select class="builder-mode" aria-label="{{ t('How the title must match') }}">
+                                            <option value="contains">{{ t('Title contains') }}</option>
+                                            <option value="starts">{{ t('Title starts with') }}</option>
+                                            <option value="ends">{{ t('Title ends with') }}</option>
+                                            <option value="exact">{{ t('Title is exactly') }}</option>
+                                        </select>
+                                        <input type="text" class="builder-words" placeholder="{{ t('Words, separated by commas') }}" aria-label="{{ t('Words, separated by commas') }}">
+                                    </div>
+                                    <label><input type="checkbox" class="builder-whole"> {{ t('Whole words only') }}</label>
+                                    <div class="builder-actions">
+                                        <button type="button" class="builder-build">{{ t('Build and preview') }}</button>
+                                        <button type="button" class="builder-preview">{{ t('Preview the pattern above') }}</button>
+                                    </div>
+                                    <div class="builder-result" aria-live="polite" data-failed="{{ t('The preview could not be loaded. Reload the page and try again.') }}"></div>
+                                </details>
                                 <span class="counts-title">{{ t('Sites') }}{{ ui.tip(t("A browser window on one of these sites, or on a subdomain of it, is counted here, whatever its title says. A site beats every title pattern.")) }}</span>
                                 {% for rule in siteRules %}
                                     <form method="post" class="pattern-row site-row">{{ csrf_field() }}

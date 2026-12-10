@@ -14,11 +14,36 @@ class PdoActivityRepository implements
     ActivityQueryRepositoryInterface,
     \Zieren\WYT\Domain\Repository\ActivityHistoryRepositoryInterface,
     ActivityPruningRepositoryInterface,
-    ActivityReclassificationRepositoryInterface
+    ActivityReclassificationRepositoryInterface,
+    \Zieren\WYT\Domain\Repository\WindowTitleSearchRepositoryInterface
 {
     public function __construct(
         private readonly Connection $connection
     ) {
+    }
+
+    public function searchTitles(string $regex, \DateTimeImmutable $from, int $limit): array
+    {
+        RegexCheck::assertValid($this->connection, $regex);
+        $since = $from->getTimestamp();
+        $counts = $this->connection->queryFirstRow(
+            'SELECT COUNT(*) AS total, COALESCE(SUM(title REGEXP %s), 0) AS matched '
+            . 'FROM (SELECT DISTINCT title FROM activity WHERE to_ts >= %i) AS seen',
+            $regex,
+            $since
+        );
+        $rows = $this->connection->query(
+            'SELECT title FROM activity WHERE to_ts >= %i AND title REGEXP %s '
+            . 'GROUP BY title ORDER BY MAX(to_ts) DESC, title LIMIT %i',
+            $since,
+            $regex,
+            $limit
+        );
+        return [
+            'matched' => (int) ($counts['matched'] ?? 0),
+            'total' => (int) ($counts['total'] ?? 0),
+            'titles' => array_values(array_map(static fn (array $row): string => (string) $row['title'], $rows)),
+        ];
     }
 
     public function save(ActivityRecord $record): void
