@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Devices screen is tidier: each PC's Windows accounts start folded away, an account is changed in a
+  box opened with Edit, and the buttons in the list are smaller (full size on phones).
 - The Activities screen is tidier: each card shows how many patterns and sites it has and its
   "Counts against" switches; press Edit to change patterns and sites, rename or delete.
 - An activity can now list sites. A browser window on a listed site (or a subdomain of it) is counted

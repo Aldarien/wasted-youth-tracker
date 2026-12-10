@@ -74,6 +74,7 @@ function setup() {
   setupRowLimits();
   setupRuleTemplates();
   setupActivityBoxes();
+  setupAccountLists();
   setupAutoRefresh();
 }
 // Saving a pattern or a site reloads the page: the activity's box opens again where one was working.
@@ -99,6 +100,32 @@ function setupActivityBoxes() {
     });
     if (box.id === open) {
       box.showPopover();
+    }
+  });
+}
+// A device's account list starts closed; after deciding on an account it is open again, to show the result.
+const ACCOUNTS_KEY = "wyt.accounts";
+function setupAccountLists() {
+  if (typeof document.querySelectorAll !== "function") {
+    return;
+  }
+  let open = null;
+  try {
+    open = sessionStorage.getItem(ACCOUNTS_KEY);
+    sessionStorage.removeItem(ACCOUNTS_KEY);
+  } catch (e) {
+    // storage can be blocked; the list then stays closed after saving
+  }
+  document.querySelectorAll("details.device-accounts").forEach(function(list) {
+    list.addEventListener("submit", function() {
+      try {
+        sessionStorage.setItem(ACCOUNTS_KEY, list.id);
+      } catch (e) {
+        // as above
+      }
+    });
+    if (list.id === open) {
+      list.open = true;
     }
   });
 }

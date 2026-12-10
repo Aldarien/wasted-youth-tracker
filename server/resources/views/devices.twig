@@ -37,7 +37,7 @@
                     <span class="outdated-flag" title="{{ t('The installer on offer here is version {version}.', {version: clientPackage.version}) }}">{{ t('Outdated') }}</span>{% endif %}{% if device.update == 'available' %}
                     <form method="post" class="form-inline">{{ csrf_field() }}
                         <input type="hidden" name="deviceId" value="{{ device.id }}">
-                        <input type="submit" name="approveUpdate" value="{{ t('Update to {version}', {version: device.updateVersion}) }}"
+                        <input type="submit" class="row-button" name="approveUpdate" value="{{ t('Update to {version}', {version: device.updateVersion}) }}"
                             title="{{ t('The PC downloads the installer from this server and installs it by itself the next time it reports.') }}">
                     </form>{% elseif device.update == 'approved' %}
                     <br><small class="update-approved">{{ t('Update to {version} approved: the PC installs it the next time it reports.', {version: device.updateVersion}) }}</small>{% elseif device.update == 'manual' %}
@@ -46,14 +46,14 @@
                 <td>
                     {% if device.status == 'active' %}
                         <form method="post" action="/devices/{{ device.id }}/uninstall-code" class="form-inline">{{ csrf_field() }}
-                            <input type="submit" value="{{ t('Uninstall code') }}"
+                            <input type="submit" class="row-button" value="{{ t('Uninstall code') }}"
                                 title="{{ t('Shows a one-time code that lets the Windows program be removed from this PC (needs the PC to reach this server).') }}">
                         </form>
                     {% endif %}
                     {% if device.status != 'revoked' %}
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="deviceId" value="{{ device.id }}">
-                            <input type="submit" name="revokeDevice" value="{{ device.status == 'pending' ? t('Cancel') : t('Revoke') }}"
+                            <input type="submit" class="row-button" name="revokeDevice" value="{{ device.status == 'pending' ? t('Cancel') : t('Revoke') }}"
                                 title="{{ t('Stops every Windows account on this PC. To stop one account only, use Unassign or Parent / untracked below.') }}"
                                 onclick="return submitWithUiState(this, '{{ t('Revoke {name}? Every account on it will stop reporting immediately.', {name: shownName})|e('js') }}');">
                         </form>
@@ -63,7 +63,7 @@
             {% if device.status != 'pending' %}
                 <tr class="device-accounts-row">
                     <td colspan="5">
-                        <details{{ device.status == 'active' ? ' open' : '' }}>
+                        <details class="device-accounts" id="accounts-{{ device.id }}">
                             <summary>{{ t('Windows accounts on {name} ({count})', {name: shownName, count: device.accounts|length}) }}</summary>
                             {% include 'device-accounts.twig' %}
                         </details>
