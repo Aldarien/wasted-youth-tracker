@@ -88,6 +88,7 @@
                             <span class="feed-meta">
                                 <span class="activity-class">{{ row.class == 'Default' ? t('Everything else') : row.class }}</span>
                                 <span class="activity-duration">{{ t(row.duration) }}</span>
+                                {{ ui.program(row.process, row.path, row.url, 'where-' ~ date ~ '-' ~ loop.index) }}
                                 {% if row.device %}<span class="activity-device" title="{{ t('PC') }}">{{ row.device }}</span>{% endif %}
                             </span>
                         </div>

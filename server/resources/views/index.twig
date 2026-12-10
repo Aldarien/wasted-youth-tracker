@@ -190,6 +190,7 @@
                     <span class="feed-meta">
                         <span class="activity-class">{{ row.class == 'Default' ? t('Everything else') : row.class }}</span>
                         <span class="activity-duration">{{ t(row.duration) }}</span>
+                        {{ ui.program(row.process, row.path, row.url, 'where-recent-' ~ loop.index) }}
                         {% if row.device %}<span class="activity-device" title="{{ t('PC') }}">{{ row.device }}</span>{% endif %}
                     </span>
                     <button type="button" class="feed-sort" popovertarget="sort-{{ loop.index }}">{{ t('Sort or block') }}&hellip;</button>
@@ -253,7 +254,7 @@
         <p class="help-text">{{ t('Windows that no activity matches, grouped by app (a browser with many tabs is one line). They fall into "Everything else". Create an activity for an app so it can be counted against a time limit: use <em>Sort or block</em> on a window above, or the <a href="/suggestions">rule suggestions</a>.')|raw }}</p>
         <table class="config-table">
             <thead>
-                <tr><th>{{ t('Child') }}</th><th>{{ t('App') }}</th><th>{{ t('Windows') }}</th><th>{{ t('Time') }}</th><th>{{ t('Last seen') }}</th></tr>
+                <tr><th>{{ t('Child') }}</th><th>{{ t('App') }}</th><th>{{ t('Windows') }}</th><th>{{ t('Program') }}</th><th>{{ t('PC') }}</th><th>{{ t('Time') }}</th><th>{{ t('Last seen') }}</th></tr>
             </thead>
             <tbody>
             {% for row in dashboard.unclassified %}
@@ -261,12 +262,14 @@
                     <td>{{ row.user }}</td>
                     <td><strong>{{ row.app }}</strong></td>
                     <td>{{ t(row.titles|length == 1 ? '{count} title, e.g. <code>{title}</code>' : '{count} titles, e.g. <code>{title}</code>', {count: row.titles|length, title: row.title|e})|raw }}</td>
+                    <td>{% set line = loop.index %}{% for p in row.programs %}{{ ui.program(p.process, p.path, p.url, 'where-app-' ~ line ~ '-' ~ loop.index) }}{% else %}&mdash;{% endfor %}</td>
+                    <td>{{ row.devices ? row.devices|join(', ') : '—' }}</td>
                     <td>{{ row.seconds // 60 }} min</td>
                     <td>{{ row.lastSeen }}</td>
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="5">{{ t('Nothing unsorted in the last 24 hours.') }}</td>
+                    <td colspan="7">{{ t('Nothing unsorted in the last 24 hours.') }}</td>
                 </tr>
             {% endfor %}
             </tbody>
@@ -275,13 +278,15 @@
         <p class="help-text">{{ t('Sites are only known when a browser window is active. To stop a site, press <strong>Block</strong>: it is added to that child\'s block list.')|raw }}</p>
         <table class="config-table">
             <thead>
-                <tr><th>{{ t('Child') }}</th><th>{{ t('Site') }}</th><th>{{ t('Time today') }}</th><th>{{ t('Last seen') }}</th><th></th></tr>
+                <tr><th>{{ t('Child') }}</th><th>{{ t('Site') }}</th><th>{{ t('Program') }}</th><th>{{ t('PC') }}</th><th>{{ t('Time today') }}</th><th>{{ t('Last seen') }}</th><th></th></tr>
             </thead>
             <tbody>
             {% for site in dashboard.perSite %}
                 <tr>
                     <td>{{ site.user }}</td>
                     <td><code>{{ site.site }}</code></td>
+                    <td>{% set line = loop.index %}{% for p in site.programs %}{{ ui.program(p.process, p.path, p.url, 'where-site-' ~ line ~ '-' ~ loop.index) }}{% else %}&mdash;{% endfor %}</td>
+                    <td>{{ site.devices ? site.devices|join(', ') : '—' }}</td>
                     <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? t('less than 1 min') : minutes ~ ' min' }}</td>
                     <td>{{ site.lastSeen ? site.lastSeen|date('H:i') : '—' }}</td>
                     <td>

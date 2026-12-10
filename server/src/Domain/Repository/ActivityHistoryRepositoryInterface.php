@@ -29,7 +29,7 @@ interface ActivityHistoryRepositoryInterface
     /**
      * Rows overlapping the window with a non-empty title, newest first, with the PC's name.
      *
-     * @return list<array{from: int, to: int, class: string, title: string, hostname: ?string, device: ?string}>
+     * @return list<array{from: int, to: int, class: string, title: string, hostname: ?string, device: ?string, process: ?string, path: ?string, url: ?string}>
      */
     public function queryNewestPage(string $userId, int $fromTs, int $toTs, int $limit, int $offset): array;
 }

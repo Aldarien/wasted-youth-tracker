@@ -2,6 +2,8 @@
 
 namespace Zieren\WYT\Domain\Entity;
 
+use Zieren\WYT\Domain\ValueObject\WindowSource;
+
 final class ActivityRecord
 {
     public function __construct(
@@ -12,7 +14,8 @@ final class ActivityRecord
         public readonly int $classId,
         public readonly string $title,
         public readonly ?string $hostname = null,
-        public readonly ?int $deviceId = null
+        public readonly ?int $deviceId = null,
+        public readonly ?WindowSource $source = null
     ) {
     }
 }

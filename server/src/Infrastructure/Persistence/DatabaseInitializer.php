@@ -48,6 +48,9 @@ class DatabaseInitializer
             . 'title VARCHAR(256) NOT NULL, '
             . 'hostname VARCHAR(256) DEFAULT NULL, '
             . 'device_id INT DEFAULT NULL, '
+            . 'process VARCHAR(128) DEFAULT NULL, '
+            . 'path VARCHAR(512) DEFAULT NULL, '
+            . 'url VARCHAR(2048) DEFAULT NULL, '
             . 'PRIMARY KEY (user, title, from_ts), '
             . 'FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE, '
             . 'FOREIGN KEY (class_id) REFERENCES classes(id) '
@@ -65,6 +68,16 @@ class DatabaseInitializer
             . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'activity\' AND COLUMN_NAME = \'device_id\''
         ) === null) {
             $this->connection->rawQuery('ALTER TABLE activity ADD COLUMN device_id INT DEFAULT NULL');
+        }
+        // The program a window belongs to and, for a browser, the page it showed.
+        foreach (['process' => 128, 'path' => 512, 'url' => 2048] as $column => $size) {
+            if ($this->connection->queryFirstRow(
+                'SELECT 1 FROM information_schema.COLUMNS '
+                . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'activity\' AND COLUMN_NAME = %s',
+                $column
+            ) === null) {
+                $this->connection->rawQuery("ALTER TABLE activity ADD COLUMN $column VARCHAR($size) DEFAULT NULL");
+            }
         }
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS classification ('

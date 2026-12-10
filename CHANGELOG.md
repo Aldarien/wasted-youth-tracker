@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The window lists (recent windows, apps not sorted yet, sites today and a child's history) now show
+  the PC and the program. Press the program name to see its full path and, for a browser, the
+  address of the page.
+- What is collected grew: the server now stores each program's path and the full address of the pages
+  visited, search words included, for as long as it keeps the activity history. The path and address
+  need the new PC client; history recorded before this has neither.
+
 ## 0.1.20
 
 - New alerts, such as a child asking for more time, now appear by themselves, within about 15 seconds,
