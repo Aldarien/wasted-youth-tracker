@@ -391,22 +391,42 @@
                             <div class="pattern-list">
                                 <span class="counts-title">{{ t('Window-title patterns') }}</span>
                                 {% for classification in titleRules %}
-                                    <form method="post" class="pattern-row">{{ csrf_field() }}
+                                    <form method="post" class="pattern-row" data-invalid="{{ t('That pattern is not valid') }}">{{ csrf_field() }}
                                         <input type="hidden" name="classificationId" value="{{ classification.id }}">
                                         <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                         <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="{{ t('Window-title pattern') }}">
                                         <input type="submit" name="changeClassification" value="{{ t('Save') }}">
-                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
+                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" formnovalidate aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
+                                        <small class="pattern-error" role="alert"{{ classification.isUsable ? ' hidden' : '' }}>{{ classification.isUsable ? '' : t('This pattern is not valid and catches nothing.') }}</small>
                                     </form>
                                 {% else %}
                                     <p class="card-note">{{ t('No patterns.') }}</p>
                                 {% endfor %}
-                                <form method="post" class="pattern-row pattern-add">{{ csrf_field() }}
+                                <form method="post" class="pattern-row pattern-add" data-invalid="{{ t('That pattern is not valid') }}">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
                                     <input type="number" name="priority" required placeholder="1" aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                     <input type="text" name="regex" required placeholder="{{ t('New pattern, e.g. minecraft|steam') }}" aria-label="{{ t('New window-title pattern') }}">
                                     <input type="submit" name="addClassification" value="{{ t('Add pattern') }}">
+                                    <small class="pattern-error" role="alert" hidden></small>
                                 </form>
+                                <details class="pattern-builder" id="builder-{{ class.id }}">
+                                    <summary>{{ t('Build or try a pattern') }}</summary>
+                                    <div class="builder-fields">
+                                        <select class="builder-mode" aria-label="{{ t('How the title must match') }}">
+                                            <option value="contains">{{ t('Title contains') }}</option>
+                                            <option value="starts">{{ t('Title starts with') }}</option>
+                                            <option value="ends">{{ t('Title ends with') }}</option>
+                                            <option value="exact">{{ t('Title is exactly') }}</option>
+                                        </select>
+                                        <input type="text" class="builder-words" placeholder="{{ t('Words, separated by commas') }}" aria-label="{{ t('Words, separated by commas') }}">
+                                    </div>
+                                    <label><input type="checkbox" class="builder-whole"> {{ t('Whole words only') }}</label>
+                                    <div class="builder-actions">
+                                        <button type="button" class="builder-build">{{ t('Build and preview') }}</button>
+                                        <button type="button" class="builder-preview">{{ t('Preview the pattern above') }}</button>
+                                    </div>
+                                    <div class="builder-result" aria-live="polite" data-failed="{{ t('The preview could not be loaded. Reload the page and try again.') }}"></div>
+                                </details>
                                 <span class="counts-title">{{ t('Sites') }}{{ ui.tip(t("A browser window on one of these sites, or on a subdomain of it, is counted here, whatever its title says. A site beats every title pattern.")) }}</span>
                                 {% for rule in siteRules %}
                                     <form method="post" class="pattern-row site-row">{{ csrf_field() }}

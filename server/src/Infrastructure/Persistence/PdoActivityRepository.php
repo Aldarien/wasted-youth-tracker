@@ -14,11 +14,21 @@ class PdoActivityRepository implements
     ActivityQueryRepositoryInterface,
     \Zieren\WYT\Domain\Repository\ActivityHistoryRepositoryInterface,
     ActivityPruningRepositoryInterface,
-    ActivityReclassificationRepositoryInterface
+    ActivityReclassificationRepositoryInterface,
+    \Zieren\WYT\Domain\Repository\WindowTitleSearchRepositoryInterface
 {
     public function __construct(
         private readonly Connection $connection
     ) {
+    }
+
+    public function titlesSince(\DateTimeImmutable $from): array
+    {
+        $rows = $this->connection->query(
+            'SELECT title FROM activity WHERE to_ts >= %i GROUP BY title ORDER BY MAX(to_ts) DESC, title',
+            $from->getTimestamp()
+        );
+        return array_values(array_map(static fn (array $row): string => (string) $row['title'], $rows));
     }
 
     public function save(ActivityRecord $record): void

@@ -1,0 +1,10 @@
+{# What a pattern would catch. data-pattern fills the "new pattern" field. #}
+<div data-pattern="{{ pattern }}">
+    <p class="card-note">{{ t('Matches {matched} of {total} window titles from the last {days} days.', {matched: matched, total: total, days: days}) }}</p>
+    {% if titles %}
+        <ul class="preview-titles">
+            {% for title in titles %}<li>{{ title }}</li>{% endfor %}
+        </ul>
+        {% if matched > titles|length %}<p class="card-note">{{ t('Only the {n} latest are listed.', {n: titles|length}) }}</p>{% endif %}
+    {% endif %}
+</div>

@@ -2169,6 +2169,16 @@ button.program {
 }
 /* The account's box sits in a table cell, whose alignment it must not take over. */
 .account-popover { text-align: left; white-space: normal; }
+/* The pattern builder under an activity's patterns. */
+.pattern-builder { margin: 4px 0 8px; }
+.pattern-builder > summary { cursor: pointer; font-size: 14px; }
+.builder-fields, .builder-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.builder-fields .builder-words { flex: 1 1 12rem; min-width: 0; }
+.builder-actions button { border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
+.preview-titles { max-height: 14rem; overflow-y: auto; margin: 6px 0; padding-left: 1.2rem; font-size: 13px; overflow-wrap: anywhere; }
+.builder-result.builder-error { color: #c0392b; }
+.pattern-row .pattern-error { grid-column: 1 / -1; color: #c0392b; overflow-wrap: anywhere; }
+.pattern-row .pattern-error[hidden] { display: none; }
 .pattern-row.site-row { grid-template-columns: minmax(0, 1fr) auto; }
 .pattern-row.site-row .icon-button { grid-column: 2; }
 .site-name { overflow-wrap: anywhere; }

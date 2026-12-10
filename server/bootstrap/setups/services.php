@@ -286,6 +286,9 @@ return [
     \Zieren\WYT\Domain\Repository\ActivityPruningRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 
+    \Zieren\WYT\Domain\Repository\WindowTitleSearchRepositoryInterface::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
+
     \Zieren\WYT\Domain\Repository\ActivityReclassificationRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 

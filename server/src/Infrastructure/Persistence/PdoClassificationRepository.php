@@ -2,8 +2,7 @@
 
 namespace Zieren\WYT\Infrastructure\Persistence;
 
-use InvalidArgumentException;
-use PDOException;
+use Zieren\WYT\Domain\Service\TitleMatcher;
 use Zieren\WYT\Domain\Entity\Classification;
 use Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface;
 
@@ -47,19 +46,29 @@ class PdoClassificationRepository implements ClassificationRepositoryInterface
     public function findBestMatch(string $title, ?string $host = null): ?Classification
     {
         // A listed site beats every title pattern, and the longest listed site beats a shorter one.
-        // The two kinds are told apart before comparing: a host is never run as a pattern.
         $host = strtolower((string) $host);
-        $row = $this->connection->queryFirstRow(
+        $site = $this->connection->queryFirstRow(
             'SELECT classification.id, class_id, priority, re, kind FROM classification '
             . 'JOIN classes ON classification.class_id = classes.id '
-            . 'WHERE CASE kind WHEN \'site\' THEN %s = re OR RIGHT(%s, CHAR_LENGTH(re) + 1) = CONCAT(\'.\', re) '
-            . 'ELSE %s REGEXP re END '
-            . 'ORDER BY kind = \'site\' DESC, IF(kind = \'site\', CHAR_LENGTH(re), 0) DESC, priority DESC LIMIT 1',
+            . 'WHERE kind = \'site\' AND (%s = re OR RIGHT(%s, CHAR_LENGTH(re) + 1) = CONCAT(\'.\', re)) '
+            . 'ORDER BY CHAR_LENGTH(re) DESC LIMIT 1',
             $host,
-            $host,
-            $title
+            $host
         );
-        return $row ? self::fromRow($row) : null;
+        if ($site) {
+            return self::fromRow($site);
+        }
+        $patterns = $this->connection->query(
+            'SELECT classification.id, class_id, priority, re, kind FROM classification '
+            . 'JOIN classes ON classification.class_id = classes.id '
+            . 'WHERE kind <> \'site\' ORDER BY priority DESC, classification.id'
+        );
+        foreach ($patterns as $row) {
+            if (TitleMatcher::matches((string) $row['re'], $title)) {
+                return self::fromRow($row);
+            }
+        }
+        return null;
     }
 
     public function findSite(string $host): ?Classification
@@ -129,10 +138,6 @@ class PdoClassificationRepository implements ClassificationRepositoryInterface
 
     private function validateRegex(string $regex): void
     {
-        try {
-            $this->connection->query("SELECT 'test' REGEXP %s", $regex);
-        } catch (PDOException $e) {
-            throw new InvalidArgumentException('That pattern is not valid: ' . $regex, 0, $e);
-        }
+        TitleMatcher::assertValid($regex);
     }
 }
