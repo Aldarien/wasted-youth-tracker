@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New optional `ca.conf` drop-in so the alert and report jobs trust your own certificate authority
+  (an ntfy or mail server with a private certificate); see the Quadlet README.
 - A failed ntfy notification now logs the reason (name lookup, refused connection, certificate),
   without the topic address or the token.
 - `wyt-fetch-client` now removes the installers of older versions from the client folder once the
