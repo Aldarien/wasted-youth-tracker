@@ -14,11 +14,21 @@ class PdoActivityRepository implements
     ActivityQueryRepositoryInterface,
     \Zieren\WYT\Domain\Repository\ActivityHistoryRepositoryInterface,
     ActivityPruningRepositoryInterface,
-    ActivityReclassificationRepositoryInterface
+    ActivityReclassificationRepositoryInterface,
+    \Zieren\WYT\Domain\Repository\WindowTitleSearchRepositoryInterface
 {
     public function __construct(
         private readonly Connection $connection
     ) {
+    }
+
+    public function titlesSince(\DateTimeImmutable $from): array
+    {
+        $rows = $this->connection->query(
+            'SELECT title FROM activity WHERE to_ts >= %i GROUP BY title ORDER BY MAX(to_ts) DESC, title',
+            $from->getTimestamp()
+        );
+        return array_values(array_map(static fn (array $row): string => (string) $row['title'], $rows));
     }
 
     public function save(ActivityRecord $record): void
@@ -32,6 +42,9 @@ class PdoActivityRepository implements
             'title' => $record->title,
             'hostname' => $record->hostname,
             'device_id' => $record->deviceId,
+            'process' => $record->source?->process,
+            'path' => $record->source?->path,
+            'url' => $record->source?->url,
         ]]);
     }
 
@@ -48,6 +61,9 @@ class PdoActivityRepository implements
                 'title' => $record->title,
                 'hostname' => $record->hostname,
                 'device_id' => $record->deviceId,
+                'process' => $record->source?->process,
+                'path' => $record->source?->path,
+                'url' => $record->source?->url,
             ];
         }
         if ($data) {
@@ -191,7 +207,7 @@ class PdoActivityRepository implements
         $fromTs = $from->getTimestamp();
         $toTs = $to->getTimestamp();
         $rows = $this->connection->query('
-            SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device
+            SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device, process, path, url
             FROM activity
             JOIN classes ON class_id = classes.id
             LEFT JOIN devices ON devices.id = activity.device_id
@@ -218,6 +234,9 @@ class PdoActivityRepository implements
                 $row['title'],
                 $row['hostname'],
                 $row['device'],
+                $row['process'],
+                $row['path'],
+                $row['url'],
             ];
         }
         return $result;
@@ -315,7 +334,7 @@ class PdoActivityRepository implements
     public function queryNewestPage(string $userId, int $fromTs, int $toTs, int $limit, int $offset): array
     {
         $rows = $this->connection->query(
-            "SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device
+            "SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device, process, path, url
             FROM activity
             JOIN classes ON class_id = classes.id
             LEFT JOIN devices ON devices.id = activity.device_id
@@ -335,6 +354,9 @@ class PdoActivityRepository implements
             'title' => (string) $r['title'],
             'hostname' => $r['hostname'] === null ? null : (string) $r['hostname'],
             'device' => $r['device'] === null ? null : (string) $r['device'],
+            'process' => $r['process'] === null ? null : (string) $r['process'],
+            'path' => $r['path'] === null ? null : (string) $r['path'],
+            'url' => $r['url'] === null ? null : (string) $r['url'],
         ], $rows);
     }
 
@@ -343,45 +365,58 @@ class PdoActivityRepository implements
         $this->connection->delete('activity', 'to_ts < %i', $before->getTimestamp());
     }
 
-    public function findTitlesAfter(DateTimeImmutable $fromTime): array
+    public function findWindowsAfter(DateTimeImmutable $fromTime): array
     {
-        $rows = $this->connection->query(
-            'SELECT DISTINCT title FROM activity WHERE title != "" AND to_ts > %i',
+        return self::windows($this->connection->query(
+            'SELECT DISTINCT title, COALESCE(hostname, "") AS host FROM activity WHERE title != "" AND to_ts > %i',
             $fromTime->getTimestamp()
-        );
-        return array_column($rows, 'title');
+        ));
     }
 
-    public function findTitlesByClass(int $classId): array
+    public function findWindowsByClass(int $classId): array
     {
-        $rows = $this->connection->query(
-            'SELECT DISTINCT title FROM activity WHERE class_id = %i',
+        return self::windows($this->connection->query(
+            'SELECT DISTINCT title, COALESCE(hostname, "") AS host FROM activity WHERE class_id = %i',
             $classId
-        );
-        return array_column($rows, 'title');
+        ));
     }
 
-    public function updateClassForTitleAfter(
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return list<array{title: string, host: string}>
+     */
+    private static function windows(array $rows): array
+    {
+        return array_values(array_map(
+            static fn (array $r): array => ['title' => (string) $r['title'], 'host' => (string) $r['host']],
+            $rows
+        ));
+    }
+
+    public function updateClassForWindowAfter(
         string $title,
+        string $host,
         int $classId,
         DateTimeImmutable $fromTime
     ): void {
         $this->connection->update(
             'activity',
             ['class_id' => $classId],
-            'title = %s AND to_ts > %i',
+            'title = %s AND COALESCE(hostname, "") = %s AND to_ts > %i',
             $title,
+            $host,
             $fromTime->getTimestamp()
         );
     }
 
-    public function updateClassForTitle(string $title, int $fromClassId, int $toClassId): void
+    public function updateClassForWindow(string $title, string $host, int $fromClassId, int $toClassId): void
     {
         $this->connection->update(
             'activity',
             ['class_id' => $toClassId],
-            'title = %s AND class_id = %i',
+            'title = %s AND COALESCE(hostname, "") = %s AND class_id = %i',
             $title,
+            $host,
             $fromClassId
         );
     }

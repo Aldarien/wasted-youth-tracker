@@ -286,6 +286,9 @@ return [
     \Zieren\WYT\Domain\Repository\ActivityPruningRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 
+    \Zieren\WYT\Domain\Repository\WindowTitleSearchRepositoryInterface::class =>
+        get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
+
     \Zieren\WYT\Domain\Repository\ActivityReclassificationRepositoryInterface::class =>
         get(\Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository::class),
 
@@ -605,6 +608,9 @@ return [
 
             $bus->register(\Zieren\WYT\Application\Command\AddClassificationCommand::class, static function (\Zieren\WYT\Application\Command\AddClassificationCommand $command) use ($classificationManagementService): void {
                 $classificationManagementService->addClassification($command->classId, $command->priority, $command->regex->value);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\AddSiteRuleCommand::class, static function (\Zieren\WYT\Application\Command\AddSiteRuleCommand $command) use ($classificationManagementService): void {
+                $classificationManagementService->addSite($command->classId, $command->site->value);
             });
             $bus->register(\Zieren\WYT\Application\Command\ChangeClassificationCommand::class, static function (\Zieren\WYT\Application\Command\ChangeClassificationCommand $command) use ($classificationManagementService): void {
                 $classificationManagementService->changeClassification($command->classificationId, $command->regex->value, $command->priority);

@@ -151,6 +151,7 @@ impl WindowEnumerator for FakeDesktop {
                 id: w.id,
                 title: w.title.clone(),
                 process: Self::name_of(&st, w.pid),
+                path: None,
             })
             .collect())
     }

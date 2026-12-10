@@ -1,2 +1,6 @@
 {# A small "?" that explains a setting on hover or keyboard focus (no script). #}
 {% macro tip(text) %}<span class="tip" tabindex="0" role="note" aria-label="{{ text }}" data-tip="{{ text }}">?</span>{% endmacro %}
+{# A program's file name. Pressing it pops up its full path and, for a browser, the page address.
+   `id` names the popup and must be unique on the page. The popup shares the class of the
+   "Sort or block" one, which also holds off the live refresh while it is open. #}
+{% macro program(process, path, url, id) %}{% if process %}{% if path or url %}<button type="button" class="program" popovertarget="{{ id }}">{{ process }}</button><span id="{{ id }}" popover class="sort-popover where-popover"><strong>{{ process }}</strong>{% if path %}<small>{{ t('Program path') }}</small><span class="where">{{ path }}</span>{% endif %}{% if url %}<small>{{ t('Page address') }}</small><span class="where">{{ url }}</span>{% endif %}</span>{% else %}<span class="program">{{ process }}</span>{% endif %}{% endif %}{% endmacro %}

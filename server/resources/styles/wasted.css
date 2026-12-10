@@ -1089,7 +1089,7 @@ input:not([type="checkbox"]):not([type="hidden"]) {
   min-height: 44px;
 }
 
-button[type="submit"]:not(.section-tab) {
+button[type="submit"]:not(.section-tab):not(.switch-button) {
   padding: 8px 14px;
   border: 1px solid var(--primary);
   border-radius: 7px;
@@ -1520,6 +1520,34 @@ label,
 .tip:hover::after,
 .tip:focus::after {
   opacity: 1;
+}
+
+/* A program name; pressing it pops up its path and page address. */
+.program {
+  margin-right: 6px;
+  white-space: nowrap;
+}
+button.program {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.where-popover > * {
+  display: block;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.where-popover > small {
+  margin-top: 10px;
+  opacity: 0.7;
 }
 
 /* The "how long" choice only applies to "Allow for a while": hide it for Block and Always allow. */
@@ -2131,6 +2159,29 @@ label,
   .pattern-row { grid-template-columns: 4rem minmax(0, 1fr) auto; }
   .pattern-row .icon-button { grid-column: 3; }
 }
+.app-group-card header .activity-edit { margin-left: auto; border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
+.activity-popover .pattern-list { margin-top: 12px; }
+/* Buttons inside a table row: small where there is a mouse; phones keep the full touch size. */
+.config-table .row-button.quiet { border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
+@media (min-width: 821px) {
+  .config-table input.row-button,
+  .config-table button.row-button { height: 30px; min-height: 30px; padding: 0 10px; font-size: 13px; }
+}
+/* The account's box sits in a table cell, whose alignment it must not take over. */
+.account-popover { text-align: left; white-space: normal; }
+/* The pattern builder under an activity's patterns. */
+.pattern-builder { margin: 4px 0 8px; }
+.pattern-builder > summary { cursor: pointer; font-size: 14px; }
+.builder-fields, .builder-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.builder-fields .builder-words { flex: 1 1 12rem; min-width: 0; }
+.builder-actions button { border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
+.preview-titles { max-height: 14rem; overflow-y: auto; margin: 6px 0; padding-left: 1.2rem; font-size: 13px; overflow-wrap: anywhere; }
+.builder-result.builder-error { color: #c0392b; }
+.pattern-row .pattern-error { grid-column: 1 / -1; color: #c0392b; overflow-wrap: anywhere; }
+.pattern-row .pattern-error[hidden] { display: none; }
+.pattern-row.site-row { grid-template-columns: minmax(0, 1fr) auto; }
+.pattern-row.site-row .icon-button { grid-column: 2; }
+.site-name { overflow-wrap: anywhere; }
 
 .switch-button.locked {
   cursor: not-allowed;

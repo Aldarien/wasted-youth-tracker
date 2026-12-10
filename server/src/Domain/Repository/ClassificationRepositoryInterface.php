@@ -12,7 +12,11 @@ interface ClassificationRepositoryInterface
 
     public function update(Classification $classification): void;
 
-    public function findBestMatch(string $title): ?Classification;
+    /** The rule that decides a window: its site's, else the best title pattern. */
+    public function findBestMatch(string $title, ?string $host = null): ?Classification;
+
+    /** The rule listing exactly this site, in whatever activity. */
+    public function findSite(string $host): ?Classification;
 
     /**
      * @return Classification[]

@@ -1,5 +1,5 @@
 {# One Windows account: map it to a child, mark it untracked, or send it back to "unassigned".
-   Expects `account` and `users`. Reused by the devices list and the dashboard card. #}
+   Expects `account` and `users`. Shown in the account's box on the devices list. #}
 <form method="post" class="inline-form account-actions">{{ csrf_field() }}
     <input type="hidden" name="accountId" value="{{ account.id }}">
     <select name="userId" aria-label="{{ t('Child for {name}', {name: account.name == '(name not reported yet)' ? t('(name not reported yet)') : account.name}) }}" required>

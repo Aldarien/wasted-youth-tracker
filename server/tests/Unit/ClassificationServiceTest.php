@@ -17,8 +17,8 @@ final class ClassificationServiceTest extends TestCase
         $classificationRepository = $this->createStub(ClassificationRepositoryInterface::class);
         $classificationRepository->method('findBestMatch')
             ->willReturnMap([
-                ['mail', new Classification(1, 10, 5, '/mail/i')],
-                ['game', new Classification(2, 20, 5, '/game/i')],
+                ['mail', null, new Classification(1, 10, 5, '/mail/i')],
+                ['game', 'play.example', new Classification(2, 20, 5, 'play.example', Classification::KIND_SITE)],
             ]);
 
         $mappingRepository = $this->createStub(ClassLimitMappingRepositoryInterface::class);
@@ -29,7 +29,7 @@ final class ClassificationServiceTest extends TestCase
             ]);
 
         $service = new ClassificationService($classificationRepository, $mappingRepository);
-        $results = $service->classify('u1', ['mail', 'game']);
+        $results = $service->classify('u1', ['mail', 'game'], [null, 'play.example']);
 
         $this->assertEquals([
             new ClassificationResult(10, [100, 101]),

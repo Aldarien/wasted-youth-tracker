@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.21
+
+- Window-title patterns are now matched by the app instead of the database: accented letters and ñ
+  ignore case like other letters, and a dot stands for one letter. A pattern is checked while you type.
+  A saved pattern that is no longer valid is pointed out on the Activities screen.
+- Activities have a pattern builder: choose how the window title must match, type the words, and see
+  which window titles of the last 30 days the pattern would catch before saving it.
+- Saving a window-title pattern that is not a valid regular expression now says so, instead of failing
+  with a server error.
+- The Devices screen is tidier: each PC's Windows accounts start folded away, an account is changed in a
+  box opened with Edit, and the buttons in the list are smaller (full size on phones).
+- The Activities screen is tidier: each card shows how many patterns and sites it has and its
+  "Counts against" switches; press Edit to change patterns and sites, rename or delete.
+- An activity can now list sites. A browser window on a listed site (or a subdomain of it) is counted
+  in that activity whatever its title says, ahead of every title pattern. Use it for school sites
+  instead of a pattern on the browser profile's name, which counts everything done in that profile.
+  "Reclassify activity from" re-sorts older history by site too. The PC client needs no update.
+- Fixed: the screen said lower priority numbers are checked first, but the higher number wins. The
+  text is corrected (your rules behave as before), and the "Browsers" template now gets a low number
+  so it no longer takes windows from other activities.
+- Fixed: the "Counts against" switches were drawn on a blue button background.
+- The window lists (recent windows, apps not sorted yet, sites today and a child's history) now show
+  the PC and the program. Press the program name to see its full path and, for a browser, the
+  address of the page.
+- What is collected grew: the server now stores each program's path and the full address of the pages
+  visited, search words included, for as long as it keeps the activity history. The path and address
+  need the new PC client; history recorded before this has neither.
+
 ## 0.1.20
 
 - New alerts, such as a child asking for more time, now appear by themselves, within about 15 seconds,

@@ -10,6 +10,7 @@ fn window(id: u64, title: &str) -> Window {
         ids: vec![id],
         process: "chrome.exe".into(),
         pid: None,
+        path: None,
     }
 }
 

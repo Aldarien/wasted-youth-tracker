@@ -64,6 +64,8 @@ fn typed_rx(body: &Value) -> Option<RxRequest> {
                     _ => return None,
                 },
                 process: str_of(w, "process")?.to_owned(),
+                path: None,
+                url: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;

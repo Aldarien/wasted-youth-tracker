@@ -37,10 +37,11 @@ class RxService
      *
      * @param string[] $titles
      * @param string[]|null[] $hostnames
+     * @param array<int, \Zieren\WYT\Domain\ValueObject\WindowSource> $sources by window, as $titles
      */
-    public function process(string $userId, string $lastError, array $titles, array $hostnames = [], ?int $deviceId = null): RxResult
+    public function process(string $userId, string $lastError, array $titles, array $hostnames = [], ?int $deviceId = null, array $sources = []): RxResult
     {
-        $classifications = $this->recordActivityService->execute($userId, $lastError, $titles, $hostnames, $deviceId);
+        $classifications = $this->recordActivityService->execute($userId, $lastError, $titles, $hostnames, $deviceId, $sources);
 
         return $this->snapshot($userId, $classifications);
     }

@@ -312,6 +312,7 @@ mod tests {
             ids: vec![1],
             process: "x.exe".into(),
             pid: None,
+            path: None,
         }
     }
 

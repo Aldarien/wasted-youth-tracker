@@ -190,6 +190,7 @@
                     <span class="feed-meta">
                         <span class="activity-class">{{ row.class == 'Default' ? t('Everything else') : row.class }}</span>
                         <span class="activity-duration">{{ t(row.duration) }}</span>
+                        {{ ui.program(row.process, row.path, row.url, 'where-recent-' ~ loop.index) }}
                         {% if row.device %}<span class="activity-device" title="{{ t('PC') }}">{{ row.device }}</span>{% endif %}
                     </span>
                     <button type="button" class="feed-sort" popovertarget="sort-{{ loop.index }}">{{ t('Sort or block') }}&hellip;</button>
@@ -209,7 +210,7 @@
                             <option value="{{ t('Social Media') }}" data-priority="10">{{ t('Social Media') }}</option>
                             <option value="{{ t('Homework') }}" data-priority="5">{{ t('Homework') }}</option>
                             <option value="{{ t('Video') }}" data-priority="10">{{ t('Video') }}</option>
-                            <option value="{{ t('Browsers') }}" data-priority="50">{{ t('Browsers') }}</option>
+                            <option value="{{ t('Browsers') }}" data-priority="1">{{ t('Browsers') }}</option>
                         </select>
                         <input type="text" name="className" placeholder="{{ t('Friendly group name') }}" aria-label="{{ t('Friendly group name') }}" required>
                         <input type="hidden" name="priority" value="10">
@@ -253,7 +254,7 @@
         <p class="help-text">{{ t('Windows that no activity matches, grouped by app (a browser with many tabs is one line). They fall into "Everything else". Create an activity for an app so it can be counted against a time limit: use <em>Sort or block</em> on a window above, or the <a href="/suggestions">rule suggestions</a>.')|raw }}</p>
         <table class="config-table">
             <thead>
-                <tr><th>{{ t('Child') }}</th><th>{{ t('App') }}</th><th>{{ t('Windows') }}</th><th>{{ t('Time') }}</th><th>{{ t('Last seen') }}</th></tr>
+                <tr><th>{{ t('Child') }}</th><th>{{ t('App') }}</th><th>{{ t('Windows') }}</th><th>{{ t('Program') }}</th><th>{{ t('PC') }}</th><th>{{ t('Time') }}</th><th>{{ t('Last seen') }}</th></tr>
             </thead>
             <tbody>
             {% for row in dashboard.unclassified %}
@@ -261,12 +262,14 @@
                     <td>{{ row.user }}</td>
                     <td><strong>{{ row.app }}</strong></td>
                     <td>{{ t(row.titles|length == 1 ? '{count} title, e.g. <code>{title}</code>' : '{count} titles, e.g. <code>{title}</code>', {count: row.titles|length, title: row.title|e})|raw }}</td>
+                    <td>{% set line = loop.index %}{% for p in row.programs %}{{ ui.program(p.process, p.path, p.url, 'where-app-' ~ line ~ '-' ~ loop.index) }}{% else %}&mdash;{% endfor %}</td>
+                    <td>{{ row.devices ? row.devices|join(', ') : '—' }}</td>
                     <td>{{ row.seconds // 60 }} min</td>
                     <td>{{ row.lastSeen }}</td>
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="5">{{ t('Nothing unsorted in the last 24 hours.') }}</td>
+                    <td colspan="7">{{ t('Nothing unsorted in the last 24 hours.') }}</td>
                 </tr>
             {% endfor %}
             </tbody>
@@ -275,13 +278,15 @@
         <p class="help-text">{{ t('Sites are only known when a browser window is active. To stop a site, press <strong>Block</strong>: it is added to that child\'s block list.')|raw }}</p>
         <table class="config-table">
             <thead>
-                <tr><th>{{ t('Child') }}</th><th>{{ t('Site') }}</th><th>{{ t('Time today') }}</th><th>{{ t('Last seen') }}</th><th></th></tr>
+                <tr><th>{{ t('Child') }}</th><th>{{ t('Site') }}</th><th>{{ t('Program') }}</th><th>{{ t('PC') }}</th><th>{{ t('Time today') }}</th><th>{{ t('Last seen') }}</th><th></th></tr>
             </thead>
             <tbody>
             {% for site in dashboard.perSite %}
                 <tr>
                     <td>{{ site.user }}</td>
                     <td><code>{{ site.site }}</code></td>
+                    <td>{% set line = loop.index %}{% for p in site.programs %}{{ ui.program(p.process, p.path, p.url, 'where-site-' ~ line ~ '-' ~ loop.index) }}{% else %}&mdash;{% endfor %}</td>
+                    <td>{{ site.devices ? site.devices|join(', ') : '—' }}</td>
                     <td>{% set minutes = (site.seconds / 60)|round(0, 'floor') %}{{ minutes < 1 ? t('less than 1 min') : minutes ~ ' min' }}</td>
                     <td>{{ site.lastSeen ? site.lastSeen|date('H:i') : '—' }}</td>
                     <td>
@@ -350,7 +355,7 @@
         <div class="workspace-panel" id="rules" hidden>
         <div class="panel-content">
         <header class="panel-header"><strong>{{ t('Activities') }}</strong><small>{{ t('Group window titles into buckets') }}</small></header>
-        <p class="help-text">{{ t('An <em>activity</em> is a bucket (e.g., <code>Games</code>). A <em>window-title pattern</em> is a regular expression that puts window titles into that bucket. Lower priority numbers are checked first; the "Everything else" activity catches everything else. Example pattern: <code>minecraft|steam|epic</code>. After adding an activity, assign it to a child\'s time limit so its activity counts against the limit.')|raw }}</p>
+        <p class="help-text">{{ t('An <em>activity</em> is a bucket (e.g., <code>Games</code>). It takes windows by <em>site</em> (for browsers) or by <em>window-title pattern</em>, a regular expression. A listed site wins over any pattern; between patterns, the higher number wins. The "Everything else" activity catches the rest. Example pattern: <code>minecraft|steam|epic</code>. After adding an activity, assign it to a child\'s time limit so its activity counts against the limit.')|raw }}</p>
         <h3>{{ t('Activities and their patterns') }}</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
@@ -365,40 +370,85 @@
                         <header>
                             <h4>{{ isDefault ? t('Everything else') : class.name }}</h4>
                             {% if not isDefault %}
-                                <details class="card-menu">
-                                    <summary>{{ t('Rename or delete') }}</summary>
-                                    <form method="post" class="form-inline">{{ csrf_field() }}
-                                        <input type="hidden" name="classId" value="{{ class.id }}">
-                                        <input type="text" name="className" value="{{ class.name }}" required aria-label="{{ t('Name of the activity') }}">
-                                        <input type="submit" name="renameClass" value="{{ t('Rename') }}">
-                                        <input type="submit" name="removeClass" value="{{ t('Delete') }}" class="quiet-danger"
-                                            onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');">
-                                    </form>
-                                </details>
+                                <button type="button" class="activity-edit" popovertarget="activity-{{ class.id }}">{{ t('Edit') }}</button>
                             {% endif %}
                         </header>
 
                         {% if isDefault %}
                             <p class="card-note">{{ t('Everything that no activity matches: programs and sites you have not sorted yet.') }}{{ ui.tip(t("This is not a list you fill in. Under Counts against, choose whether that unsorted use still uses up a time limit. Leave it on for the Total limit, which is the safe choice. Unsorted windows are listed under Apps not sorted yet on the Dashboard.")) }}</p>
                         {% else %}
+                            {% set rules = classifications[class.id] ?? [] %}
+                            {% set titleRules = rules|filter(r => r.kind == 'title') %}
+                            {% set siteRules = rules|filter(r => r.kind == 'site') %}
+                            {% if rules %}
+                                <p class="card-note">{{ t(titleRules|length == 1 ? '1 pattern' : '{n} patterns', {n: titleRules|length}) }} &middot; {{ t(siteRules|length == 1 ? '1 site' : '{n} sites', {n: siteRules|length}) }}</p>
+                            {% else %}
+                                <p class="card-note">{{ t('No patterns or sites yet, so nothing is counted as {name}.', {name: class.name}) }}</p>
+                            {% endif %}
+                            <div id="activity-{{ class.id }}" popover class="sort-popover activity-popover">
+                            <button type="button" class="sort-close" popovertarget="activity-{{ class.id }}" popovertargetaction="hide" aria-label="{{ t('Close') }}">&times;</button>
+                            <h4>{{ class.name }}</h4>
                             <div class="pattern-list">
-                                {% for classification in classifications[class.id] %}
-                                    <form method="post" class="pattern-row">{{ csrf_field() }}
+                                <span class="counts-title">{{ t('Window-title patterns') }}</span>
+                                {% for classification in titleRules %}
+                                    <form method="post" class="pattern-row" data-invalid="{{ t('That pattern is not valid') }}">{{ csrf_field() }}
                                         <input type="hidden" name="classificationId" value="{{ classification.id }}">
-                                        <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: lower numbers are checked first') }}">
+                                        <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                         <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="{{ t('Window-title pattern') }}">
                                         <input type="submit" name="changeClassification" value="{{ t('Save') }}">
-                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
+                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" formnovalidate aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
+                                        <small class="pattern-error" role="alert"{{ classification.isUsable ? ' hidden' : '' }}>{{ classification.isUsable ? '' : t('This pattern is not valid and catches nothing.') }}</small>
                                     </form>
                                 {% else %}
-                                    <p class="card-note">{{ t('No patterns yet, so nothing is counted as {name}.', {name: class.name}) }}</p>
+                                    <p class="card-note">{{ t('No patterns.') }}</p>
                                 {% endfor %}
-                                <form method="post" class="pattern-row pattern-add">{{ csrf_field() }}
+                                <form method="post" class="pattern-row pattern-add" data-invalid="{{ t('That pattern is not valid') }}">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
-                                    <input type="number" name="priority" required placeholder="1" aria-label="{{ t('Priority') }}" title="{{ t('Priority: lower numbers are checked first') }}">
+                                    <input type="number" name="priority" required placeholder="1" aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                     <input type="text" name="regex" required placeholder="{{ t('New pattern, e.g. minecraft|steam') }}" aria-label="{{ t('New window-title pattern') }}">
                                     <input type="submit" name="addClassification" value="{{ t('Add pattern') }}">
+                                    <small class="pattern-error" role="alert" hidden></small>
                                 </form>
+                                <details class="pattern-builder" id="builder-{{ class.id }}">
+                                    <summary>{{ t('Build or try a pattern') }}</summary>
+                                    <div class="builder-fields">
+                                        <select class="builder-mode" aria-label="{{ t('How the title must match') }}">
+                                            <option value="contains">{{ t('Title contains') }}</option>
+                                            <option value="starts">{{ t('Title starts with') }}</option>
+                                            <option value="ends">{{ t('Title ends with') }}</option>
+                                            <option value="exact">{{ t('Title is exactly') }}</option>
+                                        </select>
+                                        <input type="text" class="builder-words" placeholder="{{ t('Words, separated by commas') }}" aria-label="{{ t('Words, separated by commas') }}">
+                                    </div>
+                                    <label><input type="checkbox" class="builder-whole"> {{ t('Whole words only') }}</label>
+                                    <div class="builder-actions">
+                                        <button type="button" class="builder-build">{{ t('Build and preview') }}</button>
+                                        <button type="button" class="builder-preview">{{ t('Preview the pattern above') }}</button>
+                                    </div>
+                                    <div class="builder-result" aria-live="polite" data-failed="{{ t('The preview could not be loaded. Reload the page and try again.') }}"></div>
+                                </details>
+                                <span class="counts-title">{{ t('Sites') }}{{ ui.tip(t("A browser window on one of these sites, or on a subdomain of it, is counted here, whatever its title says. A site beats every title pattern.")) }}</span>
+                                {% for rule in siteRules %}
+                                    <form method="post" class="pattern-row site-row">{{ csrf_field() }}
+                                        <input type="hidden" name="classificationId" value="{{ rule.id }}">
+                                        <code class="site-name">{{ rule.regex }}</code>
+                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Remove the site {site}', {site: rule.regex}) }}" title="{{ t('Remove the site {site}', {site: rule.regex}) }}">
+                                    </form>
+                                {% endfor %}
+                                <form method="post" class="pattern-row pattern-add site-row">{{ csrf_field() }}
+                                    <input type="hidden" name="classId" value="{{ class.id }}">
+                                    <input type="text" name="site" required placeholder="{{ t('New site, e.g. classroom.google.com') }}" aria-label="{{ t('New site') }}">
+                                    <input type="submit" name="addSiteRule" value="{{ t('Add site') }}">
+                                </form>
+                            </div>
+                            <h5>{{ t('Rename or delete') }}</h5>
+                            <form method="post" class="form-inline">{{ csrf_field() }}
+                                <input type="hidden" name="classId" value="{{ class.id }}">
+                                <input type="text" name="className" value="{{ class.name }}" required aria-label="{{ t('Name of the activity') }}">
+                                <input type="submit" name="renameClass" value="{{ t('Rename') }}">
+                                <input type="submit" name="removeClass" value="{{ t('Delete') }}" class="quiet-danger"
+                                    onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');">
+                            </form>
                             </div>
                         {% endif %}
 

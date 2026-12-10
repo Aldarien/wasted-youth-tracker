@@ -287,6 +287,7 @@ mod tests {
                                 title,
                                 process,
                                 url: None,
+                                path: None,
                             })
                             .collect(),
                         foreground,
@@ -475,6 +476,7 @@ mod tests {
                 title: "t".into(),
                 process: "p.exe".into(),
                 url: None,
+                path: None,
             }],
             foreground: Some(1),
             truncated: false,
