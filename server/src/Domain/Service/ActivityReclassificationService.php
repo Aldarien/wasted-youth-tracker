@@ -17,11 +17,12 @@ class ActivityReclassificationService
 
     public function reclassify(DateTimeImmutable $fromTime): void
     {
-        foreach ($this->activityRepository->findTitlesAfter($fromTime) as $title) {
-            $classification = $this->classificationRepository->findBestMatch($title);
+        foreach ($this->activityRepository->findWindowsAfter($fromTime) as ['title' => $title, 'host' => $host]) {
+            $classification = $this->classificationRepository->findBestMatch($title, $host);
             if ($classification !== null) {
-                $this->activityRepository->updateClassForTitleAfter(
+                $this->activityRepository->updateClassForWindowAfter(
                     $title,
+                    $host,
                     $classification->classId,
                     $fromTime
                 );
@@ -31,15 +32,15 @@ class ActivityReclassificationService
 
     public function reclassifyForRemoval(int $classId): void
     {
-        // Its own patterns go first: otherwise a title that matches one of them stays in the class that is about
+        // Its own rules go first: otherwise a title that matches one of them stays in the class that is about
         // to be deleted, and the database refuses the delete because activity rows still point at it.
         foreach ($this->classificationRepository->findByClassId($classId) as $own) {
             $this->classificationRepository->delete($own->id);
         }
-        foreach ($this->activityRepository->findTitlesByClass($classId) as $title) {
-            $classification = $this->classificationRepository->findBestMatch($title);
+        foreach ($this->activityRepository->findWindowsByClass($classId) as ['title' => $title, 'host' => $host]) {
+            $classification = $this->classificationRepository->findBestMatch($title, $host);
             $newClassId = $classification->classId ?? Defaults::DEFAULT_CLASS_ID;
-            $this->activityRepository->updateClassForTitle($title, $classId, $newClassId);
+            $this->activityRepository->updateClassForWindow($title, $host, $classId, $newClassId);
         }
     }
 }

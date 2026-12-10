@@ -4,23 +4,25 @@ namespace Zieren\WYT\Domain\Repository;
 
 use DateTimeImmutable;
 
+/** History as it is sorted into activities: by window title and site ('' when no site is known). */
 interface ActivityReclassificationRepositoryInterface
 {
     /**
-     * @return string[]
+     * @return list<array{title: string, host: string}>
      */
-    public function findTitlesAfter(DateTimeImmutable $fromTime): array;
+    public function findWindowsAfter(DateTimeImmutable $fromTime): array;
 
     /**
-     * @return string[]
+     * @return list<array{title: string, host: string}>
      */
-    public function findTitlesByClass(int $classId): array;
+    public function findWindowsByClass(int $classId): array;
 
-    public function updateClassForTitleAfter(
+    public function updateClassForWindowAfter(
         string $title,
+        string $host,
         int $classId,
         DateTimeImmutable $fromTime
     ): void;
 
-    public function updateClassForTitle(string $title, int $fromClassId, int $toClassId): void;
+    public function updateClassForWindow(string $title, string $host, int $fromClassId, int $toClassId): void;
 }

@@ -82,7 +82,8 @@ final class AccessRule
         return preg_match('/^' . $mode . '_' . $kind . '_[0-9a-f]{8}$/', $key) === 1;
     }
 
-    private static function normalizeSite(string $input): string
+    /** The host (and path) a typed or pasted address stands for. */
+    public static function normalizeSite(string $input): string
     {
         $text = strtolower(trim($input));
         $text = preg_replace('#^[a-z][a-z0-9+.-]*://#', '', $text) ?? $text; // scheme

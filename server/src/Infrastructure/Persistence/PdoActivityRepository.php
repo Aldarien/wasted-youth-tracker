@@ -355,45 +355,58 @@ class PdoActivityRepository implements
         $this->connection->delete('activity', 'to_ts < %i', $before->getTimestamp());
     }
 
-    public function findTitlesAfter(DateTimeImmutable $fromTime): array
+    public function findWindowsAfter(DateTimeImmutable $fromTime): array
     {
-        $rows = $this->connection->query(
-            'SELECT DISTINCT title FROM activity WHERE title != "" AND to_ts > %i',
+        return self::windows($this->connection->query(
+            'SELECT DISTINCT title, COALESCE(hostname, "") AS host FROM activity WHERE title != "" AND to_ts > %i',
             $fromTime->getTimestamp()
-        );
-        return array_column($rows, 'title');
+        ));
     }
 
-    public function findTitlesByClass(int $classId): array
+    public function findWindowsByClass(int $classId): array
     {
-        $rows = $this->connection->query(
-            'SELECT DISTINCT title FROM activity WHERE class_id = %i',
+        return self::windows($this->connection->query(
+            'SELECT DISTINCT title, COALESCE(hostname, "") AS host FROM activity WHERE class_id = %i',
             $classId
-        );
-        return array_column($rows, 'title');
+        ));
     }
 
-    public function updateClassForTitleAfter(
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return list<array{title: string, host: string}>
+     */
+    private static function windows(array $rows): array
+    {
+        return array_values(array_map(
+            static fn (array $r): array => ['title' => (string) $r['title'], 'host' => (string) $r['host']],
+            $rows
+        ));
+    }
+
+    public function updateClassForWindowAfter(
         string $title,
+        string $host,
         int $classId,
         DateTimeImmutable $fromTime
     ): void {
         $this->connection->update(
             'activity',
             ['class_id' => $classId],
-            'title = %s AND to_ts > %i',
+            'title = %s AND COALESCE(hostname, "") = %s AND to_ts > %i',
             $title,
+            $host,
             $fromTime->getTimestamp()
         );
     }
 
-    public function updateClassForTitle(string $title, int $fromClassId, int $toClassId): void
+    public function updateClassForWindow(string $title, string $host, int $fromClassId, int $toClassId): void
     {
         $this->connection->update(
             'activity',
             ['class_id' => $toClassId],
-            'title = %s AND class_id = %i',
+            'title = %s AND COALESCE(hostname, "") = %s AND class_id = %i',
             $title,
+            $host,
             $fromClassId
         );
     }

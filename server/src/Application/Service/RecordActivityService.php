@@ -83,7 +83,7 @@ class RecordActivityService
             $isPseudo = true;
         } else {
             $isPseudo = false;
-            $classifications = $this->classificationService->classify($userId, $titles);
+            $classifications = $this->classificationService->classify($userId, $titles, $hostnames);
             foreach ($titles as $i => $title) {
                 if (!$title) {
                     $titles[$i] = '(no title)';

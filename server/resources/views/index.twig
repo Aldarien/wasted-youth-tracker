@@ -210,7 +210,7 @@
                             <option value="{{ t('Social Media') }}" data-priority="10">{{ t('Social Media') }}</option>
                             <option value="{{ t('Homework') }}" data-priority="5">{{ t('Homework') }}</option>
                             <option value="{{ t('Video') }}" data-priority="10">{{ t('Video') }}</option>
-                            <option value="{{ t('Browsers') }}" data-priority="50">{{ t('Browsers') }}</option>
+                            <option value="{{ t('Browsers') }}" data-priority="1">{{ t('Browsers') }}</option>
                         </select>
                         <input type="text" name="className" placeholder="{{ t('Friendly group name') }}" aria-label="{{ t('Friendly group name') }}" required>
                         <input type="hidden" name="priority" value="10">
@@ -355,7 +355,7 @@
         <div class="workspace-panel" id="rules" hidden>
         <div class="panel-content">
         <header class="panel-header"><strong>{{ t('Activities') }}</strong><small>{{ t('Group window titles into buckets') }}</small></header>
-        <p class="help-text">{{ t('An <em>activity</em> is a bucket (e.g., <code>Games</code>). A <em>window-title pattern</em> is a regular expression that puts window titles into that bucket. Lower priority numbers are checked first; the "Everything else" activity catches everything else. Example pattern: <code>minecraft|steam|epic</code>. After adding an activity, assign it to a child\'s time limit so its activity counts against the limit.')|raw }}</p>
+        <p class="help-text">{{ t('An <em>activity</em> is a bucket (e.g., <code>Games</code>). It takes windows by <em>site</em> (for browsers) or by <em>window-title pattern</em>, a regular expression. A listed site wins over any pattern; between patterns, the higher number wins. The "Everything else" activity catches the rest. Example pattern: <code>minecraft|steam|epic</code>. After adding an activity, assign it to a child\'s time limit so its activity counts against the limit.')|raw }}</p>
         <h3>{{ t('Activities and their patterns') }}</h3>
         {% if users %}
             <form method="post" class="inline-form">{{ csrf_field() }}
@@ -387,22 +387,38 @@
                             <p class="card-note">{{ t('Everything that no activity matches: programs and sites you have not sorted yet.') }}{{ ui.tip(t("This is not a list you fill in. Under Counts against, choose whether that unsorted use still uses up a time limit. Leave it on for the Total limit, which is the safe choice. Unsorted windows are listed under Apps not sorted yet on the Dashboard.")) }}</p>
                         {% else %}
                             <div class="pattern-list">
-                                {% for classification in classifications[class.id] %}
+                                {% set rules = classifications[class.id] ?? [] %}
+                                {% set titleRules = rules|filter(r => r.kind == 'title') %}
+                                {% set siteRules = rules|filter(r => r.kind == 'site') %}
+                                {% for classification in titleRules %}
                                     <form method="post" class="pattern-row">{{ csrf_field() }}
                                         <input type="hidden" name="classificationId" value="{{ classification.id }}">
-                                        <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: lower numbers are checked first') }}">
+                                        <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                         <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="{{ t('Window-title pattern') }}">
                                         <input type="submit" name="changeClassification" value="{{ t('Save') }}">
                                         <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
                                     </form>
                                 {% else %}
-                                    <p class="card-note">{{ t('No patterns yet, so nothing is counted as {name}.', {name: class.name}) }}</p>
+                                    {% if not siteRules %}<p class="card-note">{{ t('No patterns yet, so nothing is counted as {name}.', {name: class.name}) }}</p>{% endif %}
                                 {% endfor %}
                                 <form method="post" class="pattern-row pattern-add">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
-                                    <input type="number" name="priority" required placeholder="1" aria-label="{{ t('Priority') }}" title="{{ t('Priority: lower numbers are checked first') }}">
+                                    <input type="number" name="priority" required placeholder="1" aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                     <input type="text" name="regex" required placeholder="{{ t('New pattern, e.g. minecraft|steam') }}" aria-label="{{ t('New window-title pattern') }}">
                                     <input type="submit" name="addClassification" value="{{ t('Add pattern') }}">
+                                </form>
+                                <span class="counts-title">{{ t('Sites') }}{{ ui.tip(t("A browser window on one of these sites, or on a subdomain of it, is counted here, whatever its title says. A site beats every title pattern.")) }}</span>
+                                {% for rule in siteRules %}
+                                    <form method="post" class="pattern-row site-row">{{ csrf_field() }}
+                                        <input type="hidden" name="classificationId" value="{{ rule.id }}">
+                                        <code class="site-name">{{ rule.regex }}</code>
+                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Remove the site {site}', {site: rule.regex}) }}" title="{{ t('Remove the site {site}', {site: rule.regex}) }}">
+                                    </form>
+                                {% endfor %}
+                                <form method="post" class="pattern-row pattern-add site-row">{{ csrf_field() }}
+                                    <input type="hidden" name="classId" value="{{ class.id }}">
+                                    <input type="text" name="site" required placeholder="{{ t('New site, e.g. classroom.google.com') }}" aria-label="{{ t('New site') }}">
+                                    <input type="submit" name="addSiteRule" value="{{ t('Add site') }}">
                                 </form>
                             </div>
                         {% endif %}

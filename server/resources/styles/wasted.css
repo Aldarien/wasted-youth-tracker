@@ -1089,7 +1089,7 @@ input:not([type="checkbox"]):not([type="hidden"]) {
   min-height: 44px;
 }
 
-button[type="submit"]:not(.section-tab) {
+button[type="submit"]:not(.section-tab):not(.switch-button) {
   padding: 8px 14px;
   border: 1px solid var(--primary);
   border-radius: 7px;
@@ -2159,6 +2159,9 @@ button.program {
   .pattern-row { grid-template-columns: 4rem minmax(0, 1fr) auto; }
   .pattern-row .icon-button { grid-column: 3; }
 }
+.pattern-row.site-row { grid-template-columns: minmax(0, 1fr) auto; }
+.pattern-row.site-row .icon-button { grid-column: 2; }
+.site-name { overflow-wrap: anywhere; }
 
 .switch-button.locked {
   cursor: not-allowed;

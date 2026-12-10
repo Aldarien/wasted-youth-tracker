@@ -180,8 +180,8 @@ return [
     'No children added yet. Add one above so you can create time limits and activities for them.'
         => 'Todavía no agregas hijos. Agrega uno arriba para crearle límites de tiempo y actividades.',
     'Group window titles into buckets' => 'Agrupa los títulos de ventana en categorías',
-    'An <em>activity</em> is a bucket (e.g., <code>Games</code>). A <em>window-title pattern</em> is a regular expression that puts window titles into that bucket. Lower priority numbers are checked first; the "Everything else" activity catches everything else. Example pattern: <code>minecraft|steam|epic</code>. After adding an activity, assign it to a child\'s time limit so its activity counts against the limit.'
-        => 'Una <em>actividad</em> es una categoría (p. ej., <code>Juegos</code>). Un <em>patrón de título de ventana</em> es una expresión regular que pone los títulos en esa categoría. Los números de prioridad más bajos se revisan primero; la actividad "Todo lo demás" recibe el resto. Ejemplo de patrón: <code>minecraft|steam|epic</code>. Después de agregar una actividad, asígnala a un límite de tiempo de un hijo para que se descuente de él.',
+    'An <em>activity</em> is a bucket (e.g., <code>Games</code>). It takes windows by <em>site</em> (for browsers) or by <em>window-title pattern</em>, a regular expression. A listed site wins over any pattern; between patterns, the higher number wins. The "Everything else" activity catches the rest. Example pattern: <code>minecraft|steam|epic</code>. After adding an activity, assign it to a child\'s time limit so its activity counts against the limit.'
+        => 'Una <em>actividad</em> es un grupo (p. ej., <code>Juegos</code>). Recibe ventanas por <em>sitio</em> (en los navegadores) o por <em>patrón de título de ventana</em>, una expresión regular. Un sitio anotado gana a cualquier patrón; entre patrones gana el número mayor. La actividad "Todo lo demás" recoge el resto. Patrón de ejemplo: <code>minecraft|steam|epic</code>. Después de crear una actividad, asígnala a un límite de tiempo de un niño para que cuente en ese límite.',
     'Activities and their patterns' => 'Actividades y sus patrones',
     'New activity name' => 'Nombre de la nueva actividad',
     'An activity is a bucket such as Games. Add patterns to it, then choose which time limits it counts against.'
@@ -196,7 +196,7 @@ return [
     'This is not a list you fill in. Under Counts against, choose whether that unsorted use still uses up a time limit. Leave it on for the Total limit, which is the safe choice. Unsorted windows are listed under Apps not sorted yet on the Dashboard.'
         => 'Esta no es una lista que tengas que llenar. En Se descuenta de, elige si ese uso sin clasificar también gasta un límite de tiempo. Déjalo activado para el límite Total, que es la opción segura. Las ventanas sin clasificar aparecen en Apps aún sin clasificar, en el Panel.',
     'Priority' => 'Prioridad',
-    'Priority: lower numbers are checked first' => 'Prioridad: los números más bajos se revisan primero',
+    'Priority: when two patterns match, the higher number wins' => 'Prioridad: si dos patrones coinciden, gana el número mayor',
     'Window-title pattern' => 'Patrón de título de ventana',
     'Save' => 'Guardar',
     'Delete this pattern' => 'Eliminar este patrón',
@@ -623,4 +623,12 @@ return [
     'Install the new version on this PC by hand this once; later ones can be done from here.' => 'Instala esta vez la versión nueva a mano en este PC; las siguientes se pueden hacer desde aquí.',
     'There is no newer version for this PC.' => 'No hay una versión más nueva para este PC.',
     'This PC must be updated by hand once.' => 'Este PC se debe actualizar a mano una vez.',
+    'Sites' => 'Sitios',
+    'A browser window on one of these sites, or on a subdomain of it, is counted here, whatever its title says. A site beats every title pattern.' => 'Una ventana del navegador en uno de estos sitios, o en un subdominio suyo, se cuenta aquí, diga lo que diga su título. Un sitio gana a cualquier patrón de título.',
+    'Remove the site {site}' => 'Quitar el sitio {site}',
+    'New site, e.g. classroom.google.com' => 'Sitio nuevo, p. ej. classroom.google.com',
+    'New site' => 'Sitio nuevo',
+    'Add site' => 'Añadir sitio',
+    'Enter only the site, like classroom.google.com, with nothing after it.' => 'Escribe solo el sitio, como classroom.google.com, sin nada detrás.',
+    'That site is already listed under an activity.' => 'Ese sitio ya está anotado en una actividad.',
 ];
