@@ -372,6 +372,13 @@ check(wd.render(fetchu, raw_unit, split_vars) == b"[Container]\nEnvironmentFile=
 check(b"EnvironmentFile=-" not in wd.render(alerts, raw_unit, split_vars), "no unit line starts the path with a dash")
 # every listed file exists: the missing ones are created empty, create-only, and never overwritten
 real_entries = wd.parse_manifest((HERE / "manifest.json").read_text())
+# the private certificate authority drop-in: offered for the two jobs that connect out, never forced
+ca = [e for e in real_entries if e.dest.endswith("/ca.conf")]
+check(sorted(e.dest for e in ca) == ["${UNITS}/wyt-alerts.container.d/ca.conf", "${UNITS}/wyt-report.container.d/ca.conf"]
+      and all(e.optional and e.policy == "create-only" for e in ca), "the CA drop-in is optional and never overwritten")
+ca_lines = [ln for e in ca[:1] for ln in (HERE.parent / e.src).read_text().splitlines() if ln and not ln.startswith("#")]
+check(ca_lines == ["[Container]", "Volume=%E/wyt/internal-ca.pem:/etc/wyt/internal-ca.pem:ro,z",
+                   "Environment=SSL_CERT_FILE=/etc/wyt/internal-ca.pem"], "the drop-in mounts the certificate and points PHP at it")
 env_extra, env_contents = wd.env_entries(real_entries, split_vars)
 check(sorted(Path(e.dest).name for e in env_extra) == ["db.env", "email.env", "fetch-client.env", "ntfy.env"] and all(e.policy == "create-only" for e in env_extra),
       "the settings files the units list are created when missing (wyt.env has its own entry)")

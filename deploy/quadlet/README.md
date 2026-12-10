@@ -267,7 +267,37 @@ The base unit does not require the secret (it is optional), so a public topic ne
 `NTFY_URL`. `wyt-alerts` (every 10 minutes) publishes each new alert once; it sends at most 10
 messages per run (newest first) plus one "N more alerts" line, never alerts older than 24 h, and an
 unreachable ntfy server only logs a warning and is retried on the next run. Email and ntfy are
-independent. Test the settings with `podman exec <wyt-php container> php bin/test-notification.php`.
+independent. `podman exec <wyt-php container> php bin/test-notification.php` sends a test message, but
+only with what `wyt-php` itself has: it does not get the drop-ins of `wyt-alerts` (token, certificate
+authority) or a separate `ntfy.env`. What `wyt-alerts` did is in `journalctl --user -u wyt-alerts`.
+
+## A private certificate authority (optional)
+
+When your ntfy or mail server has a certificate from your own authority, the jobs fail with
+`certificate verify failed`: containers do not use the host's trusted certificates. Give them the
+authority's **root** certificate (PEM, not the intermediate, never the key; subject and issuer are the
+same in `openssl x509 -in file -noout -subject -issuer`), once:
+
+```sh
+cp your-root-ca.crt ~/.config/wyt/internal-ca.pem
+for u in wyt-alerts wyt-report; do
+  d=~/.config/containers/systemd/$u.container.d; mkdir -p "$d"; cp ca.conf.example "$d/ca.conf"
+done
+systemctl --user daemon-reload
+```
+
+Public certificates stay trusted. With `wyt-deploy`, select the two `ca.conf` entries (group `ca`)
+after the certificate is in place: a unit with the drop-in does not start without the file. To check
+the connection to ntfy the way the job makes it (use `ntfy.env` too when the settings are split):
+
+```sh
+podman run --rm --network wyt --env-file ~/.config/wyt/wyt.env \
+  -v ~/.config/wyt/internal-ca.pem:/etc/wyt/internal-ca.pem:ro,z -e SSL_CERT_FILE=/etc/wyt/internal-ca.pem \
+  ghcr.io/aldarien/wasted-youth-tracker:latest \
+  php -d display_errors=stderr -r 'echo file_get_contents(getenv("NTFY_URL")) === false ? "failed\n" : "reached\n";'
+```
+
+`reached`, or an HTTP 401/403 (the check sends no token), means the certificate is accepted.
 
 ## Behind Traefik
 
