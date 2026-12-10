@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A failed ntfy notification now logs the reason (name lookup, refused connection, certificate),
+  without the topic address or the token.
 - `wyt-fetch-client` now removes the installers of older versions from the client folder once the
   latest release has been fetched. Update `fetch-client.py` on the server with `wyt-deploy`.
 
