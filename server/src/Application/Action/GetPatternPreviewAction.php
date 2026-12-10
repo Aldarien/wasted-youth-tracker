@@ -9,6 +9,7 @@ use Slim\Views\Twig;
 use Zieren\WYT\Application\ValueObject\WindowTitlePattern;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Repository\WindowTitleSearchRepositoryInterface;
+use Zieren\WYT\Domain\Service\TitleMatcher;
 
 /**
  * GET /patterns/preview: the piece of an activity's box that shows what a pattern would catch.
@@ -35,20 +36,27 @@ final class GetPatternPreviewAction
             $pattern = isset($query['mode'])
                 ? WindowTitlePattern::fromWords($text('mode'), $text('words'), isset($query['whole']))
                 : new WindowTitlePattern($text('regex'));
-            $found = $this->titles->searchTitles(
-                $pattern->value,
-                $this->clock->now()->modify('-' . self::DAYS . ' days'),
-                self::LISTED
-            );
         } catch (InvalidArgumentException $e) {
             $response->getBody()->write($e->getMessage());
             return $response->withStatus(400)->withHeader('Content-Type', 'text/plain; charset=utf-8');
         }
 
+        $seen = $this->titles->titlesSince($this->clock->now()->modify('-' . self::DAYS . ' days'));
+        $caught = array_values(array_filter(
+            $seen,
+            static fn (string $title): bool => TitleMatcher::matches($pattern->value, $title)
+        ));
+
         return $this->view->render(
             $response->withHeader('Cache-Control', 'no-store'),
             'pattern-preview.twig',
-            ['pattern' => $pattern->value, 'days' => self::DAYS] + $found
+            [
+                'pattern' => $pattern->value,
+                'days' => self::DAYS,
+                'total' => count($seen),
+                'matched' => count($caught),
+                'titles' => array_slice($caught, 0, self::LISTED),
+            ]
         );
     }
 }

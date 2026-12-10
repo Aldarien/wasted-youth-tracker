@@ -633,6 +633,8 @@ return [
     'Matches {matched} of {total} window titles from the last {days} days.' => 'Coincide con {matched} de {total} títulos de ventana de los últimos {days} días.',
     'Only the {n} latest are listed.' => 'Solo se muestran los {n} más recientes.',
     'Build or try a pattern' => 'Crear o probar un patrón',
+    'That pattern is not valid' => 'Ese patrón no es válido',
+    'This pattern is not valid and catches nothing.' => 'Este patrón no es válido y no detecta nada.',
     'How the title must match' => 'Cómo debe coincidir el título',
     'Title contains' => 'El título contiene',
     'Title starts with' => 'El título empieza con',

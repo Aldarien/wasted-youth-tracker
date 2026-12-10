@@ -391,21 +391,23 @@
                             <div class="pattern-list">
                                 <span class="counts-title">{{ t('Window-title patterns') }}</span>
                                 {% for classification in titleRules %}
-                                    <form method="post" class="pattern-row">{{ csrf_field() }}
+                                    <form method="post" class="pattern-row" data-invalid="{{ t('That pattern is not valid') }}">{{ csrf_field() }}
                                         <input type="hidden" name="classificationId" value="{{ classification.id }}">
                                         <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                         <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="{{ t('Window-title pattern') }}">
                                         <input type="submit" name="changeClassification" value="{{ t('Save') }}">
-                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
+                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" formnovalidate aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
+                                        <small class="pattern-error" role="alert"{{ classification.isUsable ? ' hidden' : '' }}>{{ classification.isUsable ? '' : t('This pattern is not valid and catches nothing.') }}</small>
                                     </form>
                                 {% else %}
                                     <p class="card-note">{{ t('No patterns.') }}</p>
                                 {% endfor %}
-                                <form method="post" class="pattern-row pattern-add">{{ csrf_field() }}
+                                <form method="post" class="pattern-row pattern-add" data-invalid="{{ t('That pattern is not valid') }}">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
                                     <input type="number" name="priority" required placeholder="1" aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                     <input type="text" name="regex" required placeholder="{{ t('New pattern, e.g. minecraft|steam') }}" aria-label="{{ t('New window-title pattern') }}">
                                     <input type="submit" name="addClassification" value="{{ t('Add pattern') }}">
+                                    <small class="pattern-error" role="alert" hidden></small>
                                 </form>
                                 <details class="pattern-builder" id="builder-{{ class.id }}">
                                     <summary>{{ t('Build or try a pattern') }}</summary>

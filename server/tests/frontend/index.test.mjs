@@ -244,3 +244,54 @@ test('a typed pattern can be tried, and a refusal is shown as text', async () =>
   assert.equal(page.field.value, 'typed');
 });
 
+
+function patternFieldPage(status, body) {
+  const message = { hidden: true, textContent: '' };
+  const form = { dataset: { invalid: 'Not valid' }, querySelector: () => message };
+  const field = {
+    value: '*a', validity: '', listeners: {},
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+    setCustomValidity(text) { this.validity = text; },
+    closest: () => form,
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: (s) => (s === '.pattern-row input[name="regex"]' ? [field] : []),
+  };
+  const asked = [];
+  const timers = [];
+  const answer = { status, body };
+  const fetch = (url) => {
+    asked.push(url);
+    return Promise.resolve({ status: answer.status, redirected: false, text: () => Promise.resolve(answer.body) });
+  };
+  const context = {
+    document, fetch, URLSearchParams,
+    setTimeout: (fn) => timers.push(fn), clearTimeout: (id) => { timers[id - 1] = null; },
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  context.setup();
+  const type = async (value) => {
+    field.value = value;
+    field.listeners.input();
+    const due = timers.splice(0).filter(Boolean);
+    for (const timer of due) await timer();
+  };
+  return { field, message, asked, answer, type };
+}
+
+test('a pattern is checked while typing; an invalid one is explained and cannot be saved', async () => {
+  const page = patternFieldPage(400, 'nothing to repeat');
+  await page.type('*a');
+
+  assert.equal(page.asked[0], '/patterns/check?regex=*a');
+  assert.equal(page.field.validity, 'Not valid: nothing to repeat');
+  assert.equal(page.message.textContent, 'Not valid: nothing to repeat');
+  assert.equal(page.message.hidden, false);
+
+  page.answer.status = 204;
+  await page.type('a');
+  assert.equal(page.field.validity, '');
+  assert.equal(page.message.hidden, true);
+});

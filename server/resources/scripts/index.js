@@ -76,6 +76,7 @@ function setup() {
   setupActivityBoxes();
   setupAccountLists();
   setupPatternBuilders();
+  setupPatternChecks();
   setupAutoRefresh();
 }
 // Saving a pattern or a site reloads the page: the activity's box opens again where one was working.
@@ -156,6 +157,7 @@ function previewPattern(builder, query) {
         const found = result.querySelector("[data-pattern]");
         if (found) {
           field.value = found.dataset.pattern;
+          showPatternError(field, ""); // the app just ran it
         }
       });
     })
@@ -185,6 +187,58 @@ function setupPatternBuilders() {
         event.preventDefault();
         build();
       }
+    });
+  });
+}
+// A pattern is checked while it is typed, by the app that will run it. An invalid one is explained
+// under the field and the browser refuses to submit it; saving checks it again in any case.
+const CHECK_DELAY_MS = 300;
+function showPatternError(field, message) {
+  const note = field.closest("form") && field.closest("form").querySelector(".pattern-error");
+  if (field.setCustomValidity) {
+    field.setCustomValidity(message);
+  }
+  if (note) {
+    note.textContent = message;
+    note.hidden = message === "";
+  }
+}
+function checkPattern(field) {
+  const value = field.value;
+  if (value.trim() === "") {
+    showPatternError(field, ""); // "required" covers an empty field
+    return Promise.resolve();
+  }
+  return fetch("/patterns/check?" + new URLSearchParams({ regex: value }), { credentials: "same-origin", cache: "no-store" })
+    .then(function(response) {
+      if (response.redirected || (response.status !== 204 && response.status !== 400)) {
+        return null; // cannot tell now; saving will
+      }
+      return response.status === 204 ? "" : response.text();
+    })
+    .then(function(reason) {
+      if (field.value !== value) {
+        return; // typed further meanwhile
+      }
+      const form = field.closest("form");
+      showPatternError(field, reason ? form.dataset.invalid + ": " + reason : "");
+    })
+    .catch(function() {
+      showPatternError(field, "");
+    });
+}
+function setupPatternChecks() {
+  if (typeof document.querySelectorAll !== "function") {
+    return;
+  }
+  document.querySelectorAll('.pattern-row input[name="regex"]').forEach(function(field) {
+    let timer = null;
+    field.addEventListener("input", function() {
+      clearTimeout(timer);
+      if (field.setCustomValidity) {
+        field.setCustomValidity(""); // an old verdict is not about this text
+      }
+      timer = setTimeout(function() { return checkPattern(field); }, CHECK_DELAY_MS);
     });
   });
 }

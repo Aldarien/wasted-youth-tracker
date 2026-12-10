@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+- Window-title patterns are now matched by the app instead of the database: accented letters and ñ
+  ignore case like other letters, and a dot stands for one letter. A pattern is checked while you type.
+  A saved pattern that is no longer valid is pointed out on the Activities screen.
 - Activities have a pattern builder: choose how the window title must match, type the words, and see
-  which window titles of the last 30 days the pattern would catch before saving it. Accented letters
-  match in either case.
+  which window titles of the last 30 days the pattern would catch before saving it.
 - Saving a window-title pattern that is not a valid regular expression now says so, instead of failing
   with a server error.
 - The Devices screen is tidier: each PC's Windows accounts start folded away, an account is changed in a

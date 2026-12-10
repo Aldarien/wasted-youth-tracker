@@ -50,6 +50,7 @@ return static function (App $app) {
     )));
     // What a window-title pattern would catch, for the builder (read-only).
     $adminRoute($app->get('/patterns/preview', \Zieren\WYT\Application\Action\GetPatternPreviewAction::class));
+    $adminRoute($app->get('/patterns/check', \Zieren\WYT\Application\Action\GetPatternCheckAction::class));
     // P4-3 charts and CSV export, P4-5 rule suggestions (read-only pages; rules post to "/").
     $adminRoute($app->get('/charts', \Zieren\WYT\Application\Action\GetChartsAction::class));
     $adminRoute($app->get('/export/activity.csv', \Zieren\WYT\Application\Action\GetActivityExportAction::class));
