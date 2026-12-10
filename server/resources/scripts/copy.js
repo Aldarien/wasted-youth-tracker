@@ -33,7 +33,8 @@ function setupCopyButtons(doc, nav) {
     if (!target) {
       return;
     }
-    const label = button.textContent;
+    // The label may be an icon, so it is kept as markup, not text.
+    const label = button.innerHTML;
     const copied = button.getAttribute("data-copied") || "Copied";
     const failed = button.getAttribute("data-copy-failed") || "Select and copy by hand";
     button.hidden = false;
@@ -42,7 +43,7 @@ function setupCopyButtons(doc, nav) {
         function () { button.textContent = copied; },
         function () { button.textContent = failed; }
       );
-      setTimeout(function () { button.textContent = label; }, 2000);
+      setTimeout(function () { button.innerHTML = label; }, 2000);
     });
   });
 }

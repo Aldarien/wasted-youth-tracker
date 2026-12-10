@@ -1,3 +1,4 @@
+{% import 'macros.twig' as ui %}
 {# Windows accounts seen on one device. Expects `device` and `users`. #}
 {% if device.accounts %}
     <table class="config-table account-table">
@@ -10,7 +11,7 @@
                 <td>{{ account.lastSeenAt|date('Y-m-d H:i') }}</td>
                 <td>
                     {% set accountName = account.name == '(name not reported yet)' ? t('(name not reported yet)') : account.name %}
-                    <button type="button" class="row-button quiet" popovertarget="account-{{ account.id }}">{{ t('Edit') }}</button>
+                    <button type="button" class="row-button quiet icon-button" popovertarget="account-{{ account.id }}" aria-label="{{ t('Edit') }}" title="{{ t('Edit') }}">{{ ui.icon('edit') }}</button>
                     <div id="account-{{ account.id }}" popover class="sort-popover account-popover">
                         <button type="button" class="sort-close" popovertarget="account-{{ account.id }}" popovertargetaction="hide" aria-label="{{ t('Close') }}">&times;</button>
                         <h4>{{ t('Windows account') }}: {{ accountName }}</h4>
