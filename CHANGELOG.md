@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Saving a window-title pattern that is not a valid regular expression now says so, instead of failing
+  with a server error.
 - The Devices screen is tidier: each PC's Windows accounts start folded away, an account is changed in a
   box opened with Edit, and the buttons in the list are smaller (full size on phones).
 - The Activities screen is tidier: each card shows how many patterns and sites it has and its

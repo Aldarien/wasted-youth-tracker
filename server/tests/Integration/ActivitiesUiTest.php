@@ -104,4 +104,20 @@ final class ActivitiesUiTest extends WebTestCase
         }
         $this->fail('no card for ' . $name);
     }
+
+    public function testABrokenPatternIsRefusedWithAReason(): void
+    {
+        $parent = $this->createParent();
+        $app = $this->buildApp('session');
+        $this->session->login((int) $parent->id);
+        $classId = $app->getContainer()?->get(\Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface::class)
+            ->addClass('School');
+
+        $response = $this->request($app, 'POST', '/', [
+            'addClassification' => '1', 'classId' => (string) $classId, 'priority' => '1', 'regex' => '*alexia',
+        ]);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertStringContainsString('That pattern is not valid', (string) $response->getBody());
+    }
 }
