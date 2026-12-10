@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.21
 
 - Window-title patterns are now matched by the app instead of the database: accented letters and ñ
   ignore case like other letters, and a dot stands for one letter. A pattern is checked while you type.
