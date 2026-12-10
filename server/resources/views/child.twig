@@ -35,7 +35,7 @@
                 <form method="post" class="form-inline client-error">{{ csrf_field() }}
                     <span><strong>{{ t('Client error:') }}</strong> {{ status.unackedError }}</span>
                     <input type="hidden" name="userId" value="{{ child.id }}">
-                    <input type="submit" name="dismissClientError" value="{{ t('Dismiss') }}" aria-label="{{ t('Dismiss the error') }}">
+                    <button type="submit" class="icon-button" name="dismissClientError" value="1" aria-label="{{ t('Dismiss the error') }}" title="{{ t('Dismiss the error') }}">{{ ui.icon('close') }}</button>
                 </form>
             {% endif %}
             {% if status.budgets %}
@@ -145,7 +145,7 @@
                 <input type="hidden" name="userId" value="{{ child.id }}">
                 <label for="childName">{{ t('Name') }}{{ ui.tip(t("The name this child has here. Renaming keeps their history, limits, lists and Windows accounts. The Windows account names do not change.")) }}</label>
                 <input id="childName" type="text" name="newName" maxlength="32" required value="{{ child.id }}">
-                <input type="submit" name="renameUser" value="{{ t('Rename') }}" onclick="return submitWithUiState(this);">
+                <button type="submit" class="icon-button" name="renameUser" onclick="return submitWithUiState(this);" value="1" aria-label="{{ t('Rename') }}" title="{{ t('Rename') }}">{{ ui.icon('save') }}</button>
             </form>
             <h3>{{ t('Settings of {name}\'s PCs', {name: child.id|e})|raw }}</h3>
             <p class="help-text">{{ t('An empty field means the value for everyone applies.') }}</p>
@@ -158,6 +158,7 @@
         </div>
         </section>
         </main>
+        {% include 'app-footer.twig' %}
         <script src="/assets/js/index.js?v={{ assetVersion }}"></script>
     </body>
 </html>

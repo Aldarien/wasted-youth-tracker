@@ -128,6 +128,40 @@ final class PreferencesTest extends WebTestCase
         $this->assertStringContainsString('data-theme="auto"', $this->body('/', ['wyt_theme' => 'pink']));
     }
 
+    public function testTheLanguageIsADropdownInTheFooterOfEveryPage(): void
+    {
+        foreach (['/', '/children/kevin', '/alerts', '/report', '/charts', '/suggestions'] as $path) {
+            $html = $this->body($path);
+            $this->assertMatchesRegularExpression(
+                '~<footer class="app-footer">\s*<details class="language-menu">.*?href="\?set_lang=es".*?</details>\s*</footer>~s',
+                $html,
+                $path
+            );
+            $this->assertSame(1, substr_count($html, 'href="?set_lang=es"'), $path);
+        }
+    }
+
+    public function testTheThemeChoicesAreNamedIcons(): void
+    {
+        $html = $this->body('/', ['wyt_theme' => 'dark']);
+
+        foreach (['auto' => 'Auto', 'light' => 'Light', 'dark' => 'Dark'] as $value => $label) {
+            $this->assertMatchesRegularExpression(
+                '~<a href="\?set_theme=' . $value . '" aria-label="' . $label . '" title="' . $label . '"[^>]*>\s*<svg ~',
+                $html
+            );
+        }
+        $this->assertStringContainsString('title="Dark" aria-current="true"', $html);
+    }
+
+    public function testSignOutIsANamedIcon(): void
+    {
+        $this->assertMatchesRegularExpression(
+            '~<button type="submit" class="icon-button" aria-label="Sign out" title="Sign out"><svg ~',
+            $this->body('/')
+        );
+    }
+
     /** Some translated sentences are printed as HTML; the names put into them must not be. */
     public function testANameWithMarkupStaysText(): void
     {

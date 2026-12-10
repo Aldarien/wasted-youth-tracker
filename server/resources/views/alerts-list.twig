@@ -1,3 +1,4 @@
+{% import 'macros.twig' as ui %}
 {# The open alerts of /alerts. Expects `alerts`. What /alerts/live sends and the page shows. #}
                     {% if alerts %}
                         <table class="config-table">
@@ -18,7 +19,7 @@
                                         {% endif %}
                                         <form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="alertId" value="{{ alert.id }}">
-                                        <input type="submit" name="acknowledgeAlert" value="{{ alert.type.value == 'time_request' ? t('Say no') : t('Dismiss') }}"></form></td>
+                                        {% if alert.type.value == 'time_request' %}<input type="submit" name="acknowledgeAlert" value="{{ t('Say no') }}">{% else %}<button type="submit" class="icon-button" name="acknowledgeAlert" value="1" aria-label="{{ t('Dismiss') }}" title="{{ t('Dismiss') }}">{{ ui.icon('close') }}</button>{% endif %}</form></td>
                                 </tr>
                             {% endfor %}
                         </table>

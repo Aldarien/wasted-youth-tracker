@@ -1,3 +1,4 @@
+{% import 'macros.twig' as ui %}
 <!DOCTYPE html>
 <html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
@@ -14,21 +15,22 @@
             <section class="welcome-panel">
                 <h2>{{ t('Enrollment token') }}</h2>
                 <p>{{ t('<strong>Copy it now. It is shown only once</strong> and cannot be recovered; if you lose it, add the device again.')|raw }}</p>
-                <p><code id="enrollment-token" class="token-code">{{ token }}</code> <button type="button" class="copy-button" data-copy-target="enrollment-token" data-copied="{{ t('Copied') }}" data-copy-failed="{{ t('Select and copy by hand') }}" hidden>{{ t('Copy') }}</button></p>
+                <p><code id="enrollment-token" class="token-code">{{ token }}</code> <button type="button" class="copy-button icon-button" aria-label="{{ t('Copy') }}" title="{{ t('Copy') }}" data-copy-target="enrollment-token" data-copied="{{ t('Copied') }}" data-copy-failed="{{ t('Select and copy by hand') }}" hidden>{{ ui.icon('copy') }}</button></p>
                 <p class="help-text">{{ t('It works once and expires in {hours} hours.', {hours: ttlHours}) }}</p>
                 <h2>{{ t('Install on the child\'s PC')|raw }}</h2>
                 <p>{{ t('Run the Wasted Youth Tracker installer (<code>{file}</code>) as administrator and paste these two values when it asks. The installer needs an administrator: if double-clicking says so, use the PowerShell command below instead.', {file: msiFile|e})|raw }}</p>
-                <p>{{ t('Server address:') }} <code id="install-server" class="token-code">{{ serverUrl }}</code> <button type="button" class="copy-button" data-copy-target="install-server" data-copied="{{ t('Copied') }}" data-copy-failed="{{ t('Select and copy by hand') }}" hidden>{{ t('Copy') }}</button></p>
+                <p>{{ t('Server address:') }} <code id="install-server" class="token-code">{{ serverUrl }}</code> <button type="button" class="copy-button icon-button" aria-label="{{ t('Copy') }}" title="{{ t('Copy') }}" data-copy-target="install-server" data-copied="{{ t('Copied') }}" data-copy-failed="{{ t('Select and copy by hand') }}" hidden>{{ ui.icon('copy') }}</button></p>
                 <p>{{ t('Enrollment token: the code above.') }}</p>
                 <details>
                     <summary>{{ t('Installing without windows (administrator PowerShell)') }}</summary>
                     <p class="help-text">{{ t('Open PowerShell as administrator, go to the folder that holds <code>{file}</code> (for example <code>{command}</code>) and run this. It prints the exit code at the end: 0 means installed, anything else is explained in the log <code>{log}</code>.', {file: msiFile|e, command: 'cd $HOME\\Downloads', log: '%TEMP%\\wyt-install.log'})|raw }}</p>
-                    <p><code id="install-command">$p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$PWD\{{ msiFile }}`" /qn /l*v `"$env:TEMP\wyt-install.log`" SERVER={{ serverUrl }} ENROLL_TOKEN={{ token }}"; "exit code: $($p.ExitCode)"</code> <button type="button" class="copy-button" data-copy-target="install-command" data-copied="{{ t('Copied') }}" data-copy-failed="{{ t('Select and copy by hand') }}" hidden>{{ t('Copy') }}</button></p>
+                    <p><code id="install-command">$p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$PWD\{{ msiFile }}`" /qn /l*v `"$env:TEMP\wyt-install.log`" SERVER={{ serverUrl }} ENROLL_TOKEN={{ token }}"; "exit code: $($p.ExitCode)"</code> <button type="button" class="copy-button icon-button" aria-label="{{ t('Copy') }}" title="{{ t('Copy') }}" data-copy-target="install-command" data-copied="{{ t('Copied') }}" data-copy-failed="{{ t('Select and copy by hand') }}" hidden>{{ ui.icon('copy') }}</button></p>
                 </details>
                 <p class="help-text">{{ t('Afterwards the device appears on the dashboard within a minute; assign each Windows account on that PC to a child, or leave it untracked.') }}</p>
                 <p><a href="/">{{ t('Back to the dashboard') }}</a></p>
             </section>
         </main>
+        {% include 'app-footer.twig' %}
         <script src="/assets/js/copy.js?v={{ assetVersion }}"></script>
     </body>
 </html>

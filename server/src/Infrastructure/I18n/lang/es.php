@@ -6,7 +6,8 @@
 
 return [
     // Language and theme, header, sign-in and first-time setup
-    'Language and theme' => 'Idioma y tema',
+    'Language' => 'Idioma',
+    'Theme' => 'Tema',
     'Auto' => 'Automático',
     'Light' => 'Claro',
     'Dark' => 'Oscuro',

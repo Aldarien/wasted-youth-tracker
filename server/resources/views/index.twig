@@ -80,14 +80,14 @@
                         <li class="attention-error"><span>{{ t('<strong>{name}</strong> reported an error: <code>{error}</code>', {name: user.id|e, error: dashboard.children[user.id].unackedError|e})|raw }}</span>
                             <form method="post" class="form-inline">{{ csrf_field() }}
                                 <input type="hidden" name="userId" value="{{ user.id }}">
-                                <input type="submit" name="dismissClientError" value="{{ t('Dismiss') }}" aria-label="{{ t('Dismiss the error of {name}', {name: user.id}) }}">
+                                <button type="submit" class="icon-button" name="dismissClientError" value="1" aria-label="{{ t('Dismiss the error of {name}', {name: user.id}) }}" title="{{ t('Dismiss the error of {name}', {name: user.id}) }}">{{ ui.icon('close') }}</button>
                             </form></li>
                     {% endif %}
                     {% for budget in dashboard.children[user.id].budgets %}
                         {% if budget.locked %}
                             <li class="attention-locked attention-row" data-dismiss-key="{{ user.id }}|limit {{ budget.name }}">
                                 <span>{{ t('<strong>{name}</strong>\'s <em>{limit}</em> limit is locked.', {name: user.id|e, limit: budget.name|e})|raw }}</span>
-                                <button type="button" class="attention-dismiss" hidden aria-label="{{ t('Hide the locked {limit} limit of {name} for today', {limit: budget.name, name: user.id}) }}">{{ t('Dismiss') }}</button>
+                                <button type="button" class="attention-dismiss icon-button" hidden aria-label="{{ t('Hide the locked {limit} limit of {name} for today', {limit: budget.name, name: user.id}) }}" title="{{ t('Hide the locked {limit} limit of {name} for today', {limit: budget.name, name: user.id}) }}">{{ ui.icon('close') }}</button>
                             </li>
                         {% endif %}
                     {% endfor %}
@@ -95,7 +95,7 @@
                 {% for row in dashboard.unclassified|slice(0, 5) %}
                     <li class="attention-rule attention-row" data-dismiss-key="{{ row.user }}|{{ row.app }}">
                         <span>{{ t('<strong>{name}</strong> spent {minutes} min in <strong>{app}</strong>, which no activity covers yet', {name: row.user|e, minutes: row.seconds // 60, app: row.app|e})|raw }}</span>
-                        <button type="button" class="attention-dismiss" hidden aria-label="{{ t('Hide {app} for today', {app: row.app}) }}">{{ t('Dismiss') }}</button>
+                        <button type="button" class="attention-dismiss icon-button" hidden aria-label="{{ t('Hide {app} for today', {app: row.app}) }}" title="{{ t('Hide {app} for today', {app: row.app}) }}">{{ ui.icon('close') }}</button>
                     </li>
                 {% endfor %}
             </ul>
@@ -121,7 +121,7 @@
                         <form method="post" class="form-inline client-error">{{ csrf_field() }}
                             <span><strong>{{ t('Client error:') }}</strong> {{ dashboard.children[user.id].unackedError }}</span>
                             <input type="hidden" name="userId" value="{{ user.id }}">
-                            <input type="submit" name="dismissClientError" value="{{ t('Dismiss') }}" aria-label="{{ t('Dismiss the error of {name}', {name: user.id}) }}">
+                            <button type="submit" class="icon-button" name="dismissClientError" value="1" aria-label="{{ t('Dismiss the error of {name}', {name: user.id}) }}" title="{{ t('Dismiss the error of {name}', {name: user.id}) }}">{{ ui.icon('close') }}</button>
                         </form>
                     {% endif %}
                     {% if user.totalLimitId %}
@@ -339,8 +339,8 @@
                         <a class="button-link" href="/children/{{ user.id|url_encode }}">{{ t('Open page') }}</a>
                         <form method="post" class="form-inline">{{ csrf_field() }}
                             <input type="hidden" name="userId" value="{{ user.id }}">
-                            <input type="submit" name="removeUser" value="{{ t('Remove') }}"
-                                onclick="return submitWithUiState(this, '{{ t('Remove child {name} and all their data?', {name: user.id})|e('js') }}');">
+                            <button type="submit" class="icon-button danger" name="removeUser"
+                                onclick="return submitWithUiState(this, '{{ t('Remove child {name} and all their data?', {name: user.id})|e('js') }}');" value="1" aria-label="{{ t('Remove') }}" title="{{ t('Remove') }}">{{ ui.icon('trash') }}</button>
                         </form>
                     </div>
                 {% endfor %}
@@ -370,7 +370,7 @@
                         <header>
                             <h4>{{ isDefault ? t('Everything else') : class.name }}</h4>
                             {% if not isDefault %}
-                                <button type="button" class="activity-edit" popovertarget="activity-{{ class.id }}">{{ t('Edit') }}</button>
+                                <button type="button" class="activity-edit icon-button" popovertarget="activity-{{ class.id }}" aria-label="{{ t('Edit') }}" title="{{ t('Edit') }}">{{ ui.icon('edit') }}</button>
                             {% endif %}
                         </header>
 
@@ -395,8 +395,8 @@
                                         <input type="hidden" name="classificationId" value="{{ classification.id }}">
                                         <input type="number" name="priority" value="{{ classification.priority }}" required aria-label="{{ t('Priority') }}" title="{{ t('Priority: when two patterns match, the higher number wins') }}">
                                         <input type="text" name="regex" value="{{ classification.regex }}" required aria-label="{{ t('Window-title pattern') }}">
-                                        <input type="submit" name="changeClassification" value="{{ t('Save') }}">
-                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" formnovalidate aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
+                                        <button type="submit" class="icon-button" name="changeClassification" value="1" aria-label="{{ t('Save') }}" title="{{ t('Save') }}">{{ ui.icon('save') }}</button>
+                                        <button type="submit" class="icon-button danger" name="removeClassification" formnovalidate value="1" aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">{{ ui.icon('trash') }}</button>
                                         <small class="pattern-error" role="alert"{{ classification.isUsable ? ' hidden' : '' }}>{{ classification.isUsable ? '' : t('This pattern is not valid and catches nothing.') }}</small>
                                     </form>
                                 {% else %}
@@ -432,7 +432,7 @@
                                     <form method="post" class="pattern-row site-row">{{ csrf_field() }}
                                         <input type="hidden" name="classificationId" value="{{ rule.id }}">
                                         <code class="site-name">{{ rule.regex }}</code>
-                                        <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Remove the site {site}', {site: rule.regex}) }}" title="{{ t('Remove the site {site}', {site: rule.regex}) }}">
+                                        <button type="submit" class="icon-button danger" name="removeClassification" value="1" aria-label="{{ t('Remove the site {site}', {site: rule.regex}) }}" title="{{ t('Remove the site {site}', {site: rule.regex}) }}">{{ ui.icon('trash') }}</button>
                                     </form>
                                 {% endfor %}
                                 <form method="post" class="pattern-row pattern-add site-row">{{ csrf_field() }}
@@ -445,9 +445,9 @@
                             <form method="post" class="form-inline">{{ csrf_field() }}
                                 <input type="hidden" name="classId" value="{{ class.id }}">
                                 <input type="text" name="className" value="{{ class.name }}" required aria-label="{{ t('Name of the activity') }}">
-                                <input type="submit" name="renameClass" value="{{ t('Rename') }}">
-                                <input type="submit" name="removeClass" value="{{ t('Delete') }}" class="quiet-danger"
-                                    onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');">
+                                <button type="submit" class="icon-button" name="renameClass" value="1" aria-label="{{ t('Rename') }}" title="{{ t('Rename') }}">{{ ui.icon('save') }}</button>
+                                <button type="submit" class="icon-button danger" name="removeClass"
+                                    onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');" value="1" aria-label="{{ t('Delete') }}" title="{{ t('Delete') }}">{{ ui.icon('trash') }}</button>
                             </form>
                             </div>
                         {% endif %}
@@ -508,7 +508,7 @@
             {{ t('Keep activity and server logs for') }} {{ ui.tip(t("How long window history and server logs are kept. Older data is only deleted when you run the prune tool below.")) }}
             <input type="number" name="retentionDays" min="1" max="3650" placeholder="{{ t('forever') }}"
                 value="{{ retention ? retention.days : '' }}"> {{ t('days') }}
-            <input type="submit" value="{{ t('Save') }}" name="setRetention" />
+            <button type="submit" class="icon-button" name="setRetention" value="1" aria-label="{{ t('Save') }}" title="{{ t('Save') }}">{{ ui.icon('save') }}</button>
             <small>{{ t('Leave empty to keep everything. Saving the policy does not delete anything; use the prune tool below.') }}</small>
         </form>
         {% if retention is defined and retention is not null %}
@@ -572,6 +572,7 @@
             <a href="https://github.com/katzgrau/KLogger">KLogger</a> {{ t('by Kenny Katzgrau, MIT license.') }}
         </p>
         </main>
+        {% include 'app-footer.twig' %}
 
         <script src="/assets/js/index.js?v={{ assetVersion }}"></script>
     </body>

@@ -29,8 +29,8 @@
                             <select name="configValue" aria-label="{{ act.label }}">
                                 {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
                             </select>
-                            <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="{{ t('Save') }}"
-                                onclick="return submitWithUiState(this);">
+                            <button type="submit" class="icon-button" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="1" aria-label="{{ t('Save') }}" title="{{ t('Save') }}"
+                                onclick="return submitWithUiState(this);">{{ ui.icon('save') }}</button>
                         </form>
                     {% endfor %}
                 </div>
@@ -50,8 +50,8 @@
                                     <form method="post" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="accessScope" value="{{ scope.id }}">
                                         <input type="hidden" name="ruleKey" value="{{ entry.key }}">
-                                        <input type="submit" name="removeAccessRule" value="{{ t('Remove') }}"
-                                            aria-label="{{ t('Remove {name}', {name: entry.pattern}) }}" onclick="return submitWithUiState(this);">
+                                        <button type="submit" class="icon-button danger" name="removeAccessRule"
+                                            onclick="return submitWithUiState(this);" value="1" aria-label="{{ t('Remove {name}', {name: entry.pattern}) }}" title="{{ t('Remove {name}', {name: entry.pattern}) }}">{{ ui.icon('trash') }}</button>
                                     </form>
                                 </td>
                             </tr>

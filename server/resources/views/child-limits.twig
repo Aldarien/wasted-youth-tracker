@@ -20,9 +20,9 @@
                                         <strong class="budget-name">{{ limit.name }} ({{ t('Total') }})</strong>
                                     {% else %}
                                         <input type="text" name="limitName" value="{{ limit.name }}" required>
-                                        <input type="submit" name="renameLimit" value="{{ t('Rename') }}">
-                                        <input type="submit" name="removeLimit" value="{{ t('Delete') }}"
-                                            onclick="return submitWithUiState(this, '{{ t('Delete limit {name}?', {name: limit.name})|e('js') }}');">
+                                        <button type="submit" class="icon-button" name="renameLimit" value="1" aria-label="{{ t('Rename') }}" title="{{ t('Rename') }}">{{ ui.icon('save') }}</button>
+                                        <button type="submit" class="icon-button danger" name="removeLimit"
+                                            onclick="return submitWithUiState(this, '{{ t('Delete limit {name}?', {name: limit.name})|e('js') }}');" value="1" aria-label="{{ t('Delete') }}" title="{{ t('Delete') }}">{{ ui.icon('trash') }}</button>
                                     {% endif %}
                                 </form>
 
@@ -43,8 +43,8 @@
                                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                                     <input type="hidden" name="configKey" value="{{ key }}">
-                                                    <input type="submit" name="clearLimitConfig" value="{{ t('Delete') }}"
-                                                        onclick="return submitWithUiState(this, '{{ t('Delete setting {name}?', {name: key})|e('js') }}');">
+                                                    <button type="submit" class="icon-button danger" name="clearLimitConfig"
+                                                        onclick="return submitWithUiState(this, '{{ t('Delete setting {name}?', {name: key})|e('js') }}');" value="1" aria-label="{{ t('Delete') }}" title="{{ t('Delete') }}">{{ ui.icon('trash') }}</button>
                                                 </form>
                                             </td>
                                         </tr>

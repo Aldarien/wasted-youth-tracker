@@ -1,3 +1,4 @@
+{% import 'macros.twig' as ui %}
 <!DOCTYPE html>
 <html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
     <head>
@@ -20,12 +21,13 @@
                         <p><label><input type="checkbox" name="limitReached" value="1" {{ rules.limitReached ? 'checked' }}> {{ t('A daily time limit runs out (once per limit per day)') }}</label></p>
                         <p><label>{{ t('A PC that reported before is silent for') }} <input type="number" name="offlineMinutes" min="0" max="10080" value="{{ rules.offlineMinutes }}"> {{ t('minutes (0 = never)') }}</label></p>
                         <p><label>{{ t('A child spends') }} <input type="number" name="unclassifiedMinutes" min="0" max="1440" value="{{ rules.unclassifiedMinutes }}"> {{ t('minutes a day on windows no activity matches (0 = never)') }}</label></p>
-                        <p><input type="submit" name="saveAlertRules" value="{{ t('Save') }}"></p>
+                        <p><button type="submit" class="icon-button" name="saveAlertRules" value="1" aria-label="{{ t('Save') }}" title="{{ t('Save') }}">{{ ui.icon('save') }}</button></p>
                     </form>
                     <p class="help-text">{{ emailConfigured ? t('Alerts are also emailed (bin/evaluate-alerts.php).') : t('Email is not configured (see SMTP_* in .env.example); alerts show here only.') }}</p>
                 </div>
             </section>
         </main>
+        {% include 'app-footer.twig' %}
         <script src="/assets/js/toasts.js?v={{ assetVersion }}"></script>
     </body>
 </html>

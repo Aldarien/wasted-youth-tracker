@@ -45,7 +45,7 @@ final class DismissClientErrorTest extends WebTestCase
 
         $html = (string) $this->request($app, 'GET', '/')->getBody();
         $this->assertStringContainsString('limit is locked', $html);
-        $this->assertMatchesRegularExpression('#attention-locked attention-row" data-dismiss-key="kevin\|limit Total".*?class="attention-dismiss"#s', $html);
+        $this->assertMatchesRegularExpression('#attention-locked attention-row" data-dismiss-key="kevin\|limit Total".*?class="attention-dismiss #s', $html);
     }
 
     public function testAssetsCarryAVersionSoANewReleaseIsNotServedFromTheCache(): void
