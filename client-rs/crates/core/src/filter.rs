@@ -117,6 +117,8 @@ pub struct RawWindow {
     pub id: u64,
     pub title: String,
     pub process: String,
+    /// Full path of the program, when it could be read.
+    pub path: Option<String>,
 }
 
 /// All windows sharing one title: the unit limits match on; ids are the unit that is closed.
@@ -128,6 +130,8 @@ pub struct Window {
     pub process: String,
     /// Set for watched, windowless processes (CB-029, CB-031).
     pub pid: Option<u32>,
+    /// Program path of the first window seen for the title.
+    pub path: Option<String>,
 }
 
 /// Ignore set (case-insensitive process names) and watch map (name -> synthetic title).
@@ -218,6 +222,7 @@ impl ProcessFilter {
                 ids: Vec::new(),
                 process: w.process.clone(),
                 pid: None,
+                path: w.path.clone(),
             });
             if !entry.ids.contains(&w.id) {
                 entry.ids.push(w.id);
@@ -233,6 +238,7 @@ impl ProcessFilter {
                     ids: Vec::new(),
                     process: name.to_owned(),
                     pid: None,
+                    path: None,
                 })
                 .pid = Some(pid);
         }
@@ -260,6 +266,7 @@ mod tests {
             id,
             title: title.into(),
             process: process.into(),
+            path: None,
         }
     }
 
@@ -404,7 +411,8 @@ mod tests {
                 title: "Notepad".into(),
                 ids: vec![1],
                 process: "notepad.exe".into(),
-                pid: None
+                pid: None,
+                path: None,
             }]
         );
     }
@@ -461,7 +469,8 @@ mod tests {
                 title: "A".into(),
                 ids: vec![],
                 process: "a.exe".into(),
-                pid: Some(42)
+                pid: Some(42),
+                path: None,
             }]
         );
     }

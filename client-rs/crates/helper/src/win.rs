@@ -405,6 +405,7 @@ impl Observer for Win32Observer {
                     title: w.title,
                     process: w.process,
                     url,
+                    path: w.path,
                 }
             })
             .collect();

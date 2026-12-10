@@ -37,6 +37,8 @@ pub struct WindowInfo {
     pub id: u64,
     pub title: String,
     pub process: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// Text of the address bar when the window is a browser and the helper could read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,

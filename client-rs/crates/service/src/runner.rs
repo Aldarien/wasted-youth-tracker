@@ -973,6 +973,14 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
         (host, None)
     }
 
+    /// The address bar of a browser window, only when it holds an address: text still being
+    /// typed there is not sent.
+    fn page_of(&self, w: &Window) -> Option<String> {
+        let id = w.ids.first().copied()?;
+        let url = self.ui?.window_url(id)?;
+        host_from_url_text(&url).map(|_| url)
+    }
+
     /// Split a sample by the block and allow lists: `(all that count, those the time limits may
     /// close, blocked)`. The blocked windows are in neither of the first two.
     fn split_by_access(
@@ -1133,6 +1141,8 @@ impl<'a, T: Transport, C: Clock + Clone, N: NonceSource> Runner<'a, T, C, N> {
                     title: w.title.clone(),
                     hostname: self.site_of(w).0,
                     process: w.process.clone(),
+                    path: w.path.clone(),
+                    url: self.page_of(w),
                 })
                 .collect(),
         }

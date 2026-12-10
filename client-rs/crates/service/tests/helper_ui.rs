@@ -63,6 +63,7 @@ fn firefox() -> WindowInfo {
         title: "YouTube - Mozilla Firefox".into(),
         process: "firefox.exe".into(),
         url: Some("https://www.youtube.com/shorts/abc".into()),
+        path: Some(r"C:\Program Files\Mozilla Firefox\firefox.exe".into()),
     }
 }
 
@@ -127,6 +128,15 @@ fn rx_carries_the_os_verified_account_not_the_helpers_claim() {
     let body: Value = serde_json::from_slice(&rx.body).unwrap();
     assert_eq!(body["account"]["sid"], KID);
     assert_eq!(body["account"]["name"], "kid");
+    // The parent sees which program it was and which page.
+    assert_eq!(
+        body["windows"][0]["path"],
+        r"C:\Program Files\Mozilla Firefox\firefox.exe"
+    );
+    assert_eq!(
+        body["windows"][0]["url"],
+        "https://www.youtube.com/shorts/abc"
+    );
     let cfg = reqs
         .iter()
         .find(|q| q.path.starts_with("/v1/config"))
@@ -254,6 +264,7 @@ fn the_reported_windows_are_the_helpers_not_the_services_own_view() {
         title: "Minecraft".into(),
         process: "javaw.exe".into(),
         url: None,
+        path: None,
     }]);
     let d = desktop();
     let mut r = runner_for(
@@ -291,6 +302,29 @@ fn a_helper_that_dies_mid_request_means_nothing_to_enforce_this_round() {
     );
     // The service did not fall back to enumerating (or closing) windows itself.
     assert!(d.closed().is_empty());
+}
+
+#[test]
+fn text_being_typed_in_the_address_bar_is_not_sent() {
+    let clock = FakeClock::new(1_767_225_600);
+    let (hub, pipe) = hub(Some(1));
+    let kid = pipe.connect(os_identity(1, KID, "kid"));
+    kid.send(hello(1, KID, "kid"));
+    let mut window = firefox();
+    window.url = Some("something private".into());
+    kid.auto_list_windows(vec![window]);
+    let d = desktop();
+    let mut r = runner_for(
+        &clock,
+        &d,
+        &hub,
+        vec![ok(&config_json()), ok(&rx_json(1500))],
+    );
+    r.step();
+    let reqs = &r.api().transport().requests;
+    let rx = reqs.iter().find(|q| q.path == "/v1/rx").expect("an rx");
+    let body = String::from_utf8_lossy(&rx.body).into_owned();
+    assert!(!body.contains("something private"), "{body}");
 }
 
 /// A path rule needs the address the helper read: only the `shorts` part of the site is blocked.

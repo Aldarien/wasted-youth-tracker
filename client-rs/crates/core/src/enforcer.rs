@@ -334,6 +334,7 @@ mod tests {
             ids: vec![id],
             process: "x.exe".into(),
             pid: None,
+            path: None,
         }
     }
 
@@ -468,6 +469,7 @@ mod tests {
             ids: vec![],
             process: "spotify.exe".into(),
             pid: Some(77),
+            path: None,
         }];
         e.on_sample(&ws, &[limit(1, 0, &["Spotify"])]);
         clock.advance(40);
@@ -536,6 +538,7 @@ mod tests {
             ids: vec![],
             process: "a.exe".into(),
             pid: Some(5),
+            path: None,
         }];
         e.on_failure(&ws);
         clock.advance(61);
@@ -600,6 +603,7 @@ mod tests {
             ids: vec![],
             process: "a.exe".into(),
             pid: Some(9),
+            path: None,
         }];
         e.on_sample(&ws, &[limit(1, 0, &["A"])]);
         clock.advance(40);

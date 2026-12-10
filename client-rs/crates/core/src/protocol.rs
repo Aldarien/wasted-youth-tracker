@@ -115,6 +115,12 @@ pub struct RxWindow {
     pub title: String,
     pub hostname: Option<String>,
     pub process: String,
+    /// Full path of the program and, for a browser, the address of the page: shown to the
+    /// parent. Left out when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// `POST /v1/rx` request body.
@@ -360,11 +366,15 @@ mod tests {
                     title: "YouTube - Mozilla Firefox".into(),
                     hostname: Some("www.youtube.com".into()),
                     process: "firefox.exe".into(),
+                    path: None,
+                    url: None,
                 },
                 RxWindow {
                     title: "Notepad".into(),
                     hostname: None,
                     process: "notepad.exe".into(),
+                    path: None,
+                    url: None,
                 },
             ],
         };
@@ -386,6 +396,8 @@ mod tests {
                     title: "Notepad".into(),
                     hostname: None,
                     process: "notepad.exe".into(),
+                    path: None,
+                    url: None,
                 }],
             }],
         };
@@ -408,6 +420,8 @@ mod tests {
                 title: "YouTube - Mozilla Firefox".into(),
                 hostname: Some("www.youtube.com".into()),
                 process: "firefox.exe".into(),
+                path: None,
+                url: None,
             }],
         };
         assert_eq!(
@@ -494,6 +508,8 @@ mod tests {
             title: "Canción – Ñandú ✓".into(),
             hostname: None,
             process: "spotify.exe".into(),
+            path: None,
+            url: None,
         };
         let json = serde_json::to_string(&w).unwrap();
         assert!(json.contains("Canción – Ñandú ✓"));

@@ -129,6 +129,7 @@ mod tests {
             id: 7,
             title: "A".into(),
             process: "other.exe".into(),
+            path: None,
         };
         let sample = sample_with_watch(&f, &[win], &Fixed(vec![p(42, "a.exe")]), &[]).unwrap();
         assert_eq!(sample.len(), 1);
