@@ -73,7 +73,34 @@ function setup() {
   setupAttentionDismiss();
   setupRowLimits();
   setupRuleTemplates();
+  setupActivityBoxes();
   setupAutoRefresh();
+}
+// Saving a pattern or a site reloads the page: the activity's box opens again where one was working.
+const ACTIVITY_KEY = "wyt.activity";
+function setupActivityBoxes() {
+  if (typeof document.querySelectorAll !== "function") {
+    return;
+  }
+  let open = null;
+  try {
+    open = sessionStorage.getItem(ACTIVITY_KEY);
+    sessionStorage.removeItem(ACTIVITY_KEY);
+  } catch (e) {
+    // storage can be blocked; the box then stays closed after saving
+  }
+  document.querySelectorAll(".activity-popover").forEach(function(box) {
+    box.addEventListener("submit", function() {
+      try {
+        sessionStorage.setItem(ACTIVITY_KEY, box.id);
+      } catch (e) {
+        // as above
+      }
+    });
+    if (box.id === open) {
+      box.showPopover();
+    }
+  });
 }
 const TAB_KEY = "wyt.tab";
 // A child's page has tabs of its own, remembered apart from the console's.

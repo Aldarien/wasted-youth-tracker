@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Activities screen is tidier: each card shows how many patterns and sites it has and its
+  "Counts against" switches; press Edit to change patterns and sites, rename or delete.
 - An activity can now list sites. A browser window on a listed site (or a subdomain of it) is counted
   in that activity whatever its title says, ahead of every title pattern. Use it for school sites
   instead of a pattern on the browser profile's name, which counts everything done in that profile.

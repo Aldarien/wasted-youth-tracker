@@ -61,4 +61,47 @@ final class ActivitiesUiTest extends WebTestCase
         $this->assertSame($on, $count($html, 'removeMapping'), 'and off again');
         $this->assertMatchesRegularExpression('#name="addMapping" value="1" role="switch"\s+aria-checked="false"#', $html);
     }
+
+    public function testAnActivityIsEditedInABoxOfItsOwnAndTheSwitchesStayOnTheCard(): void
+    {
+        $parent = $this->createParent();
+        $app = $this->buildApp('session');
+        $this->session->login((int) $parent->id);
+        $app->getContainer()?->get(UserManagementServiceInterface::class)->addUser('kevin');
+        $this->request($app, 'POST', '/', ['addClass' => '1', 'className' => 'Games']);
+        $this->request($app, 'POST', '/', ['addClass' => '1', 'className' => 'Empty']);
+        $ids = [];
+        foreach ($app->getContainer()?->get(ClassRepositoryInterface::class)->findAll() as $class) {
+            $ids[$class->name] = $class->id;
+        }
+        $games = (string) $ids['Games'];
+        $this->request($app, 'POST', '/', ['addClassification' => '1', 'classId' => $games, 'priority' => '5', 'regex' => 'minecraft']);
+        $this->request($app, 'POST', '/', ['addSiteRule' => '1', 'classId' => $games, 'site' => 'roblox.com']);
+
+        $html = (string) $this->request($app, 'GET', '/')->getBody();
+
+        $card = $this->card($html, 'Games');
+        $this->assertStringContainsString('popovertarget="activity-' . $games . '">Edit</button>', $card);
+        $this->assertStringContainsString('1 pattern &middot; 1 site', $card);
+        $start = strpos($card, 'id="activity-' . $games . '" popover');
+        $this->assertNotFalse($start);
+        $box = substr($card, $start, strpos($card, 'class="counts-against"') - $start);
+        foreach (['value="minecraft"', 'roblox.com', 'name="addClassification"', 'name="addSiteRule"', 'name="renameClass"', 'name="removeClass"'] as $detail) {
+            $this->assertStringContainsString($detail, $box);
+            $this->assertStringNotContainsString($detail, substr($card, 0, $start), 'only in the box: ' . $detail);
+        }
+        $this->assertStringContainsString('role="switch"', substr($card, strpos($card, 'class="counts-against"')));
+        $this->assertStringContainsString('nothing is counted as Empty', $this->card($html, 'Empty'));
+        $this->assertStringNotContainsString('popovertarget', $this->card($html, 'Everything else'));
+    }
+
+    private function card(string $html, string $name): string
+    {
+        foreach (explode('<article class="app-group-card', $html) as $card) {
+            if (str_contains($card, '<h4>' . $name . '</h4>')) {
+                return substr($card, 0, (int) strpos($card, '</article>'));
+            }
+        }
+        $this->fail('no card for ' . $name);
+    }
 }
