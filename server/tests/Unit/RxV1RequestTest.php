@@ -5,6 +5,7 @@ namespace Zieren\WYT\Tests\Unit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zieren\WYT\Application\Action\V1\RxV1Request;
+use Zieren\WYT\Domain\ValueObject\WindowSource;
 
 final class RxV1RequestTest extends TestCase
 {
@@ -23,7 +24,26 @@ final class RxV1RequestTest extends TestCase
         $this->assertSame('kevin', $r->accountName);
         $this->assertSame(['YouTube', 'Notepad'], $r->titles);
         $this->assertSame(['www.youtube.com', null], $r->hostnames);
-        $this->assertSame(['firefox.exe', 'notepad.exe'], $r->processes);
+        $this->assertSame(['firefox.exe', 'notepad.exe'], array_map(static fn (WindowSource $s): ?string => $s->process, $r->sources));
+    }
+
+    public function testTheProgramPathAndPageAddressAreOptional(): void
+    {
+        $r = RxV1Request::parse(json_encode([
+            'account' => ['sid' => 'S-1', 'name' => 'kevin'],
+            'last_error' => '',
+            'windows' => [
+                ['title' => 'A', 'hostname' => 'a.com', 'process' => 'edge.exe', 'path' => 'C:\\Edge\\edge.exe', 'url' => 'a.com/x?q=1'],
+                ['title' => 'B', 'hostname' => null, 'process' => 'b.exe', 'path' => '', 'url' => str_repeat('u', 3000)],
+                ['title' => 'C', 'hostname' => null, 'process' => 'c.exe'],
+            ],
+        ]));
+
+        $this->assertInstanceOf(RxV1Request::class, $r);
+        $this->assertSame(['C:\\Edge\\edge.exe', null, null], array_map(static fn (WindowSource $s): ?string => $s->path, $r->sources));
+        $this->assertSame('a.com/x?q=1', $r->sources[0]->url);
+        $this->assertSame(2048, strlen((string) $r->sources[1]->url), 'cut to what is stored');
+        $this->assertNull($r->sources[2]->url);
     }
 
     public function testParsesBatchPayload(): void

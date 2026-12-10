@@ -116,7 +116,22 @@ pub(crate) fn process_image_name(pid: u32) -> Option<String> {
     image_name_of(&open_process(PROCESS_QUERY_LIMITED_INFORMATION, pid).ok()?)
 }
 
+/// Full path of a process's image, or `None` if it cannot be opened.
+fn process_image_path(pid: u32) -> Option<String> {
+    image_path_of(&open_process(PROCESS_QUERY_LIMITED_INFORMATION, pid).ok()?)
+}
+
 fn image_name_of(handle: &OwnedHandle) -> Option<String> {
+    base_name(&image_path_of(handle)?)
+}
+
+fn base_name(path: &str) -> Option<String> {
+    Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+}
+
+fn image_path_of(handle: &OwnedHandle) -> Option<String> {
     let mut buf = vec![0u16; 1024];
     let mut len = buf.len() as u32;
     // SAFETY: `buf`/`len` are valid for the call and `len` is the buffer capacity.
@@ -129,10 +144,7 @@ fn image_name_of(handle: &OwnedHandle) -> Option<String> {
         )
     }
     .ok()?;
-    let full = String::from_utf16_lossy(&buf[..len as usize]);
-    Path::new(&full)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
+    Some(String::from_utf16_lossy(&buf[..len as usize]))
 }
 
 impl WindowLookup for Win32Windows {
@@ -336,11 +348,13 @@ impl WindowEnumerator for Win32Windows {
             }
             let root = root_owner(hwnd);
             // CB-024/CB-027: title of the root owner, process of the original window.
-            let process = process_image_name(window_pid(hwnd)).unwrap_or_default();
+            let path = process_image_path(window_pid(hwnd));
+            let process = path.as_deref().and_then(base_name).unwrap_or_default();
             out.push(RawWindow {
                 id: id_from_hwnd(root),
                 title: window_title(root),
                 process,
+                path,
             });
         }
         Ok(out)

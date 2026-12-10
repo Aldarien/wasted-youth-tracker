@@ -184,6 +184,8 @@ impl QueuedSample {
                     64 + w.title.len()
                         + w.process.len()
                         + w.hostname.as_ref().map_or(0, String::len)
+                        + w.path.as_ref().map_or(0, String::len)
+                        + w.url.as_ref().map_or(0, String::len)
                 })
                 .sum::<usize>()
     }
@@ -438,6 +440,8 @@ mod tests {
                 title: title.into(),
                 hostname: None,
                 process: "x.exe".into(),
+                path: None,
+                url: None,
             }],
         }
     }

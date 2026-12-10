@@ -32,6 +32,9 @@ class PdoActivityRepository implements
             'title' => $record->title,
             'hostname' => $record->hostname,
             'device_id' => $record->deviceId,
+            'process' => $record->source?->process,
+            'path' => $record->source?->path,
+            'url' => $record->source?->url,
         ]]);
     }
 
@@ -48,6 +51,9 @@ class PdoActivityRepository implements
                 'title' => $record->title,
                 'hostname' => $record->hostname,
                 'device_id' => $record->deviceId,
+                'process' => $record->source?->process,
+                'path' => $record->source?->path,
+                'url' => $record->source?->url,
             ];
         }
         if ($data) {
@@ -191,7 +197,7 @@ class PdoActivityRepository implements
         $fromTs = $from->getTimestamp();
         $toTs = $to->getTimestamp();
         $rows = $this->connection->query('
-            SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device
+            SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device, process, path, url
             FROM activity
             JOIN classes ON class_id = classes.id
             LEFT JOIN devices ON devices.id = activity.device_id
@@ -218,6 +224,9 @@ class PdoActivityRepository implements
                 $row['title'],
                 $row['hostname'],
                 $row['device'],
+                $row['process'],
+                $row['path'],
+                $row['url'],
             ];
         }
         return $result;
@@ -315,7 +324,7 @@ class PdoActivityRepository implements
     public function queryNewestPage(string $userId, int $fromTs, int $toTs, int $limit, int $offset): array
     {
         $rows = $this->connection->query(
-            "SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device
+            "SELECT from_ts, to_ts, classes.name AS name, title, hostname, devices.name AS device, process, path, url
             FROM activity
             JOIN classes ON class_id = classes.id
             LEFT JOIN devices ON devices.id = activity.device_id
@@ -335,6 +344,9 @@ class PdoActivityRepository implements
             'title' => (string) $r['title'],
             'hostname' => $r['hostname'] === null ? null : (string) $r['hostname'],
             'device' => $r['device'] === null ? null : (string) $r['device'],
+            'process' => $r['process'] === null ? null : (string) $r['process'],
+            'path' => $r['path'] === null ? null : (string) $r['path'],
+            'url' => $r['url'] === null ? null : (string) $r['url'],
         ], $rows);
     }
 

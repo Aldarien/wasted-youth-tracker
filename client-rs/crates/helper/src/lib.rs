@@ -47,6 +47,7 @@ impl Observer for FakeDesktop {
                 title: w.title,
                 process: w.process,
                 url: None,
+                path: w.path,
             })
             .collect();
         let foreground = ForegroundSource::foreground(self)
@@ -61,7 +62,7 @@ impl Observer for FakeDesktop {
 
 const MAX_TITLE_CHARS: usize = 300;
 const MAX_PROCESS_CHARS: usize = 260;
-const MAX_URL_CHARS: usize = 400;
+const MAX_URL_CHARS: usize = 1000;
 
 /// The reply to `ListWindows`, cut down until it fits one frame (titles first, then the tail of
 /// the list; `truncated` says so). A busy desktop must never make the reply unsendable.
@@ -81,6 +82,7 @@ pub fn windows_reply(request: u64, snapshot: Snapshot) -> HelperMessage {
             title: cut(w.title, MAX_TITLE_CHARS),
             process: cut(w.process, MAX_PROCESS_CHARS),
             url: w.url.map(|u| cut(u, MAX_URL_CHARS)),
+            path: w.path.map(|p| cut(p, MAX_PROCESS_CHARS)),
         })
         .collect();
     let mut truncated = false;
@@ -579,6 +581,7 @@ mod tests {
             title: title.into(),
             process: "p.exe".into(),
             url: None,
+            path: None,
         }
     }
 

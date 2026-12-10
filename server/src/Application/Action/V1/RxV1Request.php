@@ -2,11 +2,13 @@
 
 namespace Zieren\WYT\Application\Action\V1;
 
+use Zieren\WYT\Domain\ValueObject\WindowSource;
+
 /**
  * Validated body of POST /v1/rx (docs/api/v1.md section 4.3).
  *
  * Two shapes: a single sample (`windows`, taken now) or an offline batch (`idempotency_key` plus
- * `samples`, each with its own client timestamp). In a batch, `titles`, `hostnames` and `processes`
+ * `samples`, each with its own client timestamp). In a batch, `titles`, `hostnames` and `sources`
  * are those of the last sample, which is the one the response `windows` mirror.
  */
 final class RxV1Request
@@ -20,7 +22,7 @@ final class RxV1Request
     /**
      * @param string[] $titles
      * @param (string|null)[] $hostnames
-     * @param string[] $processes
+     * @param list<WindowSource> $sources
      * @param RxSample[] $samples
      */
     private function __construct(
@@ -29,7 +31,7 @@ final class RxV1Request
         public readonly string $lastError,
         public readonly array $titles,
         public readonly array $hostnames,
-        public readonly array $processes,
+        public readonly array $sources,
         public readonly ?string $idempotencyKey = null,
         public readonly array $samples = []
     ) {
@@ -74,7 +76,7 @@ final class RxV1Request
         $samples = [];
         $titles = [];
         $hostnames = [];
-        $processes = [];
+        $sources = [];
 
         if ($isBatch) {
             $key = $data['idempotency_key'] ?? null;
@@ -101,10 +103,10 @@ final class RxV1Request
                     $samples[] = new RxSample(is_int($ts) ? $ts : 0, $parsed[0], $parsed[1], $parsed[2]);
                 }
                 $last = $samples[count($samples) - 1];
-                [$titles, $hostnames, $processes] = [$last->titles, $last->hostnames, $last->processes];
+                [$titles, $hostnames, $sources] = [$last->titles, $last->hostnames, $last->sources];
             }
         } else {
-            [$titles, $hostnames, $processes] = self::parseWindows($data['windows'] ?? null, 'windows', $errors);
+            [$titles, $hostnames, $sources] = self::parseWindows($data['windows'] ?? null, 'windows', $errors);
         }
 
         if ($errors) {
@@ -116,7 +118,7 @@ final class RxV1Request
             (string) $lastError,
             $titles,
             $hostnames,
-            $processes,
+            $sources,
             is_string($key) ? $key : null,
             $samples
         );
@@ -124,16 +126,16 @@ final class RxV1Request
 
     /**
      * @param string[] $errors appended to
-     * @return array{string[], (string|null)[], string[]}
+     * @return array{string[], (string|null)[], list<WindowSource>}
      */
     private static function parseWindows(mixed $windows, string $path, array &$errors): array
     {
         $titles = [];
         $hostnames = [];
-        $processes = [];
+        $sources = [];
         if (!is_array($windows) || !array_is_list($windows)) {
             $errors[] = $path;
-            return [$titles, $hostnames, $processes];
+            return [$titles, $hostnames, $sources];
         }
         foreach ($windows as $i => $window) {
             $title = is_array($window) ? ($window['title'] ?? null) : null;
@@ -148,10 +150,23 @@ final class RxV1Request
             if (!is_string($process) || $process === '') {
                 $errors[] = "{$path}[$i].process";
             }
+            // Newer clients also send the program's path and a browser's page address.
+            $programPath = is_array($window) ? ($window['path'] ?? null) : null;
+            $url = is_array($window) ? ($window['url'] ?? null) : null;
+            if ($programPath !== null && !is_string($programPath)) {
+                $errors[] = "{$path}[$i].path";
+            }
+            if ($url !== null && !is_string($url)) {
+                $errors[] = "{$path}[$i].url";
+            }
             $titles[] = is_string($title) ? $title : '';
             $hostnames[] = is_string($hostname) ? $hostname : null;
-            $processes[] = is_string($process) ? $process : '';
+            $sources[] = WindowSource::of(
+                is_string($process) ? $process : null,
+                is_string($programPath) ? $programPath : null,
+                is_string($url) ? $url : null
+            );
         }
-        return [$titles, $hostnames, $processes];
+        return [$titles, $hostnames, $sources];
     }
 }

@@ -237,6 +237,7 @@ fn helper(pipe: &FakePipeHandle, session: u32, sid: &str, name: &str) -> FakeCli
         title: "Super Game".into(),
         process: "game.exe".into(),
         url: None,
+        path: None,
     }]);
     c
 }

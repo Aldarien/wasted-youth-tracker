@@ -113,6 +113,9 @@ class DashboardQueryService
                     'title' => $row[3],
                     'site' => $row[4],
                     'device' => $row[5] ?? null,
+                    'process' => $row[6] ?? null,
+                    'path' => $row[7] ?? null,
+                    'url' => $row[8] ?? null,
                 ];
             }
 
@@ -127,8 +130,9 @@ class DashboardQueryService
                     continue;
                 }
                 if (!isset($perSiteByHostname[$hostname])) {
-                    $perSiteByHostname[$hostname] = ['seconds' => 0, 'lastSeen' => 0];
+                    $perSiteByHostname[$hostname] = ['seconds' => 0, 'lastSeen' => 0, 'devices' => [], 'programs' => []];
                 }
+                self::addSource($perSiteByHostname[$hostname], $row);
                 $perSiteByHostname[$hostname]['seconds'] += $end - $start;
                 $perSiteByHostname[$hostname]['lastSeen'] = max($perSiteByHostname[$hostname]['lastSeen'], $row[1]);
             }
@@ -138,18 +142,27 @@ class DashboardQueryService
                     'site' => $hostname,
                     'seconds' => $data['seconds'],
                     'lastSeen' => $data['lastSeen'],
+                    'devices' => $data['devices'],
+                    'programs' => $data['programs'],
                 ];
             }
 
             // Windows of one app (a browser with many tabs) are one line: grouped by the same
             // app name the rule suggestions use, the biggest first.
             $apps = [];
+            $rowsByTitle = [];
+            foreach ($rows as $row) {
+                $rowsByTitle[$row[3]][] = $row;
+            }
             foreach ($this->activityRepository->queryTopUnclassified($user->id, $from, $to, false, 50) as $row) {
                 $app = RuleSuggestionService::keyFor((string) $row[1]) ?? (string) $row[1];
                 $id = mb_strtolower($app);
-                $apps[$id] ??= ['user' => $user->id, 'app' => $app, 'seconds' => 0, 'title' => (string) $row[1], 'titles' => [], 'lastSeen' => $row[2]];
+                $apps[$id] ??= ['user' => $user->id, 'app' => $app, 'seconds' => 0, 'title' => (string) $row[1], 'titles' => [], 'lastSeen' => $row[2], 'devices' => [], 'programs' => []];
                 $apps[$id]['seconds'] += $row[0];
                 $apps[$id]['titles'][] = (string) $row[1];
+                foreach ($rowsByTitle[$row[1]] ?? [] as $seen) {
+                    self::addSource($apps[$id], $seen);
+                }
                 $apps[$id]['lastSeen'] = max($apps[$id]['lastSeen'], $row[2]);
             }
             uasort($apps, static fn (array $a, array $b): int => $b['seconds'] <=> $a['seconds']);
@@ -173,6 +186,25 @@ class DashboardQueryService
             $children,
             $perSite
         );
+    }
+
+    /**
+     * Adds the PC and the program of a title sequence row to a summary line. The rows come newest
+     * first, so each program keeps the path and page address it was last seen with.
+     *
+     * @param array<string, mixed> $line with the lists `devices` and `programs`
+     * @param array<int, mixed> $row
+     */
+    private static function addSource(array &$line, array $row): void
+    {
+        $device = $row[5] ?? null;
+        if ($device !== null && !in_array($device, $line['devices'], true)) {
+            $line['devices'][] = $device;
+        }
+        $process = $row[6] ?? null;
+        if ($process !== null) {
+            $line['programs'][$process] ??= ['process' => $process, 'path' => $row[7] ?? null, 'url' => $row[8] ?? null];
+        }
     }
 
     private function getUnackedError(User $user): string

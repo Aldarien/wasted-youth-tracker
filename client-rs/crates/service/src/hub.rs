@@ -464,6 +464,7 @@ impl<S: PipeServer> HelperUi for HelperHub<S> {
                                             id: w.id,
                                             title: w.title,
                                             process: w.process,
+                                            path: w.path,
                                         },
                                         w.url,
                                     )
@@ -1013,6 +1014,7 @@ mod tests {
             title: title.into(),
             process: "p.exe".into(),
             url: None,
+            path: None,
         }
     }
 
@@ -1021,6 +1023,7 @@ mod tests {
             id,
             title: title.into(),
             process: "p.exe".into(),
+            path: None,
         }
     }
 

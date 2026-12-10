@@ -46,6 +46,9 @@ class ActivityHistoryService
                 'title' => $row['title'],
                 'site' => $row['hostname'],
                 'device' => $row['device'],
+                'process' => $row['process'],
+                'path' => $row['path'],
+                'url' => $row['url'],
             ];
         }
         return ['page' => $page, 'hasOlder' => count($rows) > self::PER_PAGE, 'days' => $days];

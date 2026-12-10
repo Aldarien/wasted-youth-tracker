@@ -33,7 +33,7 @@ class ActivityHistoryServiceTest extends TestCase
     {
         $ts = $this->at($time)->getTimestamp();
         return ['from' => $ts, 'to' => $ts + $seconds, 'class' => 'Games', 'title' => $time,
-            'hostname' => null, 'device' => 'Study PC'];
+            'hostname' => null, 'device' => 'Study PC', 'process' => 'game.exe', 'path' => null, 'url' => null];
     }
 
     public function testRowsAreGroupedByDayInTheClocksZone(): void
@@ -49,6 +49,7 @@ class ActivityHistoryServiceTest extends TestCase
         $this->assertSame('23:30', $days['2026-03-09'][0]['time']);
         $this->assertSame('2 min', $days['2026-03-09'][0]['duration']);
         $this->assertSame('Study PC', $days['2026-03-09'][0]['device']);
+        $this->assertSame('game.exe', $days['2026-03-09'][0]['process']);
     }
 
     public function testNinetyDaysAreAskedFor(): void
