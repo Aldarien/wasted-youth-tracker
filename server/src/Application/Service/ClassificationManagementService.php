@@ -2,6 +2,7 @@
 
 namespace Zieren\WYT\Application\Service;
 
+use InvalidArgumentException;
 use Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface;
 use Zieren\WYT\Domain\Defaults;
 use Zieren\WYT\Domain\Entity\Classification;
@@ -21,6 +22,19 @@ class ClassificationManagementService implements ClassificationManagementService
         return $this->classificationRepository->save(new Classification(0, $classId, $priority, $regex));
     }
 
+    public function addSite(int $classId, string $host): int
+    {
+        if ($classId === Defaults::DEFAULT_CLASS_ID) {
+            throw new InvalidArgumentException('"Everything else" cannot list sites.');
+        }
+        if ($this->classificationRepository->findSite($host) !== null) {
+            throw new InvalidArgumentException('That site is already listed under an activity.');
+        }
+        return $this->classificationRepository->save(
+            new Classification(0, $classId, 0, $host, Classification::KIND_SITE)
+        );
+    }
+
     public function changeClassification(int $classificationId, string $regex, int $priority): void
     {
         if ($classificationId === Defaults::DEFAULT_CLASSIFICATION_ID) {
@@ -31,7 +45,7 @@ class ClassificationManagementService implements ClassificationManagementService
             throw new ClassificationNotFoundException('Classification not found');
         }
         $this->classificationRepository->update(
-            new Classification($classificationId, $classification->classId, $priority, $regex)
+            new Classification($classificationId, $classification->classId, $priority, $regex, $classification->kind)
         );
     }
 

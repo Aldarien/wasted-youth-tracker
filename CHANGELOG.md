@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- An activity can now list sites. A browser window on a listed site (or a subdomain of it) is counted
+  in that activity whatever its title says, ahead of every title pattern. Use it for school sites
+  instead of a pattern on the browser profile's name, which counts everything done in that profile.
+  "Reclassify activity from" re-sorts older history by site too. The PC client needs no update.
+- Fixed: the screen said lower priority numbers are checked first, but the higher number wins. The
+  text is corrected (your rules behave as before), and the "Browsers" template now gets a low number
+  so it no longer takes windows from other activities.
+- Fixed: the "Counts against" switches were drawn on a blue button background.
 - The window lists (recent windows, apps not sorted yet, sites today and a child's history) now show
   the PC and the program. Press the program name to see its full path and, for a browser, the
   address of the page.

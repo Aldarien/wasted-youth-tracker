@@ -8,6 +8,7 @@ use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Application\ValueObject\BudgetName;
 use Zieren\WYT\Application\ValueObject\ClassName;
 use Zieren\WYT\Application\ValueObject\Minutes;
+use Zieren\WYT\Application\ValueObject\SiteName;
 use Zieren\WYT\Application\ValueObject\SlotExpression;
 use Zieren\WYT\Application\ValueObject\WindowTitlePattern;
 
@@ -35,6 +36,12 @@ final class FormCommandFactory
                 $this->requiredInt($body, 'classId'),
                 $this->requiredInt($body, 'priority'),
                 new WindowTitlePattern($this->requiredString($body, 'regex'))
+            );
+        }
+        if (isset($body['addSiteRule'])) {
+            return new AddSiteRuleCommand(
+                $this->requiredInt($body, 'classId'),
+                new SiteName($this->requiredString($body, 'site'))
             );
         }
         if (isset($body['changeClassification'])) {

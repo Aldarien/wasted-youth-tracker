@@ -85,10 +85,17 @@ class DatabaseInitializer
             . 'class_id INT NOT NULL, '
             . 'priority INT NOT NULL, '
             . 're VARCHAR(1024) NOT NULL, '
+            . 'kind VARCHAR(8) NOT NULL DEFAULT \'title\', '
             . 'PRIMARY KEY (id), '
             . 'FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        if ($this->connection->queryFirstRow(
+            'SELECT 1 FROM information_schema.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'classification\' AND COLUMN_NAME = \'kind\''
+        ) === null) {
+            $this->connection->rawQuery("ALTER TABLE classification ADD COLUMN kind VARCHAR(8) NOT NULL DEFAULT 'title'");
+        }
         $this->connection->rawQuery(
             'CREATE TABLE IF NOT EXISTS limits ('
             . 'id INT NOT NULL AUTO_INCREMENT, '

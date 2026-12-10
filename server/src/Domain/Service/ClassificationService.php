@@ -17,13 +17,14 @@ class ClassificationService
 
     /**
      * @param string[] $titles
+     * @param array<int, string|null> $hosts by window, as $titles
      * @return ClassificationResult[]
      */
-    public function classify(string $userId, array $titles): array
+    public function classify(string $userId, array $titles, array $hosts = []): array
     {
         $results = [];
-        foreach ($titles as $title) {
-            $classification = $this->classificationRepository->findBestMatch($title);
+        foreach ($titles as $i => $title) {
+            $classification = $this->classificationRepository->findBestMatch($title, $hosts[$i] ?? null);
             if ($classification === null) {
                 throw new ClassificationNotFoundException("Failed to classify '$title' (default class missing?)");
             }
