@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `wyt-fetch-client` now removes the installers of older versions from the client folder once the
+  latest release has been fetched. Update `fetch-client.py` on the server with `wyt-deploy`.
+
 ## 0.1.21
 
 - Window-title patterns are now matched by the app instead of the database: accented letters and ñ
