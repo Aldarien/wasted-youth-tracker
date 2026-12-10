@@ -172,13 +172,23 @@ Invoke-Row 'SV-13' {
 Invoke-Row 'SV-14' {
     $t0 = Get-Date
     Stop-Service $script:Svc -ErrorAction Stop
-    Assert-That (Wait-ServiceState 'Stopped' 10) 'the service did not stop within 10 s'
+    $returned = ((Get-Date) - $t0).TotalSeconds
+    $stopped = Wait-ServiceState 'Stopped' 10
     $secs = ((Get-Date) - $t0).TotalSeconds
-    Assert-That ($secs -le 5) "stopping took $([int]$secs) s, expected a couple of seconds"
     $log = Read-Text (Join-Path $script:DataDir 'wyt-service.log')
+    # Later rows wipe the data folder, so keep this log now.
+    $keep = Join-Path (Split-Path -Parent $script:ResultsFile) 'service-logs'
+    New-Item -ItemType Directory -Force $keep | Out-Null
+    Set-Content -Path (Join-Path $keep 'sv14-wyt-service.log') -Value $log
+    # Start it again before judging: a slow stop must not fail the rows that need a running service.
+    try { Start-Service $script:Svc -ErrorAction Stop } catch { }
+    $running = Wait-ServiceState 'Running' 20
+    $tail = @($log -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 8) -join ' | '
+    $timing = "stop asked at $($t0.ToUniversalTime().ToString('HH:mm:ss'))Z, Stop-Service returned after $([int]$returned) s"
+    Assert-That $stopped "the service did not stop within 10 s ($timing; log ends: $tail)"
+    Assert-That ($secs -le 5) "stopping took $([int]$secs) s, expected a couple of seconds ($timing; log ends: $tail)"
     Assert-That ($log -match '(?i)stopped') 'the log does not say "stopped"'
-    Start-Service $script:Svc
-    Assert-That (Wait-ServiceState 'Running' 20) 'the service did not start again'
+    Assert-That $running 'the service did not start again'
     Assert-AdminsAndSystemOnly $script:DataDir
     "NOTE: stopped in $([int]$secs) s; ACL unchanged after the restart"
 }
