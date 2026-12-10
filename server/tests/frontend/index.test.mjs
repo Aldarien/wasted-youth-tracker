@@ -125,3 +125,38 @@ test('dismissing a second line keeps the first one hidden, and the card goes wit
   assert.equal(Object.keys(JSON.parse(store.get('wyt.dismissedAttention'))).length, 2);
   assert.equal(section.hidden, true);
 });
+
+function activityPage(saved) {
+  const store = new Map(saved ? [['wyt.activity', saved]] : []);
+  const box = {
+    id: 'activity-7', shown: 0, listeners: {},
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+    showPopover() { this.shown += 1; },
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: (s) => (s === '.activity-popover' ? [box] : []),
+  };
+  const sessionStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  const context = { document, sessionStorage };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  context.setup();
+  return { box, store };
+}
+
+test('saving in an activity box brings the box back after the page reloads, once', () => {
+  const first = activityPage();
+  assert.equal(first.box.shown, 0);
+  first.box.listeners.submit();
+  assert.equal(first.store.get('wyt.activity'), 'activity-7');
+
+  const reloaded = activityPage('activity-7');
+  assert.equal(reloaded.box.shown, 1);
+  assert.equal(reloaded.store.has('wyt.activity'), false);
+});
+

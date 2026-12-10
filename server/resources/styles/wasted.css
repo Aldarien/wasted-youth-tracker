@@ -2159,6 +2159,8 @@ button.program {
   .pattern-row { grid-template-columns: 4rem minmax(0, 1fr) auto; }
   .pattern-row .icon-button { grid-column: 3; }
 }
+.app-group-card header .activity-edit { margin-left: auto; border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
+.activity-popover .pattern-list { margin-top: 12px; }
 .pattern-row.site-row { grid-template-columns: minmax(0, 1fr) auto; }
 .pattern-row.site-row .icon-button { grid-column: 2; }
 .site-name { overflow-wrap: anywhere; }

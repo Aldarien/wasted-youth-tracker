@@ -370,26 +370,26 @@
                         <header>
                             <h4>{{ isDefault ? t('Everything else') : class.name }}</h4>
                             {% if not isDefault %}
-                                <details class="card-menu">
-                                    <summary>{{ t('Rename or delete') }}</summary>
-                                    <form method="post" class="form-inline">{{ csrf_field() }}
-                                        <input type="hidden" name="classId" value="{{ class.id }}">
-                                        <input type="text" name="className" value="{{ class.name }}" required aria-label="{{ t('Name of the activity') }}">
-                                        <input type="submit" name="renameClass" value="{{ t('Rename') }}">
-                                        <input type="submit" name="removeClass" value="{{ t('Delete') }}" class="quiet-danger"
-                                            onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');">
-                                    </form>
-                                </details>
+                                <button type="button" class="activity-edit" popovertarget="activity-{{ class.id }}">{{ t('Edit') }}</button>
                             {% endif %}
                         </header>
 
                         {% if isDefault %}
                             <p class="card-note">{{ t('Everything that no activity matches: programs and sites you have not sorted yet.') }}{{ ui.tip(t("This is not a list you fill in. Under Counts against, choose whether that unsorted use still uses up a time limit. Leave it on for the Total limit, which is the safe choice. Unsorted windows are listed under Apps not sorted yet on the Dashboard.")) }}</p>
                         {% else %}
+                            {% set rules = classifications[class.id] ?? [] %}
+                            {% set titleRules = rules|filter(r => r.kind == 'title') %}
+                            {% set siteRules = rules|filter(r => r.kind == 'site') %}
+                            {% if rules %}
+                                <p class="card-note">{{ t(titleRules|length == 1 ? '1 pattern' : '{n} patterns', {n: titleRules|length}) }} &middot; {{ t(siteRules|length == 1 ? '1 site' : '{n} sites', {n: siteRules|length}) }}</p>
+                            {% else %}
+                                <p class="card-note">{{ t('No patterns or sites yet, so nothing is counted as {name}.', {name: class.name}) }}</p>
+                            {% endif %}
+                            <div id="activity-{{ class.id }}" popover class="sort-popover activity-popover">
+                            <button type="button" class="sort-close" popovertarget="activity-{{ class.id }}" popovertargetaction="hide" aria-label="{{ t('Close') }}">&times;</button>
+                            <h4>{{ class.name }}</h4>
                             <div class="pattern-list">
-                                {% set rules = classifications[class.id] ?? [] %}
-                                {% set titleRules = rules|filter(r => r.kind == 'title') %}
-                                {% set siteRules = rules|filter(r => r.kind == 'site') %}
+                                <span class="counts-title">{{ t('Window-title patterns') }}</span>
                                 {% for classification in titleRules %}
                                     <form method="post" class="pattern-row">{{ csrf_field() }}
                                         <input type="hidden" name="classificationId" value="{{ classification.id }}">
@@ -399,7 +399,7 @@
                                         <input type="submit" name="removeClassification" value="&times;" class="icon-button" aria-label="{{ t('Delete this pattern') }}" title="{{ t('Delete this pattern') }}">
                                     </form>
                                 {% else %}
-                                    {% if not siteRules %}<p class="card-note">{{ t('No patterns yet, so nothing is counted as {name}.', {name: class.name}) }}</p>{% endif %}
+                                    <p class="card-note">{{ t('No patterns.') }}</p>
                                 {% endfor %}
                                 <form method="post" class="pattern-row pattern-add">{{ csrf_field() }}
                                     <input type="hidden" name="classId" value="{{ class.id }}">
@@ -420,6 +420,15 @@
                                     <input type="text" name="site" required placeholder="{{ t('New site, e.g. classroom.google.com') }}" aria-label="{{ t('New site') }}">
                                     <input type="submit" name="addSiteRule" value="{{ t('Add site') }}">
                                 </form>
+                            </div>
+                            <h5>{{ t('Rename or delete') }}</h5>
+                            <form method="post" class="form-inline">{{ csrf_field() }}
+                                <input type="hidden" name="classId" value="{{ class.id }}">
+                                <input type="text" name="className" value="{{ class.name }}" required aria-label="{{ t('Name of the activity') }}">
+                                <input type="submit" name="renameClass" value="{{ t('Rename') }}">
+                                <input type="submit" name="removeClass" value="{{ t('Delete') }}" class="quiet-danger"
+                                    onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');">
+                            </form>
                             </div>
                         {% endif %}
 
