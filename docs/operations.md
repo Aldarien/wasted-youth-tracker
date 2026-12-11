@@ -88,8 +88,7 @@ JSON request logs and php-fpm access/notice lines appear on `docker logs` (stder
 `/app` fails with "Read-only file system"; file logs land in the tmpfs `/tmp/logs`. The run found
 one deploy bug, fixed: nginx (uid 101) could not render its template into a root-owned
 `/etc/nginx/conf.d` tmpfs, so `wyt-web.container` now uses `Tmpfs=/etc/nginx/conf.d:mode=1777` (Docker accepts `uid=101,gid=101`, Podman 5 rejects it: `unknown mount option "uid=101"`).
-Known, unchanged: an unknown route such as `/login` (parent login not merged here) answers 500
-rather than 404.
+That run also saw an unknown route answer 500; it now answers 404.
 
 CI (`.github/workflows/docker-image.yml`) builds the production target on pull requests touching
 `server/**` or `deploy/**`, runs the checks above and `verify-prod-image.sh`; on `v*` tags it then
@@ -226,6 +225,22 @@ static files are copied out of the app image into a shared volume at start (`wyt
 the app version. Assets are not fingerprinted, so they are cached for 7 days rather than a year.
 `/health` and `/ready` are both passed to PHP (`/health` does not touch the database).
 
+## Parent access tokens
+
+Access tokens let a parent's own tools use the parent API ([`api/parent-v1.md`](api/parent-v1.md)).
+They need `AUTH_MODE=session`.
+
+Create and revoke them on **Access tokens** in the menu (`/tokens`). The page lists the tokens of
+every parent, with level, expiry and last use; any signed-in parent can revoke any of them. A new
+token is shown once.
+
+**Revoke any token that may have leaked** (pasted in a chat or a file that others can read, sent over
+plain `http://`, or stored on a lost device), then create a new one. A revoked token stops working at
+once.
+
+API clients must use `https://` addresses. If your reverse proxy adds basic or forward auth, let
+`/api/parent/` through without it: it would block the `Bearer` header.
+
 ## Windows client download
 
 `CLIENT_MSI_DIR` (empty = off) names a directory with the client installer. Parents see the newest
@@ -248,7 +263,7 @@ constant-time. The endpoint does not use the parent session (a scraper has none)
 
 | Metric | Type | Labels | Meaning |
 |--------|------|--------|---------|
-| `wyt_http_requests_total` | counter | `route_group`, `status_class` | requests per group (`index`, `devices`, `legacy_client`, `v1_enroll`, `v1_config`, `v1_rx`, `auth`, `admin`, `other`) and `2xx`..`5xx` |
+| `wyt_http_requests_total` | counter | `route_group`, `status_class` | requests per group (`index`, `devices`, `legacy_client`, `v1_enroll`, `v1_config`, `v1_rx`, `v1_client_package`, `parent_api`, `auth`, `admin`, `other`) and `2xx`..`5xx` |
 | `wyt_http_request_duration_seconds` | histogram | same | application time per request (buckets 5 ms to 10 s) |
 | `wyt_http_exceptions_total` | counter | none | requests that ended in an unhandled exception (counted as `5xx`) |
 | `wyt_db_errors_total` | counter | none | those exceptions whose cause is a PDO error |
