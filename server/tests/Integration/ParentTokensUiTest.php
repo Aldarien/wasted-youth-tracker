@@ -165,7 +165,9 @@ final class ParentTokensUiTest extends WebTestCase
     {
         $app = $this->buildApp('proxy');
 
-        $this->assertSame(404, $this->request($app, 'GET', '/tokens')->getStatusCode());
+        foreach ([['GET', '/tokens'], ['POST', '/tokens'], ['POST', '/tokens/1/revoke']] as [$method, $path]) {
+            $this->assertSame(404, $this->request($app, $method, $path)->getStatusCode(), "$method $path");
+        }
         $home = (string) $this->request($app, 'GET', '/')->getBody();
         $this->assertStringNotContainsString('Access tokens', $home);
         $this->assertStringNotContainsString('href="/tokens"', $home);
