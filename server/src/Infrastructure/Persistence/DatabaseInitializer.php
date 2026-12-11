@@ -10,7 +10,7 @@ class DatabaseInitializer
     public const TABLES = [
         'users', 'classes', 'activity', 'classification', 'limits', 'mappings', 'limit_config',
         'user_config', 'global_config', 'overrides', 'parents', 'parent_tokens', 'devices',
-        'enrollment_tokens', 'uninstall_codes', 'device_accounts', 'request_nonces', 'login_attempts',
+        'enrollment_tokens', 'uninstall_codes', 'device_accounts', 'request_nonces', 'rx_batches', 'login_attempts',
         'audit_log', 'sessions', 'alerts', 'metrics_http', 'metrics_events',
     ];
 
