@@ -14,14 +14,10 @@ final class GetTokenAction
     {
         $token = $request->getAttribute(RequireParentToken::TOKEN_ATTRIBUTE);
         assert($token instanceof ParentToken);
-        $response->getBody()->write(json_encode([
+        return JsonResponse::ok($response, [
             'name' => $token->name,
             'level' => $token->level->value,
             'expires_at' => $token->expiresAt,
-        ], JSON_THROW_ON_ERROR));
-        return $response
-            ->withHeader('Content-Type', 'application/json; charset=utf-8')
-            ->withHeader('Cache-Control', 'no-store')
-            ->withStatus(200);
+        ]);
     }
 }

@@ -15,7 +15,7 @@ final class FakeActivityQueryRepository implements ActivityQueryRepositoryInterf
     public array $timeSpentByTitle = [];
     /** @var array<string, array<int, array{0: int, 1: int, 2: string, 3: string, 4: ?string}>> */
     public array $titleSequence = [];
-    /** @var array<string, array<int, array{0: int, 1: string, 2: string}>> */
+    /** @var array<string, array<int, array{0: int, 1: string, 2: string, 3: int}>> */
     public array $topUnclassified = [];
 
     /** @var list<array{user: string, from: DateTimeImmutable, to: DateTimeImmutable}> */

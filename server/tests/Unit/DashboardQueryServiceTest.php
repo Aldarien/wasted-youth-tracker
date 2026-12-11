@@ -153,10 +153,10 @@ class DashboardQueryServiceTest extends TestCase
     public function testUnclassifiedWindowsAreGroupedByApp(): void
     {
         $this->activity->topUnclassified['a'] = [
-            [61, 'Wasted Youth Tracker - Admin — LibreWolf', '2026-12-02 17:35:20'],
-            [15, 'LibreWolf', '2026-12-02 17:34:49'],
-            [1867, 'asdf at DuckDuckGo — LibreWolf', '2026-12-02 17:28:34'],
-            [120, 'Notes - Editor Pro', '2026-12-02 17:00:00'],
+            [61, 'Wasted Youth Tracker - Admin — LibreWolf', '2026-12-02 17:35:20', $this->ts('17:35:20', '2026-12-02')],
+            [15, 'LibreWolf', '2026-12-02 17:34:49', $this->ts('17:34:49', '2026-12-02')],
+            [1867, 'asdf at DuckDuckGo — LibreWolf', '2026-12-02 17:28:34', $this->ts('17:28:34', '2026-12-02')],
+            [120, 'Notes - Editor Pro', '2026-12-02 17:00:00', $this->ts('17:00:00', '2026-12-02')],
         ];
 
         $rows = $this->service->getView([new User('a')])->unclassified;
@@ -167,6 +167,49 @@ class DashboardQueryServiceTest extends TestCase
         $this->assertCount(3, $rows[0]['titles']);
         $this->assertSame('2026-12-02 17:35:20', $rows[0]['lastSeen']);
         $this->assertSame('Editor Pro', $rows[1]['app']);
+    }
+
+    /** The API sends instants: the same "last seen" the pages print, as Unix seconds. */
+    public function testLastSeenIsAlsoGivenAsATimestamp(): void
+    {
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('America/Santiago');
+        try {
+            $this->setUp();
+            $this->activity->titleSequence['kid'] = [[$this->ts('09:05:00'), $this->ts('09:06:00'), 'Games', 'A', null]];
+            $this->activity->topUnclassified['kid'] = [[60, 'LibreWolf', '2026-03-10 09:06:00', $this->ts('09:06:00')]];
+
+            $view = $this->service->getView([new User('kid')]);
+
+            $this->assertSame($this->ts('09:06:00'), $view->children['kid']->lastSeenAt);
+            $this->assertSame($this->ts('09:06:00'), $view->unclassified[0]['lastSeenAt']);
+            $this->assertNull($this->service->getView([new User('other')])->children['other']->lastSeenAt);
+        } finally {
+            date_default_timezone_set($zone);
+        }
+    }
+
+    /** When daylight saving ends an hour repeats, so a local time string cannot say which instant it was. */
+    public function testUnclassifiedLastSeenAtIsTheRecordedInstantInTheRepeatedHour(): void
+    {
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('America/Santiago');
+        try {
+            $this->setUp();
+            $early = (new DateTimeImmutable('2026-04-05 02:50:00 UTC'))->getTimestamp(); // first 23:50
+            $late = (new DateTimeImmutable('2026-04-05 03:10:00 UTC'))->getTimestamp(); // second 23:10
+            $this->assertSame('23:50 23:10', date('H:i', $early) . ' ' . date('H:i', $late));
+            $this->activity->topUnclassified['kid'] = [
+                [60, 'A — LibreWolf', '2026-04-04 23:10:00', $late],
+                [60, 'B — LibreWolf', '2026-04-04 23:50:00', $early],
+            ];
+
+            $rows = $this->service->getView([new User('kid')])->unclassified;
+
+            $this->assertSame($late, $rows[0]['lastSeenAt']);
+        } finally {
+            date_default_timezone_set($zone);
+        }
     }
 
     /** P0-2.6: recent activity feed is capped at 50 rows per child and formatted for humans. */
@@ -222,6 +265,7 @@ class DashboardQueryServiceTest extends TestCase
     public function testABudgetOutsideItsTimeWindowSaysWhenItOpens(): void
     {
         $before = $this->budgetAt('2026-03-10 12:00:00', '17:00-19:00');
+        $this->assertSame(1, $before->limitId);
         $this->assertSame('17:00', $before->opensAt);
         $this->assertSame(0, $before->remainingSeconds);
 

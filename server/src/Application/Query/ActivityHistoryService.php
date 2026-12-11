@@ -40,6 +40,8 @@ class ActivityHistoryService
             $start = $now->setTimestamp($row['from']);
             $minutes = (int) round(($row['to'] - $row['from']) / 60);
             $days[$start->format('Y-m-d')][] = [
+                'from' => $row['from'],
+                'to' => $row['to'],
                 'time' => $start->format('H:i'),
                 'duration' => $minutes < 1 ? 'less than 1 min' : $minutes . ' min',
                 'class' => $row['class'],

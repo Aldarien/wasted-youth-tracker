@@ -14,7 +14,8 @@ final class ChildStatusView
         public readonly ?string $nowClass,
         public readonly ?string $nowSite,
         public readonly string $unackedError,
-        public readonly array $budgets
+        public readonly array $budgets,
+        public readonly ?int $lastSeenAt = null
     ) {
     }
 }

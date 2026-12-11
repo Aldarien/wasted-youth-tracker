@@ -150,6 +150,22 @@ class WastedBehaviorTest extends IntegrationTestCase
         $this->assertEqualsCanonicalizing($expected, $actual);
     }
 
+    public function testTopUnclassifiedGivesTheLastSeenAsTextAndAsATimestamp(): void
+    {
+        $fromTime = $this->clock->now();
+        $this->insertActivity('u1', ['window 1']);
+        $this->advanceTime(5);
+        $this->insertActivity('u1', ['window 1']);
+
+        $rows = $this->activityRepository
+            ->queryTopUnclassified('u1', $fromTime, $fromTime->modify('+1 day'), false, 10);
+
+        $this->assertSame(
+            [[5, 'window 1', $this->dateTimeString(), $this->clock->now()->getTimestamp()]],
+            $rows
+        );
+    }
+
     public function testTotalTimeSingleWindowWithLimits(): void
     {
         $limitId1 = $this->limitRepository->save(new Limit(0, 'u1', 'b1'));

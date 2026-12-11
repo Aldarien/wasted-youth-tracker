@@ -37,7 +37,8 @@ final class ApiError
         if ($details !== null) {
             $error['details'] = $details;
         }
-        $response->getBody()->write(json_encode(['error' => $error], JSON_THROW_ON_ERROR));
+        // A message can quote what the caller sent, which need not be valid UTF-8.
+        $response->getBody()->write(json_encode(['error' => $error], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
         return $response
             ->withHeader('Content-Type', 'application/json; charset=utf-8')
             ->withStatus($status);

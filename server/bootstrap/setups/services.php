@@ -798,15 +798,7 @@ return [
             ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
             ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
             ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class))
-            ->constructorParameter('devices', get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class))
-            ->constructorParameter(
-                'uninstallCodes',
-                get(\Zieren\WYT\Domain\Repository\UninstallCodeRepositoryInterface::class)
-            )
-            ->constructorParameter(
-                'deviceAccounts',
-                get(\Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface::class)
-            )
+            ->constructorParameter('deviceList', get(\Zieren\WYT\Application\Query\DeviceListQuery::class))
             ->constructorParameter('clientPackages', get(\Zieren\WYT\Application\Service\ClientPackageService::class)),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
@@ -882,6 +874,9 @@ return [
                 get(\Zieren\WYT\Domain\Security\PasswordHasherInterface::class),
                 get(\Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class)
             ),
+
+    \Zieren\WYT\Application\Api\ParentApi::class =>
+        get(\Zieren\WYT\Application\Api\LocalParentApi::class),
 
     \Zieren\WYT\Application\Command\FormCommandFactory::class =>
         create(\Zieren\WYT\Application\Command\FormCommandFactory::class),

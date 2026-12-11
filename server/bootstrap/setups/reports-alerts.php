@@ -140,4 +140,11 @@ return [
             $c->get(\Zieren\WYT\Application\Service\AlertEvaluator::class),
             $c->get('mail.settings') !== null
         ),
+
+    \Zieren\WYT\Application\Api\Read\AlertsReader::class => static fn (\Psr\Container\ContainerInterface $c) =>
+        new \Zieren\WYT\Application\Api\Read\AlertsReader(
+            $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
+            $c->get(\Zieren\WYT\Application\Service\AlertEvaluator::class),
+            $c->get('mail.settings') !== null
+        ),
 ];

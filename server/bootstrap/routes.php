@@ -85,6 +85,20 @@ return static function (App $app) {
     if ($sessionAuth) {
         $app->group('/api/parent/v1', static function (RouteCollectorProxy $api) {
             $api->get('/token', \Zieren\WYT\Application\Action\Api\GetTokenAction::class);
+            $api->get('/overview', \Zieren\WYT\Application\Action\Api\GetOverviewAction::class);
+            $api->get('/children/{id}', \Zieren\WYT\Application\Action\Api\GetChildAction::class);
+            $api->get('/activity', \Zieren\WYT\Application\Action\Api\GetActivityAction::class);
+            $api->get('/activities', \Zieren\WYT\Application\Action\Api\GetActivitiesAction::class);
+            $api->get('/settings', \Zieren\WYT\Application\Action\Api\GetSettingsAction::class);
+            $api->get('/devices', \Zieren\WYT\Application\Action\Api\GetDevicesAction::class);
+            $api->get('/alerts', \Zieren\WYT\Application\Action\Api\GetAlertsAction::class);
+            $api->get('/trends', \Zieren\WYT\Application\Action\Api\GetTrendsAction::class);
+            $api->get('/report', \Zieren\WYT\Application\Action\Api\GetReportAction::class);
+            $api->get('/suggestions', \Zieren\WYT\Application\Action\Api\GetSuggestionsAction::class);
+            $api->get('/audit', \Zieren\WYT\Application\Action\Api\GetAuditAction::class);
+            $api->get('/patterns/preview', \Zieren\WYT\Application\Action\Api\GetPatternPreviewAction::class);
+            $api->get('/patterns/check', \Zieren\WYT\Application\Action\Api\GetPatternCheckAction::class);
+            $api->get('/export/activity.csv', \Zieren\WYT\Application\Action\Api\GetActivityExportAction::class);
         })->add(RequireParentToken::class);
     }
 

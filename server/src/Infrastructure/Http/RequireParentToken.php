@@ -37,8 +37,7 @@ final class RequireParentToken implements MiddlewareInterface
         if ($token === null) {
             // One answer for every cause, so a caller learns nothing about a token it cannot use.
             return ApiError::response(new Response(), 401, 'unauthorized', 'A valid access token is required.')
-                ->withHeader('WWW-Authenticate', 'Bearer realm="parent-api"')
-                ->withHeader('Cache-Control', 'no-store');
+                ->withHeader('WWW-Authenticate', 'Bearer realm="parent-api"');
         }
         $this->identity->set($token);
         return $handler->handle($request->withAttribute(self::TOKEN_ATTRIBUTE, $token));
