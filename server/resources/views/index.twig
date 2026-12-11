@@ -539,7 +539,7 @@
             <thead><tr><th>{{ t('When') }}</th><th>{{ t('Parent') }}</th><th>{{ t('Action') }}</th><th>{{ t('Subject') }}</th></tr></thead>
             <tbody>
             {% for entry in auditEntries %}
-                <tr title="{{ entry.detail }}"><td>{{ entry.createdAt|date('Y-m-d H:i') }}</td><td>{{ entry.parentName ?? '-' }}</td><td>{{ entry.action }}</td><td>{{ entry.subject }}</td></tr>
+                <tr title="{{ entry.detail }}"><td>{{ entry.createdAt|date('Y-m-d H:i') }}</td><td>{{ entry.tokenName ? t('{name} (via {token})', {name: entry.parentName ?? '-', token: entry.tokenName}) : entry.parentName ?? '-' }}</td><td>{{ entry.action }}</td><td>{{ entry.subject }}</td></tr>
             {% endfor %}
             </tbody>
         </table>

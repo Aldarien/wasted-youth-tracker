@@ -12,7 +12,9 @@ final class AuditEntry
         public readonly string $subject,
         public readonly string $detail,
         public readonly int $createdAt,
-        public readonly ?string $parentName = null
+        public readonly ?string $parentName = null,
+        /** The access token that acted; null for the web UI. */
+        public readonly ?string $tokenName = null
     ) {
     }
 }

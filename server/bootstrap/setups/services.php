@@ -589,7 +589,8 @@ return [
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
-            LoggerInterface $logger
+            LoggerInterface $logger,
+            \Zieren\WYT\Application\Audit\TokenIdentity $tokenIdentity
         ): \Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
@@ -768,7 +769,8 @@ return [
                 new \Zieren\WYT\Application\Audit\CommandAuditFormatter(),
                 $parentSession,
                 $clock,
-                $logger
+                $logger,
+                $tokenIdentity
             );
         }),
 

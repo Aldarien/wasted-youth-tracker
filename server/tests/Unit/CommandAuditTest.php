@@ -7,6 +7,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Zieren\WYT\Application\Audit\AuditingCommandBus;
 use Zieren\WYT\Application\Audit\CommandAuditFormatter;
+use Zieren\WYT\Application\Audit\TokenIdentity;
 use Zieren\WYT\Application\Command\AddUserCommand;
 use Zieren\WYT\Application\Command\Command;
 use Zieren\WYT\Application\Command\CommandBus;
@@ -19,14 +20,17 @@ use Zieren\WYT\Application\Command\UnlockOverrideCommand;
 use Zieren\WYT\Application\ValueObject\Minutes;
 use Zieren\WYT\Application\ValueObject\SlotExpression;
 use Zieren\WYT\Domain\Audit\AuditLogger;
+use Zieren\WYT\Domain\Entity\ParentToken;
+use Zieren\WYT\Domain\Security\TokenLevel;
 use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 use Zieren\WYT\Tests\Support\ArrayParentSession;
 
 final class CommandAuditTest extends TestCase
 {
-    /** @var list<array{?int, string, string, string, int}> */
+    /** @var list<array{?int, string, string, string, int, ?int}> */
     private array $recorded = [];
     private ArrayParentSession $session;
+    private TokenIdentity $identity;
     private AuditingCommandBus $bus;
     private CommandBus $inner;
 
@@ -34,17 +38,18 @@ final class CommandAuditTest extends TestCase
     {
         $this->recorded = [];
         $this->session = new ArrayParentSession();
+        $this->identity = new TokenIdentity();
         $this->inner = new CommandBus();
         $recorded = &$this->recorded;
         $logger = new class ($recorded) implements AuditLogger {
-            /** @param list<array{?int, string, string, string, int}> $rows */
+            /** @param list<array{?int, string, string, string, int, ?int}> $rows */
             public function __construct(private array &$rows)
             {
             }
 
-            public function record(?int $parentId, string $action, string $subject, string $detail, int $at): void
+            public function record(?int $parentId, string $action, string $subject, string $detail, int $at, ?int $tokenId = null): void
             {
-                $this->rows[] = [$parentId, $action, $subject, $detail, $at];
+                $this->rows[] = [$parentId, $action, $subject, $detail, $at, $tokenId];
             }
         };
         $this->bus = new AuditingCommandBus(
@@ -53,7 +58,8 @@ final class CommandAuditTest extends TestCase
             new CommandAuditFormatter(),
             $this->session,
             new FrozenClock(new DateTimeImmutable('@5000')),
-            new NullLogger()
+            new NullLogger(),
+            $this->identity
         );
         foreach ([
             AddUserCommand::class, UnlockOverrideCommand::class, SetOverrideMinutesCommand::class,
@@ -71,7 +77,16 @@ final class CommandAuditTest extends TestCase
 
         $this->bus->dispatch(new AddUserCommand('kid'));
 
-        $this->assertSame([[7, 'AddUserCommand', 'kid', '{"userId":"kid"}', 5000]], $this->recorded);
+        $this->assertSame([[7, 'AddUserCommand', 'kid', '{"userId":"kid"}', 5000, null]], $this->recorded);
+    }
+
+    public function testATokensActionsAreRecordedForItsParentAndTheToken(): void
+    {
+        $this->identity->set(new ParentToken(3, 7, 'laptop', TokenLevel::Daily, 'h', 1, 9000));
+
+        $this->bus->dispatch(new AddUserCommand('kid'));
+
+        $this->assertSame([7, 'AddUserCommand', 'kid', '{"userId":"kid"}', 5000, 3], $this->recorded[0]);
     }
 
     public function testParentIdIsNullWithoutASignedInParent(): void
@@ -184,7 +199,7 @@ final class CommandAuditTest extends TestCase
         $bus = new AuditingCommandBus(
             $this->inner,
             new class implements AuditLogger {
-                public function record(?int $parentId, string $action, string $subject, string $detail, int $at): void
+                public function record(?int $parentId, string $action, string $subject, string $detail, int $at, ?int $tokenId = null): void
                 {
                     throw new \RuntimeException('db down');
                 }
@@ -192,7 +207,8 @@ final class CommandAuditTest extends TestCase
             new CommandAuditFormatter(),
             $this->session,
             new FrozenClock(new DateTimeImmutable('@1')),
-            new NullLogger()
+            new NullLogger(),
+            new TokenIdentity()
         );
         $handled = false;
         $bus->register(AddUserCommand::class, static function (Command $command) use (&$handled): void {

@@ -27,7 +27,8 @@ final class AuditingCommandBus extends CommandBus
         private readonly CommandAuditFormatter $formatter,
         private readonly ParentSessionInterface $session,
         private readonly Clock $clock,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly TokenIdentity $identity
     ) {
     }
 
@@ -44,12 +45,14 @@ final class AuditingCommandBus extends CommandBus
         }
         try {
             $described = $this->formatter->describe($command);
+            $token = $this->identity->get();
             $this->audit->record(
-                $this->session->parentId(),
+                $token !== null ? $token->parentId : $this->session->parentId(),
                 $this->formatter->action($command),
                 $described['subject'],
                 $described['detail'],
-                $this->clock->now()->getTimestamp()
+                $this->clock->now()->getTimestamp(),
+                $token?->id
             );
         } catch (Throwable $exception) {
             // The change is already applied; losing the audit line must not turn it into a 500.

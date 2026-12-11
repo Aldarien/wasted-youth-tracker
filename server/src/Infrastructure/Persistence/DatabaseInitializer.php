@@ -309,6 +309,13 @@ class DatabaseInitializer
             . 'KEY audit_log_created (created_at) '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
+        // The access token that acted (NULL = web UI). No foreign key, for the same reason.
+        if ($this->connection->queryFirstRow(
+            'SELECT 1 FROM information_schema.COLUMNS '
+            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'audit_log\' AND COLUMN_NAME = \'token_id\''
+        ) === null) {
+            $this->connection->rawQuery('ALTER TABLE audit_log ADD COLUMN token_id INT DEFAULT NULL');
+        }
         // PHP sessions for SESSION_DRIVER=database (stateless replicas). id is the PHP session id
         // (case-sensitive); expired rows are removed by the prune job.
         $this->connection->rawQuery(

@@ -245,6 +245,7 @@ return [
     'rows' => 'filas',
     'When' => 'Cuándo',
     'Parent' => 'Adulto',
+    '{name} (via {token})' => '{name} (vía {token})',
     'Action' => 'Acción',
     'Subject' => 'Objeto',
     'No activity recorded yet.' => 'Todavía no hay actividad registrada.',
