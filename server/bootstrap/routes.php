@@ -20,6 +20,7 @@ use Zieren\WYT\Infrastructure\Config\AuthMode;
 use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 use Zieren\WYT\Infrastructure\Http\CsrfMiddleware;
 use Zieren\WYT\Infrastructure\Http\RequireParentSession;
+use Zieren\WYT\Infrastructure\Http\RequireParentToken;
 
 return static function (App $app) {
     $app->get('/health', static function ($request, $response) {
@@ -70,6 +71,14 @@ return static function (App $app) {
         $csrf($app->post('/logout', PostLogoutAction::class));
         $csrf($app->get('/setup', GetSetupAction::class));
         $csrf($app->post('/setup', PostSetupAction::class));
+    }
+
+    // Parent API, authenticated by access token only (no session, no CSRF). Tokens belong to a
+    // parent login, so the API exists only with AUTH_MODE=session.
+    if ($sessionAuth) {
+        $app->group('/api/parent/v1', static function (RouteCollectorProxy $api) {
+            $api->get('/token', \Zieren\WYT\Application\Action\Api\GetTokenAction::class);
+        })->add(RequireParentToken::class);
     }
 
     // Client API v1, see docs/api/v1.md. /enroll authenticates itself (token + proof of
