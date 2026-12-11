@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed: the limits form said that empty daily minutes meant unlimited. Without time windows such a
+  limit gives no time; with them only the windows restrict the day. Existing limits work as before.
+- A new child's Total limit now really starts with the global `total_limit_minutes_day` value (0 unless
+  you changed it), shown in its Daily minutes field. A value that is not a whole number is ignored.
+  Existing children are not changed.
+- Fixed: the audit log names the entry added to a block or allow list (mode, kind, pattern and end
+  time) instead of the word "AccessRule".
+- The parent API no longer has the `unlimited` field of a limit: no limit can be unlimited.
 - New optional `ca.conf` drop-in so the alert and report jobs trust your own certificate authority
   (an ntfy or mail server with a private certificate); see the Quadlet README.
 - A failed ntfy notification now logs the reason (name lookup, refused connection, certificate),

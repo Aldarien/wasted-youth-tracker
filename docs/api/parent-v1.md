@@ -39,7 +39,7 @@ They also turn up inside other values, and stay there after a parent has acted o
 - block-list entries made from a site name with the console's **Block** button:
   `access.lists[].pattern`, and the same value in `settings` of `/children/{id}`
 - `/audit` `subject` and `detail`: making a rule from a window, or blocking it, copies the title, the
-  pattern or the proposed name there
+  pattern or the proposed name there, and blocking a site with the **Block** button copies its name
 - `/suggestions` `name` and `examples`, `/activity` `unclassified[].app`, `/patterns/preview`
   `titles`, `/alerts` `message` (a PC's name) and the CSV export
 

@@ -8,6 +8,7 @@ use Psr\Log\NullLogger;
 use Zieren\WYT\Application\Audit\AuditingCommandBus;
 use Zieren\WYT\Application\Audit\CommandAuditFormatter;
 use Zieren\WYT\Application\Audit\TokenIdentity;
+use Zieren\WYT\Application\Command\AddAccessRuleCommand;
 use Zieren\WYT\Application\Command\AddUserCommand;
 use Zieren\WYT\Application\Command\Command;
 use Zieren\WYT\Application\Command\CommandBus;
@@ -17,6 +18,7 @@ use Zieren\WYT\Application\Command\SetGlobalConfigCommand;
 use Zieren\WYT\Application\Command\SetOverrideMinutesCommand;
 use Zieren\WYT\Application\Command\SetOverrideSlotsCommand;
 use Zieren\WYT\Application\Command\UnlockOverrideCommand;
+use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Application\ValueObject\Minutes;
 use Zieren\WYT\Application\ValueObject\SlotExpression;
 use Zieren\WYT\Domain\Audit\AuditLogger;
@@ -107,6 +109,32 @@ final class CommandAuditTest extends TestCase
         $this->assertSame('SetOverrideMinutesCommand', $this->recorded[1][1]);
         $this->assertStringContainsString('"minutes":45', $this->recorded[1][3]);
         $this->assertStringContainsString('"slots":"16:00-17:00"', $this->recorded[2][3]);
+    }
+
+    public function testAnAddedBlockOrAllowEntrySaysWhatItIs(): void
+    {
+        $formatter = new CommandAuditFormatter();
+
+        $block = $formatter->describe(new AddAccessRuleCommand('kid', new AccessRule('site', 'block', 'YouTube.com')));
+        $this->assertSame('kid', $block['subject']);
+        $this->assertSame(
+            '{"userId":"kid","rule":{"mode":"block","kind":"site","pattern":"youtube.com"}}',
+            $block['detail']
+        );
+
+        $except = $formatter->describe(new AddAccessRuleCommand('kid', new AccessRule('app', 'except', 'spotify', 5000)));
+        $this->assertSame(
+            ['mode' => 'except', 'kind' => 'app', 'pattern' => 'spotify.exe', 'until' => date('c', 5000)],
+            json_decode($except['detail'], true)['rule']
+        );
+    }
+
+    public function testAnEntryForEveryoneIsNamedByItsPattern(): void
+    {
+        $described = (new CommandAuditFormatter())
+            ->describe(new AddAccessRuleCommand(null, new AccessRule('app', 'allow', 'calc.exe')));
+
+        $this->assertSame('calc.exe', $described['subject']);
     }
 
     public function testPasswordsAreNeverRecorded(): void
