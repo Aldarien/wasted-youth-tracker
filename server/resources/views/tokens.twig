@@ -27,7 +27,7 @@
                                     <td>{{ token.expiresAt|date('Y-m-d H:i') }}</td>
                                     <td>{{ token.lastUsedAt ? token.lastUsedAt|date('Y-m-d H:i') : t('never') }}</td>
                                     <td>{{ usable ? t('active') : (token.revokedAt ? t('revoked') : t('expired')) }}</td>
-                                    <td>{% if usable %}<form method="post" action="/tokens/{{ token.id }}/revoke">{{ csrf_field() }}<input type="submit" class="row-button" value="{{ t('Revoke') }}"></form>{% endif %}</td>
+                                    <td>{% if usable %}<form method="post" action="/tokens/{{ token.id }}/revoke">{{ csrf_field() }}<input type="submit" class="row-button" value="{{ t('Revoke') }}" onclick="return confirm('{{ t('Revoke {name}? Anything using this token stops working at once.', {name: token.name})|e('js') }}')"></form>{% endif %}</td>
                                 </tr>
                             {% endfor %}
                         </table>

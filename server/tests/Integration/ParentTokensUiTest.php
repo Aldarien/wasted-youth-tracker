@@ -76,6 +76,21 @@ final class ParentTokensUiTest extends WebTestCase
         $this->assertStringNotContainsString("/tokens/$id/revoke", $page);
     }
 
+    public function testRevokeButtonAsksForConfirmationNamingTheToken(): void
+    {
+        $app = $this->signedInApp();
+        $this->create($app, ['tokenName' => "Ana's phone"]);
+
+        $page = $this->page($app);
+
+        $this->assertSame(1, preg_match('/onclick="return confirm\(\'([^\'"]*)\'\)"/', $page, $matches));
+        // Twig's js escaping yields \uXXXX and short escapes, which JSON decodes the same way.
+        $this->assertSame(
+            "Revoke Ana's phone? Anything using this token stops working at once.",
+            json_decode('"' . $matches[1] . '"')
+        );
+    }
+
     public function testExpiredTokenIsListedWithoutARevokeButton(): void
     {
         $app = $this->signedInApp();

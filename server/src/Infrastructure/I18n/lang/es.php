@@ -677,4 +677,5 @@ return [
     'Token created' => 'Token creado',
     '<strong>Copy it now. It is shown only once</strong> and cannot be recovered; if you lose it, revoke it and create another.' => '<strong>Cópialo ahora. Se muestra una sola vez</strong> y no se puede recuperar; si lo pierdes, revócalo y crea otro.',
     'Back to the access tokens' => 'Volver a los tokens de acceso',
+    'Revoke {name}? Anything using this token stops working at once.' => '¿Revocar {name}? Todo lo que use este token dejará de funcionar de inmediato.',
 ];
