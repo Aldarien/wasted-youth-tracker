@@ -27,7 +27,7 @@ class TrendsReader
                 $perDay[] = ['date' => $date, 'seconds' => $seconds];
             }
             $children[] = [
-                'child' => $row['user'],
+                'id' => $row['user'],
                 'total_seconds' => $row['totalSeconds'],
                 'last_7_seconds' => $row['last7Seconds'],
                 'average_seconds' => $row['averageSeconds'],

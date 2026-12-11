@@ -97,7 +97,7 @@ final class ParentApiReportsTest extends ParentApiTestCase
             [
                 'days' => 2,
                 'children' => [[
-                    'child' => 'ana',
+                    'id' => 'ana',
                     'total_seconds' => 920,
                     'last_7_seconds' => 920,
                     'average_seconds' => 460,
@@ -129,7 +129,7 @@ final class ParentApiReportsTest extends ParentApiTestCase
 
         $this->assertSame(
             [[
-                'child' => 'ana',
+                'id' => 'ana',
                 'active_seconds' => 920,
                 'by_class' => [['name' => 'Default', 'seconds' => 920]],
                 'top_sites' => [['site' => 'video.example', 'seconds' => 200]],

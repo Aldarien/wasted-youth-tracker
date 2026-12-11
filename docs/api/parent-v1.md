@@ -239,14 +239,14 @@ No parameters.
 |-----------|---------|
 | `days` | calendar days up to and including today, 1 to 90, default 30 |
 
-`days` (as applied) and `children`: `child`, `total_seconds`, `last_7_seconds` (the last 7 days of
+`days` (as applied) and `children`: `id`, `total_seconds`, `last_7_seconds` (the last 7 days of
 the window), `average_seconds` (total divided by `days`) and `per_day`
 (`[{"date", "seconds"}]`, oldest first, every day present). Windows open at the same time each count,
 so these can be higher than the figures of `/report`.
 
 ## `GET /report`
 
-The last 7 periods of 24 hours. No parameters. `from`, `to` and `children`: `child`,
+The last 7 periods of 24 hours. No parameters. `from`, `to` and `children`: `id`,
 `active_seconds`, `by_class` (`[{"name", "seconds"}]`) and `top_sites` (`[{"site", "seconds"}]`, at
 most **10**), both the most time first. Windows open at the same time are counted once in each
 figure.

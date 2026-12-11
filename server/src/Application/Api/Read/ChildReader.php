@@ -25,9 +25,16 @@ class ChildReader
     /** @return array<string, mixed>|null null when there is no such child */
     public function read(string $id, int $historyPage): ?array
     {
-        $user = $this->users->findById($id);
-        // The database ignores case; the console's page does not.
-        if ($user === null || $user->id !== $id) {
+        // Compared here, not by the database: the id is raw bytes from the address, and the
+        // database ignores case while the console's page does not.
+        $user = null;
+        foreach ($this->users->findAll() as $candidate) {
+            if ($candidate->id === $id) {
+                $user = $candidate;
+                break;
+            }
+        }
+        if ($user === null) {
             return null;
         }
         $userConfig = $this->config->getUserConfig($id);

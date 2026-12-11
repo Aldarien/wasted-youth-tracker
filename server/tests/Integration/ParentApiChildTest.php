@@ -186,6 +186,15 @@ final class ParentApiChildTest extends ParentApiTestCase
         }
     }
 
+    public function testIdThatIsNotValidUtf8IsNotFound(): void
+    {
+        $this->addChild('ana');
+
+        $response = $this->apiGet($this->app, '/children/%FF', $this->secret);
+
+        $this->assertSame(404, $response->getStatusCode(), (string) $response->getBody());
+    }
+
     public function testNameWithSpaceAndAccentsIsFound(): void
     {
         $this->addChild('Ana María');

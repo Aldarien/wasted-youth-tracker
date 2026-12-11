@@ -21,7 +21,7 @@ class ReportReader
             'from' => $report->from->getTimestamp(),
             'to' => $report->to->getTimestamp(),
             'children' => array_map(static fn (ChildReport $child): array => [
-                'child' => $child->userId,
+                'id' => $child->userId,
                 'active_seconds' => $child->activeSeconds,
                 'by_class' => $child->byClass,
                 'top_sites' => $child->topSites,
