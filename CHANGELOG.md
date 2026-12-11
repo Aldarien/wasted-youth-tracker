@@ -9,7 +9,12 @@
 - `wyt-fetch-client` now removes the installers of older versions from the client folder once the
   latest release has been fetched. Update `fetch-client.py` on the server with `wyt-deploy`.
 - Parent access tokens: with `AUTH_MODE=session`, a new Access tokens page creates and revokes tokens
-  for the parent API, which for now only reports what a token is (`docs/api/parent-v1.md`).
+  for the parent API (`docs/api/parent-v1.md`).
+- The parent API can read what the console shows: today at a glance, each child, recent activity,
+  activities and patterns, settings, PCs and accounts, alerts, trends, the weekly report, suggestions,
+  the audit log, a pattern preview and check, and the CSV export (noted in the audit log, as in the
+  console). Nothing can be changed through it.
+- The text above the Parent activity list now says it holds changes made here or with an access token.
 - Updating changes the database (a new `parent_tokens` table and a column in the audit log); the
   migration (`php bin/migrate.php`) runs on deploy.
 - Fixed: unknown addresses and wrong methods now answer 404 or 405 instead of 500, with JSON errors
