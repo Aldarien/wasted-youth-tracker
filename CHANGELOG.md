@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added: daily minutes per child on each activity card.
 - Fixed: Cancel in the confirm dialog of **Block now**, **Allow today** and **Block this window** still submitted the form. Cancel now submits nothing.
 - Fixed: the limits form said that empty daily minutes meant unlimited. Without time windows such a
   limit gives no time; with them only the windows restrict the day. Existing limits work as before.

@@ -2,6 +2,7 @@
 
 namespace Zieren\WYT\Application\Api\Read;
 
+use Zieren\WYT\Application\Service\ActivityLimit;
 use Zieren\WYT\Domain\Entity\Classification;
 use Zieren\WYT\Domain\Entity\User;
 use Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface;
@@ -43,7 +44,7 @@ class ActivitiesReader
                     'priority' => $pattern->priority,
                     'usable' => $pattern->isUsable(),
                 ], $patterns[$class->id] ?? []),
-                'limits' => $this->limits($class->id, $users, $limits),
+                'limits' => $this->limits($class->id, $class->name, $users, $limits),
             ];
         }
         return ['activities' => $activities];
@@ -52,16 +53,24 @@ class ActivitiesReader
     /**
      * @param User[] $users
      * @param array<string, array<int, array<string, mixed>>> $limits
-     * @return list<array{limit_id: int, child: string, name: string}>
+     * @return list<array{limit_id: int, child: string, name: string, minutes_day: ?int, own: bool}>
      */
-    private function limits(int $classId, array $users, array $limits): array
+    private function limits(int $classId, string $className, array $users, array $limits): array
     {
         $counted = array_map('intval', $this->mappings->findLimitIdsByClass($classId));
         $result = [];
         foreach ($users as $user) {
+            $own = ActivityLimit::own($className, $limits[$user->id] ?? [], $counted);
             foreach ($limits[$user->id] ?? [] as $limitId => $limit) {
                 if (in_array($limitId, $counted, true)) {
-                    $result[] = ['limit_id' => $limitId, 'child' => $user->id, 'name' => $limit['name']];
+                    $minutes = $limit['minutes_day'] ?? null;
+                    $result[] = [
+                        'limit_id' => $limitId,
+                        'child' => $user->id,
+                        'name' => $limit['name'],
+                        'minutes_day' => $minutes === null ? null : (int) $minutes,
+                        'own' => $limitId === $own,
+                    ];
                 }
             }
         }

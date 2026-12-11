@@ -190,7 +190,11 @@ No parameters. `activities`, sorted by name, each with:
   subdomains). A listed site wins over any title pattern; among title patterns the higher `priority`
   wins. `usable` is `false` for a saved pattern the server cannot run. The Default activity's
   catch-all pattern `()` is included.
-- `limits`: the limits the activity counts against, `[{"limit_id", "child", "name"}]`.
+- `limits`: the limits the activity counts against,
+  `[{"limit_id", "child", "name", "minutes_day", "own"}]`. `minutes_day` is the limit's daily minutes
+  (`null` when none are set). `own` is `true` for the limit that is this activity's own for that
+  child: the lowest-numbered limit that is not the Total, has the activity's name and counts the
+  activity.
 
 ## `GET /settings`
 
