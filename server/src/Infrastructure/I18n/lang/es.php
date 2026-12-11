@@ -324,9 +324,10 @@ return [
     'Value' => 'Valor',
     'Delete setting {name}?' => '¿Eliminar el ajuste {name}?',
     'Daily minutes' => 'Minutos diarios',
-    'How many minutes a day this limit allows, counted over all activities that use it. Empty means unlimited.'
-        => 'Cuántos minutos al día permite este límite, sumando todas las actividades que lo usan. Vacío significa sin límite.',
-    'unlimited' => 'sin límite',
+    'How many minutes a day this limit allows, counted over all activities that use it. Empty means no time at all, unless allowed time windows are set: then only the windows restrict that day. A weekday value or a one-off change replaces this number, and a weekly cap can leave less.'
+        => 'Cuántos minutos al día permite este límite, sumando todas las actividades que lo usan. Vacío significa nada de tiempo, salvo que haya horarios permitidos: entonces ese día solo restringen los horarios. Un valor para un día de la semana o un cambio puntual reemplaza este número, y un tope semanal puede dejar menos.',
+    'only time windows' => 'solo horarios',
+    'no time' => 'sin tiempo',
     'Set daily minutes' => 'Guardar minutos diarios',
     'Allowed time windows' => 'Horarios permitidos',
     'Hours of the day when it is allowed, as from-to pairs separated by commas, for example 14:00-16:00, 19:00-20:00. Outside them the limit counts as used up.'
