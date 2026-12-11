@@ -1,6 +1,6 @@
 # Parent API and MCP server: design
 
-Date: 2026-12-10. Status: **draft, waiting for approval**.
+Date: 2026-12-10. Status: **approved** 2026-12-10.
 
 ## Intent
 
