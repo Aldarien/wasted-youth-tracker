@@ -158,18 +158,17 @@ class DashboardQueryService
             foreach ($this->activityRepository->queryTopUnclassified($user->id, $from, $to, false, 50) as $row) {
                 $app = RuleSuggestionService::keyFor((string) $row[1]) ?? (string) $row[1];
                 $id = mb_strtolower($app);
-                $apps[$id] ??= ['user' => $user->id, 'app' => $app, 'seconds' => 0, 'title' => (string) $row[1], 'titles' => [], 'lastSeen' => $row[2], 'devices' => [], 'programs' => []];
+                $apps[$id] ??= ['user' => $user->id, 'app' => $app, 'seconds' => 0, 'title' => (string) $row[1], 'titles' => [], 'lastSeen' => $row[2], 'lastSeenAt' => $row[3], 'devices' => [], 'programs' => []];
                 $apps[$id]['seconds'] += $row[0];
                 $apps[$id]['titles'][] = (string) $row[1];
                 foreach ($rowsByTitle[$row[1]] ?? [] as $seen) {
                     self::addSource($apps[$id], $seen);
                 }
                 $apps[$id]['lastSeen'] = max($apps[$id]['lastSeen'], $row[2]);
+                $apps[$id]['lastSeenAt'] = max($apps[$id]['lastSeenAt'], $row[3]);
             }
             uasort($apps, static fn (array $a, array $b): int => $b['seconds'] <=> $a['seconds']);
             foreach (array_slice($apps, 0, 5) as $app) {
-                // The repository writes this time in the app's zone, which is the clock's.
-                $app['lastSeenAt'] = (new \DateTimeImmutable($app['lastSeen'], $to->getTimezone()))->getTimestamp();
                 $unclassified[] = $app;
             }
         }
