@@ -2,6 +2,8 @@
 # Runs PHPStan and PHPUnit against a disposable MySQL container.
 # Never touches the dev database: it starts its own DB on a private network
 # and removes everything on exit.
+# GATE_PHPUNIT_ARGS="--filter=Foo" runs only that PHPUnit subset (no PHPStan), for iterating;
+# the value is split on spaces, so it takes no quotes of its own.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -56,5 +58,7 @@ done
 
 docker run --rm --network "$NET" \
   -e DB_HOST="$DB" -e DB_NAME=wasted_test -e DB_USER=root -e DB_PASS=root \
+  -e GATE_PHPUNIT_ARGS \
   -v "$SRC:/app" -v "$DOCS:/docs:ro" -w /app "$IMG" \
-  sh -c 'vendor/bin/phpstan analyse --no-progress && vendor/bin/phpunit'
+  sh -c 'if [ -n "${GATE_PHPUNIT_ARGS:-}" ]; then vendor/bin/phpunit $GATE_PHPUNIT_ARGS
+    else vendor/bin/phpstan analyse --no-progress && vendor/bin/phpunit; fi'
