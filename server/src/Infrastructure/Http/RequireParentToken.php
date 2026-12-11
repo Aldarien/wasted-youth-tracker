@@ -19,6 +19,8 @@ use Zieren\WYT\Application\Service\ParentTokenService;
 final class RequireParentToken implements MiddlewareInterface
 {
     public const TOKEN_ATTRIBUTE = 'parentToken';
+    /** Every parent API path starts with this, whatever its version. */
+    public const PATH_PREFIX = '/api/parent/';
 
     public function __construct(
         private readonly ParentTokenService $tokens,

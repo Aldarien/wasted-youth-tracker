@@ -13,6 +13,13 @@ final class ParentApiTokenTest extends WebTestCase
 {
     private const PATH = '/api/parent/v1/token';
 
+    protected function tearDown(): void
+    {
+        unset($_ENV['FORCE_HTTPS']);
+        putenv('FORCE_HTTPS');
+        parent::tearDown();
+    }
+
     /** @return array<string, array{0: string}> */
     public static function schemes(): array
     {
@@ -95,13 +102,28 @@ final class ParentApiTokenTest extends WebTestCase
         $app = $this->buildApp('proxy');
         $secret = $this->issue($app);
 
-        try {
-            $status = $this->get($app, "Bearer $secret")->getStatusCode();
-        } catch (\Slim\Exception\HttpException $exception) {
-            $status = $exception->getCode();
-        }
+        $response = $this->get($app, "Bearer $secret");
 
-        $this->assertSame(404, $status);
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(
+            ['error' => ['code' => 'not_found', 'message' => 'Not found.']],
+            json_decode((string) $response->getBody(), true)
+        );
+    }
+
+    public function testPlainHttpIsRedirectedNotServedWhenHttpsIsForced(): void
+    {
+        $_ENV['FORCE_HTTPS'] = 'true';
+        putenv('FORCE_HTTPS=true');
+        $app = $this->buildApp();
+        $secret = $this->issue($app);
+
+        $response = $this->request($app, 'GET', 'http://wyt.test' . self::PATH, headers: ['Authorization' => "Bearer $secret"]);
+
+        $this->assertSame(308, $response->getStatusCode());
+        $this->assertSame('https://wyt.test' . self::PATH, $response->getHeaderLine('Location'));
+        $this->assertSame('', (string) $response->getBody());
+        $this->assertNull($this->tokens($app)->all()[0]->lastUsedAt, 'the token must not be accepted over HTTP');
     }
 
     private function tokens(App $app): ParentTokenService

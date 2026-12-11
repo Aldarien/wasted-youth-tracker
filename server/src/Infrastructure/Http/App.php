@@ -45,6 +45,8 @@ class App extends SlimApp
 
         $app->getContainer()->get(\Zieren\WYT\Infrastructure\Health\StartupHealthCheck::class)->validate();
 
+        // Added first, so it runs innermost, right around routing.
+        $app->add(new HttpExceptionMiddleware());
         $app->addBodyParsingMiddleware();
         $app->add(new \Zieren\WYT\Infrastructure\I18n\PreferencesMiddleware(
             $app->getContainer()->get(\Zieren\WYT\Infrastructure\I18n\Preferences::class),

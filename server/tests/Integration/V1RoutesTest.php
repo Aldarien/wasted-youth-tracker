@@ -36,8 +36,10 @@ final class V1RoutesTest extends TestCase
 
     public function testUnknownMethodOnV1RouteIsNotRouted(): void
     {
-        $this->expectException(\Slim\Exception\HttpMethodNotAllowedException::class);
-        $this->app()->handle(new ServerRequest('GET', '/v1/rx'));
+        $response = $this->app()->handle(new ServerRequest('GET', '/v1/rx'));
+
+        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame('POST', $response->getHeaderLine('Allow'));
     }
 
     private function app(): App

@@ -32,12 +32,7 @@ final class AuthModeTest extends WebTestCase
         $app = $this->buildApp('proxy');
 
         foreach ([['GET', '/login'], ['POST', '/login'], ['POST', '/logout'], ['GET', '/setup'], ['POST', '/setup']] as [$method, $path]) {
-            try {
-                $response = $this->request($app, $method, $path);
-                $status = $response->getStatusCode();
-            } catch (\Slim\Exception\HttpException $exception) {
-                $status = $exception->getCode();
-            }
+            $status = $this->request($app, $method, $path)->getStatusCode();
             $this->assertSame(404, $status, "$method $path must not exist in proxy mode");
         }
     }
