@@ -29,6 +29,7 @@ final class ParentApiPatternsAndExportTest extends ParentApiTestCase
     {
         $this->assertSame($status, $response->getStatusCode());
         $this->assertSame('application/json; charset=utf-8', $response->getHeaderLine('Content-Type'));
+        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         $error = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR)['error'];
         $this->assertSame($code, $error['code']);
         return $error['message'];
@@ -106,6 +107,15 @@ final class ParentApiPatternsAndExportTest extends ParentApiTestCase
         $this->assertSame(['usable', 'reason'], array_keys($unusable));
         $this->assertFalse($unusable['usable']);
         $this->assertNotSame('', (string) $unusable['reason']);
+    }
+
+    public function testCheckRefusesAnEmptyPatternAsSavingDoes(): void
+    {
+        $refused = ['usable' => false, 'reason' => 'Title pattern cannot be empty.'];
+
+        foreach (['', '?regex=', '?regex=%20%20'] as $query) {
+            $this->assertSame($refused, $this->get("/patterns/check$query"), $query);
+        }
     }
 
     public function testArrayRegexIsTreatedAsEmpty(): void

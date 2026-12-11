@@ -40,6 +40,7 @@ final class HttpErrorResponseTest extends WebTestCase
             ['error' => ['code' => 'not_found', 'message' => 'Not found.']],
             json_decode((string) $response->getBody(), true)
         );
+        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         $this->assertSame(
             [['route_group' => 'parent_api', 'status_class' => '4xx']],
             $this->connection->query('SELECT route_group, status_class FROM metrics_http')
@@ -58,6 +59,7 @@ final class HttpErrorResponseTest extends WebTestCase
             ['error' => ['code' => 'not_found', 'message' => 'Not found.']],
             json_decode((string) $response->getBody(), true)
         );
+        $this->assertFalse($response->hasHeader('Cache-Control'));
     }
 
     public function testWrongMethodOnTheClientApiIsAJsonError(): void

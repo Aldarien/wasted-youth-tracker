@@ -17,6 +17,7 @@ use Zieren\WYT\Application\Query\ActivityExport;
 use Zieren\WYT\Application\Query\ActivityExportRequest;
 use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Application\Query\PatternPreviewQuery;
+use Zieren\WYT\Application\ValueObject\WindowTitlePattern;
 
 /** The parent API answered from this server's own data. */
 final class LocalParentApi implements ParentApi
@@ -100,7 +101,8 @@ final class LocalParentApi implements ParentApi
 
     public function patternCheck(string $regex): ?string
     {
-        return $this->patterns->check($regex);
+        // The page says nothing about a field still empty; a caller here must learn it cannot be saved.
+        return trim($regex) === '' ? WindowTitlePattern::EMPTY_REASON : $this->patterns->check($regex);
     }
 
     public function exportActivity(?string $childId, ?int $days, ?int $parentId): ?ActivityExport

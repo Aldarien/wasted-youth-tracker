@@ -180,6 +180,7 @@ final class ParentApiChildTest extends ParentApiTestCase
             $response = $this->apiGet($this->app, "/children/$id", $this->secret);
 
             $this->assertSame(404, $response->getStatusCode(), $id);
+            $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'), $id);
             $body = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
             $this->assertSame('not_found', $body['error']['code']);
         }

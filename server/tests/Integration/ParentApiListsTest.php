@@ -70,7 +70,7 @@ final class ParentApiListsTest extends ParentApiTestCase
     {
         $now = $this->freezeAtNoon()->getTimestamp();
         $this->addChild('ana');
-        $device =$this->service(DeviceRepositoryInterface::class)->add(new Device(null, 'Study PC', null, null, 1));
+        $device = $this->service(DeviceRepositoryInterface::class)->add(new Device(null, 'Study PC', null, null, 1));
         $activity = new PdoActivityRepository($this->connection);
         $activity->save(new ActivityRecord(
             'ana',
@@ -219,7 +219,7 @@ final class ParentApiListsTest extends ParentApiTestCase
     {
         $now = $this->freezeAtNoon()->getTimestamp();
         $this->addChild('ana');
-        $config =$this->service(ConfigRepositoryInterface::class);
+        $config = $this->service(ConfigRepositoryInterface::class);
         $blocked = AccessRule::keyFor('block', 'site', 'youtube.com');
         $config->setGlobalConfig($blocked, 'youtube.com');
         $config->setGlobalConfig('sample_interval_seconds', '20');
