@@ -20,7 +20,8 @@ final class ApplyTotalLimitDefaultConfig
             Defaults::TOTAL_LIMIT_MINUTES_DAY_CONFIG_KEY
         );
         // The global settings take any text; one that is no number would break the time calculation.
-        if ($value !== null && ctype_digit($value)) {
+        // A 0 is not stored: it gives the same time as no minutes, but would override time windows.
+        if ($value !== null && ctype_digit($value) && (int) $value > 0) {
             $this->configRepository->setLimitConfig($event->totalLimitId, 'minutes_day', $value);
         }
     }

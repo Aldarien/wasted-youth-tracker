@@ -37,6 +37,19 @@ final class LimitsFormUiTest extends WebTestCase
         $this->assertSame(['minutes_day' => '90'], $this->totalLimitConfig('ana'));
     }
 
+    /** No minutes gives the same time as 0, and still lets time windows alone be set. */
+    public function testADefaultOfZeroIsNotCopied(): void
+    {
+        $config = $this->app->getContainer()?->get(ConfigManagementServiceInterface::class);
+        $users = $this->app->getContainer()?->get(UserManagementServiceInterface::class);
+        $this->assertSame([], $this->totalLimitConfig('kevin'), 'the seeded default');
+
+        $config->setGlobalConfig('total_limit_minutes_day', '00');
+        $users->addUser('ana');
+
+        $this->assertSame([], $this->totalLimitConfig('ana'));
+    }
+
     /** A value that is no number of minutes would break the time calculation, so it is not copied. */
     public function testADefaultThatIsNotANumberOfMinutesIsNotCopied(): void
     {
@@ -50,14 +63,14 @@ final class LimitsFormUiTest extends WebTestCase
         }
     }
 
-    /** The default of 0 is not the parent setting a daily limit: the first-run steps still ask for it. */
+    /** A daily limit of 0 set by the parent counts as set; the default of 0 does not. */
     public function testTheFirstRunStepsStillAskForADailyLimitAfterAddingAChild(): void
     {
         $dashboard = fn (): string => (string) $this->request($this->app, 'GET', '/')->getBody();
         $this->assertStringContainsString('value="Set daily time limit"', $dashboard());
 
         $limits = $this->app->getContainer()?->get(LimitManagementServiceInterface::class);
-        $limits->setLimitConfig('kevin', $this->totalLimitId('kevin'), 'minutes_day', '120');
+        $limits->setLimitConfig('kevin', $this->totalLimitId('kevin'), 'minutes_day', '0');
 
         $this->assertStringNotContainsString('value="Set daily time limit"', $dashboard());
     }

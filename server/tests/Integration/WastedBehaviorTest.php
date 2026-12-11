@@ -423,7 +423,6 @@ class WastedBehaviorTest extends IntegrationTestCase
                 $this->totalLimitId => [
                     'name' => 'Total',
                     'is_total' => true,
-                    'minutes_day' => '0',
                 ],
             ],
             $configs
@@ -436,7 +435,6 @@ class WastedBehaviorTest extends IntegrationTestCase
             $this->totalLimitId => [
                 'name' => 'Total',
                 'is_total' => true,
-                'minutes_day' => '0',
             ],
             $limitId1 => ['name' => 'b1', 'is_total' => false],
         ];
