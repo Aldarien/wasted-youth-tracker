@@ -46,6 +46,33 @@ final class HttpErrorResponseTest extends WebTestCase
         );
     }
 
+    public function testUnknownClientApiPathIsAJsonNotFound(): void
+    {
+        $app = $this->buildApp();
+
+        $response = $this->request($app, 'GET', '/v1/nothing');
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('application/json; charset=utf-8', $response->getHeaderLine('Content-Type'));
+        $this->assertSame(
+            ['error' => ['code' => 'not_found', 'message' => 'Not found.']],
+            json_decode((string) $response->getBody(), true)
+        );
+    }
+
+    public function testWrongMethodOnTheClientApiIsAJsonError(): void
+    {
+        $app = $this->buildApp();
+
+        $response = $this->request($app, 'GET', '/v1/rx');
+
+        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame('POST', $response->getHeaderLine('Allow'));
+        $body = json_decode((string) $response->getBody(), true);
+        $this->assertSame('method_not_allowed', $body['error']['code']);
+        $this->assertNotSame('', $body['error']['message']);
+    }
+
     public function testWrongMethodOnTheParentApiIsAJsonError(): void
     {
         $app = $this->buildApp();
