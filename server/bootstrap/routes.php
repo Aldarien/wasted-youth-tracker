@@ -71,6 +71,13 @@ return static function (App $app) {
         $csrf($app->post('/logout', PostLogoutAction::class));
         $csrf($app->get('/setup', GetSetupAction::class));
         $csrf($app->post('/setup', PostSetupAction::class));
+        // Access tokens for the parent API (they belong to a parent login).
+        $adminRoute($csrf($app->get('/tokens', \Zieren\WYT\Application\Action\GetTokensAction::class)));
+        $adminRoute($csrf($app->post('/tokens', \Zieren\WYT\Application\Action\PostTokensAction::class . ':create')));
+        $adminRoute($csrf($app->post(
+            '/tokens/{id}/revoke',
+            \Zieren\WYT\Application\Action\PostTokensAction::class . ':revoke'
+        )));
     }
 
     // Parent API, authenticated by access token only (no session, no CSRF). Tokens belong to a

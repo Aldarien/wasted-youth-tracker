@@ -584,6 +584,7 @@ return [
             \Zieren\WYT\Application\Command\ApproveClientUpdateHandler $approveClientUpdateHandler,
             \Zieren\WYT\Application\Command\IssueUninstallCodeHandler $issueUninstallCodeHandler,
             \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
+            \Zieren\WYT\Application\Command\ParentTokenHandler $parentTokenHandler,
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
@@ -754,6 +755,9 @@ return [
                 \Zieren\WYT\Application\Command\UnassignDeviceAccountCommand::class,
                 $deviceAccountHandler->unassign(...)
             );
+
+            $bus->register(\Zieren\WYT\Application\Command\CreateParentTokenCommand::class, $parentTokenHandler->create(...));
+            $bus->register(\Zieren\WYT\Application\Command\RevokeParentTokenCommand::class, $parentTokenHandler->revoke(...));
 
             $bus->register(\Zieren\WYT\Application\Command\EvaluateAlertsCommand::class, $alertEvaluator(...));
             $bus->register(\Zieren\WYT\Application\Command\AcknowledgeAlertCommand::class, $alertCommandHandler->acknowledge(...));
