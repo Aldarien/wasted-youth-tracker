@@ -206,7 +206,7 @@ return [
     'Add pattern' => 'Agregar patrón',
     'Counts against' => 'Se descuenta de',
     'Daily minutes of {name} for {activity}' => 'Minutos diarios de {name} para {activity}',
-    'Saving a number gives this child a time limit named after the activity. Saving an empty box removes that limit. Time here still counts against the Total limit.' => 'Al guardar un número, este niño recibe un límite de tiempo con el nombre de la actividad. Al guardar la casilla vacía, ese límite se quita. El tiempo aquí también se descuenta del límite Total.',
+    'Saving a number gives this child a time limit named after the activity. Saving an empty box removes that limit. Time here still counts against the Total limit.' => 'Al guardar un número, este hijo recibe un límite de tiempo con el nombre de la actividad. Al guardar la casilla vacía, ese límite se quita. El tiempo aquí también se descuenta del límite Total.',
     'Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.'
         => 'Cada interruptor es un límite de tiempo de un hijo. Activado: el tiempo en esta actividad se descuenta de ese límite. Desactivado: no se descuenta.',
     'The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.' => 'El límite Total de {name} siempre cuenta todo lo que no está en una actividad. No se puede desactivar.',

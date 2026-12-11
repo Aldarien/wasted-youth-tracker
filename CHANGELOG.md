@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added: daily minutes per child on each activity card.
+- Added: daily minutes per child on each activity card. Renaming an activity now also renames its own limits. The parent API activities read gains `minutes_day` and `own`.
 - Fixed: Cancel in the confirm dialog of **Block now**, **Allow today** and **Block this window** still submitted the form. Cancel now submits nothing.
 - Fixed: the limits form said that empty daily minutes meant unlimited. Without time windows such a
   limit gives no time; with them only the windows restrict the day. Existing limits work as before.
