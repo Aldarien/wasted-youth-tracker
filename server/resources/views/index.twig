@@ -134,14 +134,14 @@
                             <option value="forever">{{ t('Forever') }}</option>
                         </select>
                         <input type="submit" name="quickBlock" value="{{ t('Block now') }}"
-                            onClick="submitWithUiState(this, '{{ t('Block now {name}?', {name: user.id})|e('js') }}');">
+                            onClick="return submitWithUiState(this, '{{ t('Block now {name}?', {name: user.id})|e('js') }}');">
                     </form>
                     <form method="post" class="child-actions form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
                         <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}" title="{{ t('Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.') }}"
-                            onClick="submitWithUiState(this, '{{ t('Lift the locked setting of the Total limit of {name} for today? It adds no minutes.', {name: user.id})|e('js') }}');">
+                            onClick="return submitWithUiState(this, '{{ t('Lift the locked setting of the Total limit of {name} for today? It adds no minutes.', {name: user.id})|e('js') }}');">
                     </form>
                     {% endif %}
                     <p class="child-links"><a class="button-link" href="/children/{{ user.id|url_encode }}">{{ t('Open {name}\'s page', {name: user.id|e})|raw }}</a>
@@ -239,7 +239,7 @@
                         <input type="hidden" name="userId" value="{{ row.user }}">
                         <input type="hidden" name="title" value="{{ row.title }}">
                         <input type="submit" name="blockTitle" value="{{ t('Block this window for {name}', {name: row.user}) }}"
-                            onClick="submitWithUiState(this, '{{ t('Block {what} for {name}?', {what: row.title, name: row.user})|e('js') }}');">
+                            onClick="return submitWithUiState(this, '{{ t('Block {what} for {name}?', {what: row.title, name: row.user})|e('js') }}');">
                     </form>
                 </div>
             </div>
