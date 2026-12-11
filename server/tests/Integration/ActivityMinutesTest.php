@@ -252,6 +252,63 @@ final class ActivityMinutesTest extends WebTestCase
         $this->assertStringNotContainsString('Saving a number', $html);
     }
 
+    public function testRenamingTheActivityRenamesEachChildsOwnLimitAndTheBoxFollows(): void
+    {
+        $this->service(UserManagementServiceInterface::class)->addUser('ana');
+        $games = $this->addClass('Games');
+        $this->post('kevin', $games, '60');
+        $this->post('ana', $games, '20');
+
+        $this->service(ClassManagementServiceInterface::class)->renameClass($games, 'Juegos');
+
+        $this->assertSame([], $this->limitsNamed('kevin', 'Games'));
+        $this->assertSame([], $this->limitsNamed('ana', 'Games'));
+        $this->assertCount(1, $this->limitsNamed('kevin', 'Juegos'));
+        $this->assertCount(1, $this->limitsNamed('ana', 'Juegos'));
+        $this->assertSame(1, preg_match(
+            '#<input type="number" name="minutes" min="0" value="([^"]*)"[^>]*aria-label="Daily minutes of kevin for Juegos"#',
+            $this->page(),
+            $box
+        ));
+        $this->assertSame('60', $box[1]);
+    }
+
+    public function testRenamingKeepsTheNameOfALimitThatDoesNotCountTheActivity(): void
+    {
+        $games = $this->addClass('Games');
+        $uncounted = $this->service(LimitManagementServiceInterface::class)->addLimit('kevin', 'Games');
+        $this->service(ClassLimitMappingRepositoryInterface::class)->removeMapping($games, $uncounted);
+
+        $this->service(ClassManagementServiceInterface::class)->renameClass($games, 'Juegos');
+
+        $this->assertSame([$uncounted], $this->limitsNamed('kevin', 'Games'));
+        $this->assertSame([], $this->limitsNamed('kevin', 'Juegos'));
+    }
+
+    public function testRenamingNeverTouchesTheTotal(): void
+    {
+        $games = $this->addClass('Games');
+        $this->post('kevin', $games, '60');
+        $total = $this->nameOfTotal('kevin');
+
+        $this->service(ClassManagementServiceInterface::class)->renameClass($games, 'Juegos');
+
+        $this->assertSame($total, $this->nameOfTotal('kevin'));
+    }
+
+    public function testRenamingToTheTotalsNameLeavesTheOwnLimitAlone(): void
+    {
+        $games = $this->addClass('Games');
+        $this->post('kevin', $games, '60');
+        $total = $this->nameOfTotal('kevin');
+
+        $this->service(ClassManagementServiceInterface::class)->renameClass($games, $total);
+
+        $this->assertCount(1, $this->limitsNamed('kevin', 'Games'));
+        $this->assertCount(1, $this->limitsNamed('kevin', $total), 'only the Total has that name');
+        $this->assertSame($this->totalOf('kevin'), $this->limitsNamed('kevin', $total)[0]);
+    }
+
     /** @param array<string, string> $headers */
     private function page(array $headers = []): string
     {

@@ -463,7 +463,8 @@ return [
         \DI\factory(static function (
             \Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface $classLimitMappingRepository,
             \Zieren\WYT\Domain\Repository\ConfigRepositoryInterface $configRepository,
-            \Zieren\WYT\Domain\Repository\UserRepositoryInterface $userRepository
+            \Zieren\WYT\Domain\Repository\UserRepositoryInterface $userRepository,
+            \Zieren\WYT\Domain\Repository\LimitRepositoryInterface $limitRepository
         ): \Zieren\WYT\Infrastructure\Event\InMemoryEventDispatcher {
             $dispatcher = new \Zieren\WYT\Infrastructure\Event\InMemoryEventDispatcher();
             $dispatcher->listen(
@@ -477,6 +478,15 @@ return [
             $dispatcher->listen(
                 \Zieren\WYT\Domain\Event\ClassCreated::class,
                 new \Zieren\WYT\Application\Event\MapNewClassToTotalLimits($userRepository, $classLimitMappingRepository)
+            );
+            $dispatcher->listen(
+                \Zieren\WYT\Domain\Event\ClassRenamed::class,
+                new \Zieren\WYT\Application\Event\RenameActivityLimits(
+                    $userRepository,
+                    $configRepository,
+                    $classLimitMappingRepository,
+                    $limitRepository
+                )
             );
             return $dispatcher;
         }),
