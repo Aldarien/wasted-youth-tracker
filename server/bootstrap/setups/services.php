@@ -519,6 +519,18 @@ return [
                 get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class)
             ),
 
+    \Zieren\WYT\Application\Service\ActivityMinutesService::class =>
+        create(\Zieren\WYT\Application\Service\ActivityMinutesService::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface::class),
+                get(\Zieren\WYT\Domain\Repository\TransactionManagerInterface::class)
+            ),
+
     \Zieren\WYT\Application\Service\OverrideManagementService::class =>
         create(\Zieren\WYT\Application\Service\OverrideManagementService::class)
             ->constructor(
@@ -572,6 +584,7 @@ return [
             \Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface $limitManagementService,
             \Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface $mappingManagementService,
             \Zieren\WYT\Application\Service\Contract\OverrideManagementServiceInterface $overrideManagementService,
+            \Zieren\WYT\Application\Service\ActivityMinutesService $activityMinutesService,
             \Zieren\WYT\Application\Service\Contract\ConfigManagementServiceInterface $configManagementService,
             \Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface $userManagementService,
             \Zieren\WYT\Application\Service\Contract\RuleFromActivityServiceInterface $ruleFromActivityService,
@@ -642,6 +655,10 @@ return [
             });
             $bus->register(\Zieren\WYT\Application\Command\RemoveMappingCommand::class, static function (\Zieren\WYT\Application\Command\RemoveMappingCommand $command) use ($mappingManagementService): void {
                 $mappingManagementService->removeMapping($command->classId, $command->limitId);
+            });
+
+            $bus->register(\Zieren\WYT\Application\Command\SetActivityMinutesCommand::class, static function (\Zieren\WYT\Application\Command\SetActivityMinutesCommand $command) use ($activityMinutesService): void {
+                $activityMinutesService->set($command->userId, $command->classId, $command->minutes?->value);
             });
 
             $bus->register(\Zieren\WYT\Application\Command\SetOverrideMinutesCommand::class, static function (\Zieren\WYT\Application\Command\SetOverrideMinutesCommand $command) use ($overrideManagementService): void {
