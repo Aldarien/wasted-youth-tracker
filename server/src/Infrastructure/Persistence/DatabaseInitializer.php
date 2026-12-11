@@ -9,9 +9,9 @@ class DatabaseInitializer
     /** Every table initialize() creates; `bin/migrate.php --check` verifies they exist. */
     public const TABLES = [
         'users', 'classes', 'activity', 'classification', 'limits', 'mappings', 'limit_config',
-        'user_config', 'global_config', 'overrides', 'parents', 'devices', 'enrollment_tokens',
-        'uninstall_codes', 'device_accounts', 'request_nonces', 'login_attempts', 'audit_log', 'sessions', 'alerts',
-        'metrics_http', 'metrics_events',
+        'user_config', 'global_config', 'overrides', 'parents', 'parent_tokens', 'devices',
+        'enrollment_tokens', 'uninstall_codes', 'device_accounts', 'request_nonces', 'login_attempts',
+        'audit_log', 'sessions', 'alerts', 'metrics_http', 'metrics_events',
     ];
 
     public function __construct(
@@ -160,6 +160,23 @@ class DatabaseInitializer
             . 'created_at BIGINT NOT NULL, '
             . 'PRIMARY KEY (id), '
             . 'UNIQUE KEY parents_username (username) '
+            . ') '
+            . SchemaDefaults::TABLE_SUFFIX);
+        // Parent access tokens for the API: only the SHA-256 hash of the secret is stored.
+        $this->connection->rawQuery(
+            'CREATE TABLE IF NOT EXISTS parent_tokens ('
+            . 'id INT NOT NULL AUTO_INCREMENT, '
+            . 'parent_id INT NOT NULL, '
+            . 'name VARCHAR(64) NOT NULL, '
+            . 'level VARCHAR(8) NOT NULL, '
+            . 'token_hash CHAR(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL, '
+            . 'created_at BIGINT NOT NULL, '
+            . 'expires_at BIGINT NOT NULL, '
+            . 'last_used_at BIGINT DEFAULT NULL, '
+            . 'revoked_at BIGINT DEFAULT NULL, '
+            . 'PRIMARY KEY (id), '
+            . 'UNIQUE KEY parent_tokens_hash (token_hash), '
+            . 'FOREIGN KEY (parent_id) REFERENCES parents(id) ON DELETE CASCADE '
             . ') '
             . SchemaDefaults::TABLE_SUFFIX);
         // Household-level devices (docs/api/v1.md section 2). A row is created when a parent adds a

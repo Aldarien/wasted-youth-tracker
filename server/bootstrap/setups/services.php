@@ -815,6 +815,10 @@ return [
         create(\Zieren\WYT\Infrastructure\Persistence\PdoParentRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
+    \Zieren\WYT\Domain\Repository\ParentTokenRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoParentTokenRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
     \Zieren\WYT\Domain\Repository\LoginAttemptRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoLoginAttemptRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
