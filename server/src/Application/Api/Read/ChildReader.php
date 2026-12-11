@@ -37,7 +37,7 @@ class ChildReader
             'id' => $id,
             'status' => ChildStatusData::from($this->dashboard->getView([$user])->children[$id]),
             'limits' => $this->limits($id),
-            'settings' => self::settings($userConfig),
+            'settings' => SettingsData::from($userConfig),
             'access' => AccessScopeData::from($this->clientConfig->accessScope($id)),
             'accounts' => array_map(
                 AccountData::from(...),
@@ -58,23 +58,10 @@ class ChildReader
                 'limit_id' => $limitId,
                 'name' => $limit['name'],
                 'is_total' => $limit['is_total'],
-                'settings' => self::settings($settings),
+                'settings' => SettingsData::from($settings),
             ];
         }
         return $limits;
-    }
-
-    /**
-     * @param array<array-key, mixed> $config key => value
-     * @return list<array{key: string, value: string}>
-     */
-    private static function settings(array $config): array
-    {
-        $settings = [];
-        foreach ($config as $key => $value) {
-            $settings[] = ['key' => (string) $key, 'value' => (string) $value];
-        }
-        return $settings;
     }
 
     /** @return array<string, mixed> */

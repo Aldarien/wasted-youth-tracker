@@ -87,6 +87,10 @@ return static function (App $app) {
             $api->get('/token', \Zieren\WYT\Application\Action\Api\GetTokenAction::class);
             $api->get('/overview', \Zieren\WYT\Application\Action\Api\GetOverviewAction::class);
             $api->get('/children/{id}', \Zieren\WYT\Application\Action\Api\GetChildAction::class);
+            $api->get('/activity', \Zieren\WYT\Application\Action\Api\GetActivityAction::class);
+            $api->get('/activities', \Zieren\WYT\Application\Action\Api\GetActivitiesAction::class);
+            $api->get('/settings', \Zieren\WYT\Application\Action\Api\GetSettingsAction::class);
+            $api->get('/devices', \Zieren\WYT\Application\Action\Api\GetDevicesAction::class);
         })->add(RequireParentToken::class);
     }
 
