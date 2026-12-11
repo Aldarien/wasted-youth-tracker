@@ -450,6 +450,22 @@
                             </div>
                         {% endif %}
 
+                        {% if not isDefault %}
+                        <div class="activity-minutes">
+                            <span class="counts-title">{{ t('Daily minutes') }}{{ ui.tip(t("Saving a number gives this child a time limit named after the activity. Saving an empty box removes that limit. Time here still counts against the Total limit.")) }}</span>
+                            {% for minutesUser in users %}
+                                {% set minutesLabel = t('Daily minutes of {name} for {activity}', {name: minutesUser.id, activity: class.name}) %}
+                                <form method="post" class="minutes-row">{{ csrf_field() }}
+                                    <input type="hidden" name="classId" value="{{ class.id }}">
+                                    <input type="hidden" name="userId" value="{{ minutesUser.id }}">
+                                    <span class="minutes-child">{{ minutesUser.id }}</span>
+                                    <input type="number" name="minutes" min="0" value="{{ activityMinutes[class.id][minutesUser.id] ?? '' }}" aria-label="{{ minutesLabel }}">
+                                    <button type="submit" class="icon-button" name="setActivityMinutes" value="1" aria-label="{{ t('Save') }}" title="{{ t('Save') }}">{{ ui.icon('save') }}</button>
+                                </form>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
                         <div class="counts-against">
                             <span class="counts-title">{{ t('Counts against') }}{{ ui.tip(t("Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.")) }}</span>
                             <div class="count-switches">

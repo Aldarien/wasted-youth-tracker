@@ -2055,6 +2055,31 @@ button.program {
   padding-top: 8px;
   border-top: 1px dashed var(--line);
 }
+.activity-minutes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.activity-minutes .counts-title {
+  margin-bottom: 2px;
+}
+.minutes-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.minutes-child {
+  overflow-wrap: anywhere;
+}
+.minutes-row input[type="number"] {
+  height: 34px;
+  min-height: 34px;
+  font-size: 14px;
+}
 .counts-against {
   padding-top: 12px;
   border-top: 1px dashed var(--line);

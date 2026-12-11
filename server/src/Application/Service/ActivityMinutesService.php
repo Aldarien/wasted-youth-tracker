@@ -38,9 +38,6 @@ class ActivityMinutesService
 
     private function apply(string $userId, int $classId, ?int $minutes): void
     {
-        if ($minutes !== null && $minutes < 0) {
-            throw new InvalidArgumentException('Minutes must be zero or positive.');
-        }
         if ($classId === Defaults::DEFAULT_CLASS_ID) {
             throw new InvalidArgumentException('"' . Defaults::DEFAULT_CLASS_NAME . '" has no limit of its own.');
         }

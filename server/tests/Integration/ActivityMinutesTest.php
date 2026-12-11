@@ -193,7 +193,69 @@ final class ActivityMinutesTest extends WebTestCase
 
         $rows = $this->connection->query("SELECT detail FROM audit_log WHERE action = 'SetActivityMinutesCommand'");
         $this->assertCount(1, $rows);
-        $this->assertStringContainsString('60', $rows[0]['detail']);
+        $this->assertStringContainsString('"minutes":60', $rows[0]['detail']);
+    }
+
+    public function testEachActivityCardHasABoxPerChildAndEverythingElseHasNone(): void
+    {
+        $this->service(UserManagementServiceInterface::class)->addUser('ana');
+        $games = $this->addClass('Games');
+
+        $html = $this->page();
+
+        foreach (['kevin', 'ana'] as $child) {
+            $this->assertMatchesRegularExpression(
+                '#<form method="post"[^>]*>(?:(?!</form>).)*name="setActivityMinutes"(?:(?!</form>).)*</form>#s',
+                $html
+            );
+            $this->assertStringContainsString('aria-label="Daily minutes of ' . $child . ' for Games"', $html);
+        }
+        $this->assertSame(2, substr_count($html, 'name="setActivityMinutes"'), 'two children, one activity');
+        $this->assertSame(2, substr_count($html, 'type="number" name="minutes" min="0"'));
+        $this->assertSame(0, substr_count($html, 'for Everything else'));
+        $this->assertMatchesRegularExpression(
+            '#name="classId" value="' . $games . '">\s*<input type="hidden" name="userId" value="kevin"#',
+            $html
+        );
+    }
+
+    public function testTheBoxIsEmptyUntilSavedThenShowsTheMinutes(): void
+    {
+        $games = $this->addClass('Games');
+        $box = '#<input type="number" name="minutes" min="0" value="([^"]*)"[^>]*aria-label="Daily minutes of kevin for Games"#';
+
+        $this->assertSame(1, preg_match($box, $this->page(), $before));
+        $this->assertSame('', $before[1]);
+
+        $this->post('kevin', $games, '60');
+
+        $this->assertSame(1, preg_match($box, $this->page(), $after));
+        $this->assertSame('60', $after[1]);
+    }
+
+    public function testASavedZeroShowsAsZero(): void
+    {
+        $games = $this->addClass('Games');
+        $this->post('kevin', $games, '0');
+
+        $this->assertStringContainsString('min="0" value="0"', $this->page());
+    }
+
+    public function testTheSectionIsInSpanish(): void
+    {
+        $this->addClass('Games');
+
+        $html = $this->page(['Accept-Language' => 'es']);
+
+        $this->assertStringContainsString('name="setActivityMinutes"', $html);
+        $this->assertStringNotContainsString('Daily minutes', $html);
+        $this->assertStringNotContainsString('Saving a number', $html);
+    }
+
+    /** @param array<string, string> $headers */
+    private function page(array $headers = []): string
+    {
+        return (string) $this->request($this->app, 'GET', '/', null, true, $headers)->getBody();
     }
 
     private function post(string $user, int $classId, string $minutes): \Psr\Http\Message\ResponseInterface
