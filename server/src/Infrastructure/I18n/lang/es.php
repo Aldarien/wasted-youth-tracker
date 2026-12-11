@@ -615,6 +615,10 @@ return [
     'Minutes must be whole numbers within range.' => 'Los minutos deben ser números enteros dentro del rango.',
     'Enter a site like youtube.com (or youtube.com/shorts for one part of it).' => 'Escribe un sitio como youtube.com (o youtube.com/shorts para una parte de él).',
     'Retention must be between 1 and 3650 days' => 'La conservación debe ser de 1 a 3650 días',
+    'Give the token a name.' => 'Ponle un nombre al token.',
+    'Use a shorter name.' => 'Usa un nombre más corto.',
+    'Choose 30, 90 or 365 days.' => 'Elige 30, 90 o 365 días.',
+    'Choose a level.' => 'Elige un nivel.',
 
     // Client updates
     'The installer on offer here is version {version}.' => 'El instalador disponible aquí es la versión {version}.',

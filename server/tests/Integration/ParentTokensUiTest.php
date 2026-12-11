@@ -131,6 +131,22 @@ final class ParentTokensUiTest extends WebTestCase
         $this->assertSame([], $this->connection->query('SELECT id FROM parent_tokens'));
     }
 
+    public function testRefusalIsTranslatedForASpanishRequest(): void
+    {
+        $app = $this->signedInApp();
+
+        $response = $this->request(
+            $app,
+            'POST',
+            '/tokens',
+            ['tokenName' => '  ', 'tokenLevel' => 'daily', 'tokenDays' => '30'],
+            headers: ['Accept-Language' => 'es']
+        );
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('Ponle un nombre al token.', (string) $response->getBody());
+    }
+
     public function testNameWithAccentsIsShownAsTyped(): void
     {
         $app = $this->signedInApp();
