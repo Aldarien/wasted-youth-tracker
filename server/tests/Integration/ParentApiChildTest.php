@@ -80,6 +80,19 @@ final class ParentApiChildTest extends ParentApiTestCase
             'blockcraft.example',
             (int) $device->id
         ));
+        // The other child has something of every kind too: none of it may show up for this one.
+        $config->setUserConfig('ben', 'warn_seconds', '300');
+        $config->setUserConfig('ben', AccessRule::keyFor('block', 'site', 'ben.example'), 'ben.example');
+        (new PdoActivityRepository($this->connection))->save(new ActivityRecord(
+            'ben',
+            $now - 600,
+            $now - 600,
+            $now - 30,
+            1,
+            'Ben only',
+            'ben.example',
+            (int) $device->id
+        ));
 
         $child = $this->child('ana');
 

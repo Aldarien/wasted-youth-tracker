@@ -39,7 +39,10 @@ class ChildReader
             'limits' => $this->limits($id),
             'settings' => self::settings($userConfig),
             'access' => AccessScopeData::from($this->clientConfig->accessScope($id)),
-            'accounts' => $this->accounts($id),
+            'accounts' => array_map(
+                AccountData::from(...),
+                $this->deviceList->childAccounts($this->deviceList->devices(), $id)
+            ),
             'history' => $this->history($id, $historyPage),
         ];
     }
@@ -72,20 +75,6 @@ class ChildReader
             $settings[] = ['key' => (string) $key, 'value' => (string) $value];
         }
         return $settings;
-    }
-
-    /** @return list<array<string, mixed>> the Windows accounts given to this child */
-    private function accounts(string $id): array
-    {
-        $accounts = [];
-        foreach ($this->deviceList->devices() as $device) {
-            foreach ($device['accounts'] as $account) {
-                if ($account['childId'] === $id) {
-                    $accounts[] = AccountData::from($account + ['deviceName' => $device['name']]);
-                }
-            }
-        }
-        return $accounts;
     }
 
     /** @return array<string, mixed> */

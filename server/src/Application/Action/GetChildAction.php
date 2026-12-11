@@ -6,6 +6,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 use Zieren\WYT\Application\Query\ActivityHistoryService;
+use Zieren\WYT\Application\Query\DeviceListQuery;
 
 /**
  * GET /children/{id}: everything about one child on one page (status, time limits, block and
@@ -16,7 +17,8 @@ final class GetChildAction
     public function __construct(
         private readonly Twig $view,
         private readonly GetIndex $index,
-        private readonly ActivityHistoryService $history
+        private readonly ActivityHistoryService $history,
+        private readonly DeviceListQuery $deviceList
     ) {
     }
 
@@ -39,18 +41,10 @@ final class GetChildAction
                 $scope = $candidate;
             }
         }
-        $accounts = [];
-        foreach ($variables['devices'] as $device) {
-            foreach ($device['accounts'] as $account) {
-                if (($account['childId'] ?? null) === $id) {
-                    $accounts[] = $account + ['deviceName' => $device['name']];
-                }
-            }
-        }
         return $this->view->render($response, 'child.twig', $variables + [
             'child' => $child,
             'scope' => $scope,
-            'childAccounts' => $accounts,
+            'childAccounts' => $this->deviceList->childAccounts($variables['devices'], $id),
             'history' => $this->history->page($id, (int) ($request->getQueryParams()['history'] ?? 1)),
         ]);
     }

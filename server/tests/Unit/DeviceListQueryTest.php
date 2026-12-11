@@ -51,6 +51,25 @@ final class DeviceListQueryTest extends TestCase
         $this->assertSame(['Laptop', '(unknown device)'], array_column($unassigned, 'deviceName'));
     }
 
+    public function testAChildsAccountsComeFromEveryDeviceAndNameIt(): void
+    {
+        $accounts = $this->createStub(DeviceAccountRepositoryInterface::class);
+        $accounts->method('findByDevice')->willReturnCallback(fn (int $deviceId): array => [
+            $this->account($deviceId, 'ana', DeviceAccount::MODE_TRACKED),
+            $this->account($deviceId, 'ben', DeviceAccount::MODE_TRACKED),
+            $this->account($deviceId, null, DeviceAccount::MODE_UNASSIGNED),
+        ]);
+        $query = $this->query(
+            [new Device(7, 'Laptop', 'key', null, 100), new Device(8, 'Tower', 'key2', null, 100)],
+            $accounts
+        );
+
+        $mine = $query->childAccounts($query->devices(), 'ana');
+
+        $this->assertSame(['ana', 'ana'], array_column($mine, 'childId'));
+        $this->assertSame(['Laptop', 'Tower'], array_column($mine, 'deviceName'));
+    }
+
     /** @param list<Device> $devices */
     private function query(
         array $devices,

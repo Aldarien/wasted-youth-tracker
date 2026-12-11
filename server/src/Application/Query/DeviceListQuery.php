@@ -51,6 +51,25 @@ class DeviceListQuery
     }
 
     /**
+     * The Windows accounts given to one child, with the name of their device.
+     *
+     * @param list<array<string, mixed>> $devices
+     * @return list<array<string, mixed>>
+     */
+    public function childAccounts(array $devices, string $childId): array
+    {
+        $accounts = [];
+        foreach ($devices as $device) {
+            foreach ($device['accounts'] as $account) {
+                if ($account['childId'] === $childId) {
+                    $accounts[] = $account + ['deviceName' => $device['name']];
+                }
+            }
+        }
+        return $accounts;
+    }
+
+    /**
      * Accounts waiting for a decision, with the name of the device they were seen on.
      *
      * @param list<array<string, mixed>> $devices
