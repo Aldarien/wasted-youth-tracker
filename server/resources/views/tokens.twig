@@ -20,7 +20,7 @@
                             {% for token in tokens %}
                                 {% set usable = token.isUsable(now) %}
                                 <tr>
-                                    <td>{{ token.name }}</td>
+                                    <td class="wrap-cell">{{ token.name }}</td>
                                     <td>{{ levelLabels[token.level.value] }}</td>
                                     <td>{{ token.parentName }}</td>
                                     <td>{{ token.createdAt|date('Y-m-d H:i') }}</td>
@@ -36,6 +36,11 @@
                     {% endif %}
 
                     <h2>{{ t('New token') }}</h2>
+                    <ul class="help-text">
+                        <li><strong>{{ levelLabels.read }}</strong> — {{ t('See everything, change nothing') }}</li>
+                        <li><strong>{{ levelLabels.daily }}</strong> — {{ t('Give minutes, block, allow and answer time requests, for today only') }}</li>
+                        <li><strong>{{ levelLabels.manage }}</strong> — {{ t('Also change limits, activities, block lists and settings') }}</li>
+                    </ul>
                     <form method="post" action="/tokens" class="settings-form">{{ csrf_field() }}
                         <p><label>{{ t('Name') }} <input type="text" name="tokenName" maxlength="{{ maxNameLength }}" required></label></p>
                         <p><label>{{ t('Level') }}
@@ -48,11 +53,6 @@
                             </select></label></p>
                         <p><input type="submit" value="{{ t('Create token') }}"></p>
                     </form>
-                    <ul class="help-text">
-                        <li><strong>{{ levelLabels.read }}</strong> — {{ t('See everything, change nothing') }}</li>
-                        <li><strong>{{ levelLabels.daily }}</strong> — {{ t('Give minutes, block, allow and answer time requests, for today only') }}</li>
-                        <li><strong>{{ levelLabels.manage }}</strong> — {{ t('Also change limits, activities, block lists and settings') }}</li>
-                    </ul>
                 </div>
             </section>
         </main>

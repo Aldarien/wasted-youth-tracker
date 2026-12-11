@@ -137,7 +137,7 @@ final class ParentTokensUiTest extends WebTestCase
 
         $this->create($app, ['tokenName' => 'Mamá']);
 
-        $this->assertStringContainsString('<td>Mamá</td>', $this->page($app));
+        $this->assertStringContainsString('<td class="wrap-cell">Mamá</td>', $this->page($app));
     }
 
     public function testAnonymousVisitorIsSentToTheLogin(): void
