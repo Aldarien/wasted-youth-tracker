@@ -13,7 +13,8 @@ final class BudgetStatusView
         public readonly int $remainingSeconds,
         public readonly bool $locked,
         public readonly bool $noLimit,
-        public readonly ?string $opensAt = null
+        public readonly ?string $opensAt = null,
+        public readonly ?int $limitId = null
     ) {
     }
 }

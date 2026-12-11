@@ -85,6 +85,7 @@ return static function (App $app) {
     if ($sessionAuth) {
         $app->group('/api/parent/v1', static function (RouteCollectorProxy $api) {
             $api->get('/token', \Zieren\WYT\Application\Action\Api\GetTokenAction::class);
+            $api->get('/overview', \Zieren\WYT\Application\Action\Api\GetOverviewAction::class);
         })->add(RequireParentToken::class);
     }
 

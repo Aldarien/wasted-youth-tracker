@@ -169,6 +169,26 @@ class DashboardQueryServiceTest extends TestCase
         $this->assertSame('Editor Pro', $rows[1]['app']);
     }
 
+    /** The API sends instants: the same "last seen" the pages print, as Unix seconds. */
+    public function testLastSeenIsAlsoGivenAsATimestamp(): void
+    {
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('America/Santiago');
+        try {
+            $this->setUp();
+            $this->activity->titleSequence['kid'] = [[$this->ts('09:05:00'), $this->ts('09:06:00'), 'Games', 'A', null]];
+            $this->activity->topUnclassified['kid'] = [[60, 'LibreWolf', '2026-03-10 09:06:00']];
+
+            $view = $this->service->getView([new User('kid')]);
+
+            $this->assertSame($this->ts('09:06:00'), $view->children['kid']->lastSeenAt);
+            $this->assertSame($this->ts('09:06:00'), $view->unclassified[0]['lastSeenAt']);
+            $this->assertNull($this->service->getView([new User('other')])->children['other']->lastSeenAt);
+        } finally {
+            date_default_timezone_set($zone);
+        }
+    }
+
     /** P0-2.6: recent activity feed is capped at 50 rows per child and formatted for humans. */
     public function testRecentActivityIsCappedAtFiftyRowsPerChild(): void
     {
@@ -222,6 +242,7 @@ class DashboardQueryServiceTest extends TestCase
     public function testABudgetOutsideItsTimeWindowSaysWhenItOpens(): void
     {
         $before = $this->budgetAt('2026-03-10 12:00:00', '17:00-19:00');
+        $this->assertSame(1, $before->limitId);
         $this->assertSame('17:00', $before->opensAt);
         $this->assertSame(0, $before->remainingSeconds);
 

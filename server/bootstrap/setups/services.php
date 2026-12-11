@@ -875,6 +875,9 @@ return [
                 get(\Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class)
             ),
 
+    \Zieren\WYT\Application\Api\ParentApi::class =>
+        get(\Zieren\WYT\Application\Api\LocalParentApi::class),
+
     \Zieren\WYT\Application\Command\FormCommandFactory::class =>
         create(\Zieren\WYT\Application\Command\FormCommandFactory::class),
 ];

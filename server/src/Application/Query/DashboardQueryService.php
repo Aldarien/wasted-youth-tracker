@@ -91,7 +91,8 @@ class DashboardQueryService
                 $nowClass,
                 $nowSite,
                 $this->getUnackedError($user),
-                $budgets
+                $budgets,
+                $rows ? (int) $rows[0][1] : null
             );
 
             $todayStartTs = $todayStart->getTimestamp();
@@ -167,6 +168,8 @@ class DashboardQueryService
             }
             uasort($apps, static fn (array $a, array $b): int => $b['seconds'] <=> $a['seconds']);
             foreach (array_slice($apps, 0, 5) as $app) {
+                // The repository writes this time in the app's zone, which is the clock's.
+                $app['lastSeenAt'] = (new \DateTimeImmutable($app['lastSeen'], $to->getTimezone()))->getTimestamp();
                 $unclassified[] = $app;
             }
         }
@@ -262,7 +265,8 @@ class DashboardQueryService
             $noLimit ? 0 : $timeLeft->currentSeconds(),
             $timeLeft->isLocked(),
             $noLimit,
-            $opensAt
+            $opensAt,
+            $limit->id
         );
     }
 }
