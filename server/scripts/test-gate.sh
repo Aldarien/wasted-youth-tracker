@@ -15,6 +15,10 @@ IMG="wytgate-php:local"
 cleanup() {
   docker rm -f "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
+  # Last line of the output, so a green subset is not taken for a green gate.
+  if [ -n "${GATE_PHPUNIT_ARGS:-}" ]; then
+    echo "SUBSET RUN: PHPStan and the other tests are skipped"
+  fi
 }
 trap cleanup EXIT
 
