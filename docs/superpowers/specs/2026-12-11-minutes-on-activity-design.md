@@ -1,6 +1,6 @@
 # Minutes on an activity: design
 
-Date: 2026-12-11. Status: **proposed**.
+Date: 2026-12-11. Status: **approved** (2026-12-11).
 
 ## Intent
 
@@ -34,6 +34,8 @@ same name as the activity, and counts it.
   the activity against it and sets its minutes.
 - An activity named like the child's Total limit is refused: the Total is not an activity's limit.
 - Renaming an activity renames its own limits with it, so the box keeps working.
+- Saving an empty box over an own limit that has no daily minutes changes nothing, so an untouched
+  box never unblocks an activity (added while planning).
 - 0 means no time for that activity, as everywhere else.
 - Time in the activity still counts against the Total limit too, as today.
 - Weekday minutes, time windows and weekly caps stay on the child's page.
