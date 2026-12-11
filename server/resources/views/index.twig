@@ -149,13 +149,11 @@
                     {% if dashboard.children[user.id].budgets %}
                         <ul class="budget-list">
                         {% for budget in dashboard.children[user.id].budgets %}
-                            <li class="budget-status {{ budget.locked ? 'locked' : (budget.noLimit ? 'unlimited' : 'ok') }}">
+                            <li class="budget-status {{ budget.locked ? 'locked' : 'ok' }}">
                                 <span class="budget-name">{{ budget.name }}</span>
                                 <span class="budget-remaining">
                                     {% if budget.locked %}
                                         {{ t('locked') }}
-                                    {% elseif budget.noLimit %}
-                                        {{ t('no limit') }}
                                     {% elseif budget.opensAt %}
                                         {{ t('opens at {time}', {time: budget.opensAt}) }}
                                     {% else %}

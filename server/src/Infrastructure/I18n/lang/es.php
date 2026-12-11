@@ -95,7 +95,6 @@ return [
     'Open {name}\'s page' => 'Abrir la página de {name}',
     '(time limits, blocked sites and programs, devices)' => '(límites de tiempo, sitios y programas bloqueados, dispositivos)',
     'locked' => 'bloqueado',
-    'no limit' => 'sin límite',
     '{minutes} min left' => 'quedan {minutes} min',
     'opens at {time}' => 'abre a las {time}',
     'No limits yet.' => 'Todavía no hay límites.',

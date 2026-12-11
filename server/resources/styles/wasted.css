@@ -675,10 +675,6 @@ code {
   color: var(--fg-188038);
 }
 
-.budget-status.unlimited {
-  color: var(--muted);
-}
-
 .empty-state {
   padding: 18px 22px;
   border: 1px dashed var(--line);

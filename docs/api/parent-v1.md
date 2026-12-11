@@ -124,7 +124,7 @@ The start page of the console. No parameters.
     "now": {"title": "Minecraft", "class": "Games", "site": null},
     "client_error": "",
     "limits": [{"limit_id": 3, "name": "Total", "remaining_seconds": 1800,
-                "locked": false, "unlimited": false, "opens_at": null}]
+                "locked": false, "opens_at": null}]
   }],
   "attention": [{"type": "unclassified", "child": "ana", "app": "Notepad", "seconds": 240}]
 }
@@ -137,9 +137,8 @@ The start page of the console. No parameters.
 - `limits[].remaining_seconds`: what is left now. It is 0 when `locked`, and can be negative once
   more was used than allowed. `opens_at` is the start of today's next allowed time window while the
   limit is outside its windows, else `null`.
-- `limits[].unlimited`: an unlimited limit reports `true` and `remaining_seconds` 0. The server
-  currently caps every limit at the time left in the day, so in practice it is always `false`. A
-  limit with neither minutes nor time windows has no time (0, or negative after use).
+- No limit is unlimited: one with neither minutes nor time windows has no time (0, or negative after
+  use), and one with only time windows has at most what is left of the day.
 
 `attention` lists, child by child, `client_error` (`child`, `message`) and `limit_locked` (`child`,
 `limit_id`, `limit`); then at most **5** `unclassified` entries in all (`child`, `app`, `seconds`),

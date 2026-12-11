@@ -41,9 +41,9 @@
             {% if status.budgets %}
                 <ul class="budget-list">
                 {% for budget in status.budgets %}
-                    <li class="budget-status {{ budget.locked ? 'locked' : (budget.noLimit ? 'unlimited' : 'ok') }}">
+                    <li class="budget-status {{ budget.locked ? 'locked' : 'ok' }}">
                         <span class="budget-name">{{ budget.name }}</span>
-                        <span class="budget-remaining">{{ budget.locked ? t('locked') : (budget.noLimit ? t('no limit') : (budget.opensAt ? t('opens at {time}', {time: budget.opensAt}) : t('{minutes} min left', {minutes: (budget.remainingSeconds / 60)|round(0, 'floor')}))) }}</span>
+                        <span class="budget-remaining">{{ budget.locked ? t('locked') : (budget.opensAt ? t('opens at {time}', {time: budget.opensAt}) : t('{minutes} min left', {minutes: (budget.remainingSeconds / 60)|round(0, 'floor')})) }}</span>
                     </li>
                 {% endfor %}
                 </ul>
