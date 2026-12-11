@@ -10,4 +10,7 @@ interface ParentApi
 {
     /** @return array<string, mixed> today at a glance: every child and what needs attention */
     public function overview(): array;
+
+    /** @return array<string, mixed>|null one child, null when there is no such child */
+    public function child(string $id, int $historyPage): ?array;
 }

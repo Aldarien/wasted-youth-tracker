@@ -52,6 +52,17 @@ class ActivityHistoryServiceTest extends TestCase
         $this->assertSame('game.exe', $days['2026-03-09'][0]['process']);
     }
 
+    public function testEntriesKeepTheInstantsOfTheRow(): void
+    {
+        $this->repo->newest = [$this->row('2026-03-10 10:00:00')];
+
+        $entry = $this->service->page('kid', 1)['days']['2026-03-10'][0];
+
+        $start = $this->at('2026-03-10 10:00:00')->getTimestamp();
+        $this->assertSame($start, $entry['from']);
+        $this->assertSame($start + 120, $entry['to']);
+    }
+
     public function testNinetyDaysAreAskedFor(): void
     {
         $this->service->page('kid', 1);
