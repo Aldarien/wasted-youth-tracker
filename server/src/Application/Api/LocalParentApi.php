@@ -4,10 +4,15 @@ namespace Zieren\WYT\Application\Api;
 
 use Zieren\WYT\Application\Api\Read\ActivitiesReader;
 use Zieren\WYT\Application\Api\Read\ActivityReader;
+use Zieren\WYT\Application\Api\Read\AlertsReader;
+use Zieren\WYT\Application\Api\Read\AuditReader;
 use Zieren\WYT\Application\Api\Read\ChildReader;
 use Zieren\WYT\Application\Api\Read\DevicesReader;
 use Zieren\WYT\Application\Api\Read\OverviewReader;
+use Zieren\WYT\Application\Api\Read\ReportReader;
 use Zieren\WYT\Application\Api\Read\SettingsReader;
+use Zieren\WYT\Application\Api\Read\SuggestionsReader;
+use Zieren\WYT\Application\Api\Read\TrendsReader;
 
 /** The parent API answered from this server's own data. */
 final class LocalParentApi implements ParentApi
@@ -18,7 +23,12 @@ final class LocalParentApi implements ParentApi
         private readonly ActivityReader $activity,
         private readonly ActivitiesReader $activities,
         private readonly SettingsReader $settings,
-        private readonly DevicesReader $devices
+        private readonly DevicesReader $devices,
+        private readonly AlertsReader $alerts,
+        private readonly TrendsReader $trends,
+        private readonly ReportReader $report,
+        private readonly SuggestionsReader $suggestions,
+        private readonly AuditReader $audit
     ) {
     }
 
@@ -50,5 +60,30 @@ final class LocalParentApi implements ParentApi
     public function devices(): array
     {
         return $this->devices->read();
+    }
+
+    public function alerts(): array
+    {
+        return $this->alerts->read();
+    }
+
+    public function trends(?int $days): array
+    {
+        return $this->trends->read($days);
+    }
+
+    public function report(): array
+    {
+        return $this->report->read();
+    }
+
+    public function suggestions(): array
+    {
+        return $this->suggestions->read();
+    }
+
+    public function audit(): array
+    {
+        return $this->audit->read();
     }
 }

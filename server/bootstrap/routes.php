@@ -91,6 +91,11 @@ return static function (App $app) {
             $api->get('/activities', \Zieren\WYT\Application\Action\Api\GetActivitiesAction::class);
             $api->get('/settings', \Zieren\WYT\Application\Action\Api\GetSettingsAction::class);
             $api->get('/devices', \Zieren\WYT\Application\Action\Api\GetDevicesAction::class);
+            $api->get('/alerts', \Zieren\WYT\Application\Action\Api\GetAlertsAction::class);
+            $api->get('/trends', \Zieren\WYT\Application\Action\Api\GetTrendsAction::class);
+            $api->get('/report', \Zieren\WYT\Application\Action\Api\GetReportAction::class);
+            $api->get('/suggestions', \Zieren\WYT\Application\Action\Api\GetSuggestionsAction::class);
+            $api->get('/audit', \Zieren\WYT\Application\Action\Api\GetAuditAction::class);
         })->add(RequireParentToken::class);
     }
 

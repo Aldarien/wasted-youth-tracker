@@ -25,4 +25,19 @@ interface ParentApi
 
     /** @return array<string, mixed> the PCs, their Windows accounts and the installer on offer */
     public function devices(): array;
+
+    /** @return array<string, mixed> open alerts and the rules that raise them */
+    public function alerts(): array;
+
+    /** @return array<string, mixed> time per child and day; null days means the default window */
+    public function trends(?int $days): array;
+
+    /** @return array<string, mixed> the weekly report */
+    public function report(): array;
+
+    /** @return array<string, mixed> the rules proposed from unclassified window titles */
+    public function suggestions(): array;
+
+    /** @return array<string, mixed> the latest parent actions */
+    public function audit(): array;
 }
