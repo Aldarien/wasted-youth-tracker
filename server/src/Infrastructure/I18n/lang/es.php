@@ -241,7 +241,7 @@ return [
     'DELETE' => 'BORRAR',
     'Delete activity and server logs?' => '¿Borrar la actividad y los registros del servidor?',
     'Parent activity' => 'Actividad de los adultos',
-    'The latest 50 changes made in this admin UI. Read-only.' => 'Los últimos 50 cambios hechos en esta consola. Solo lectura.',
+    'The latest 50 changes made here or with an access token. Read-only.' => 'Los últimos 50 cambios hechos aquí o con un token de acceso. Solo lectura.',
     'rows' => 'filas',
     'When' => 'Cuándo',
     'Parent' => 'Adulto',

@@ -13,6 +13,10 @@ use Zieren\WYT\Application\Api\Read\ReportReader;
 use Zieren\WYT\Application\Api\Read\SettingsReader;
 use Zieren\WYT\Application\Api\Read\SuggestionsReader;
 use Zieren\WYT\Application\Api\Read\TrendsReader;
+use Zieren\WYT\Application\Query\ActivityExport;
+use Zieren\WYT\Application\Query\ActivityExportRequest;
+use Zieren\WYT\Application\Query\ActivityTrendService;
+use Zieren\WYT\Application\Query\PatternPreviewQuery;
 
 /** The parent API answered from this server's own data. */
 final class LocalParentApi implements ParentApi
@@ -28,7 +32,9 @@ final class LocalParentApi implements ParentApi
         private readonly TrendsReader $trends,
         private readonly ReportReader $report,
         private readonly SuggestionsReader $suggestions,
-        private readonly AuditReader $audit
+        private readonly AuditReader $audit,
+        private readonly PatternPreviewQuery $patterns,
+        private readonly ActivityExportRequest $exports
     ) {
     }
 
@@ -85,5 +91,20 @@ final class LocalParentApi implements ParentApi
     public function audit(): array
     {
         return $this->audit->read();
+    }
+
+    public function patternPreview(array $query): array
+    {
+        return $this->patterns->preview($query);
+    }
+
+    public function patternCheck(string $regex): ?string
+    {
+        return $this->patterns->check($regex);
+    }
+
+    public function exportActivity(?string $childId, ?int $days, ?int $parentId): ?ActivityExport
+    {
+        return $this->exports->open($childId, $days ?? ActivityTrendService::DEFAULT_DAYS, $parentId);
     }
 }

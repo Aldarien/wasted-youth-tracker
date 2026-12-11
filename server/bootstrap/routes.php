@@ -96,6 +96,9 @@ return static function (App $app) {
             $api->get('/report', \Zieren\WYT\Application\Action\Api\GetReportAction::class);
             $api->get('/suggestions', \Zieren\WYT\Application\Action\Api\GetSuggestionsAction::class);
             $api->get('/audit', \Zieren\WYT\Application\Action\Api\GetAuditAction::class);
+            $api->get('/patterns/preview', \Zieren\WYT\Application\Action\Api\GetPatternPreviewAction::class);
+            $api->get('/patterns/check', \Zieren\WYT\Application\Action\Api\GetPatternCheckAction::class);
+            $api->get('/export/activity.csv', \Zieren\WYT\Application\Action\Api\GetActivityExportAction::class);
         })->add(RequireParentToken::class);
     }
 

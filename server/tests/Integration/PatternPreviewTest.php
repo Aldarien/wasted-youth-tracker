@@ -103,6 +103,14 @@ final class PatternPreviewTest extends WebTestCase
         $this->assertSame(400, $empty->getStatusCode());
     }
 
+    public function testAParameterThatIsNotTextCountsAsAbsent(): void
+    {
+        $response = $this->request($this->app, 'GET', '/patterns/preview?mode[]=contains&regex=steam');
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(['Steam', 'Steam (beta)'], $this->caught((string) $response->getBody()));
+    }
+
     public function testThePreviewNeedsASignedInParent(): void
     {
         $this->session->logout();

@@ -528,7 +528,7 @@
                 onclick="return submitWithUiState(this, '{{ t('Delete activity and server logs?')|e('js') }}');" />
         </form>
         <h3>{{ t('Parent activity') }}</h3>
-        <p class="help-text">{{ t('The latest 50 changes made in this admin UI. Read-only.') }}</p>
+        <p class="help-text">{{ t('The latest 50 changes made here or with an access token. Read-only.') }}</p>
         {% if auditEntries|default([]) is not empty %}
         <p class="list-controls"><label for="audit-rows">{{ t('Show') }}</label>
             <select id="audit-rows" class="row-limit" data-items="#audit-scroll tbody tr">

@@ -2,6 +2,8 @@
 
 namespace Zieren\WYT\Application\Api;
 
+use Zieren\WYT\Application\Query\ActivityExport;
+
 /**
  * What a parent can ask of the server through the API. The answers are plain data, ready to be
  * encoded as JSON (snake_case keys, Unix seconds, durations in seconds).
@@ -40,4 +42,22 @@ interface ParentApi
 
     /** @return array<string, mixed> the latest parent actions */
     public function audit(): array;
+
+    /**
+     * Which recent window titles a pattern would catch.
+     *
+     * @param array<array-key, mixed> $query mode, words and whole, or regex
+     * @return array<string, mixed>
+     * @throws \InvalidArgumentException when the pattern cannot be used
+     */
+    public function patternPreview(array $query): array;
+
+    /** The reason a typed pattern cannot be used, or null when it can. */
+    public function patternCheck(string $regex): ?string;
+
+    /**
+     * The activity history as CSV, noted in the audit log; null when there is no such child.
+     * A null child means every child, null days the default window.
+     */
+    public function exportActivity(?string $childId, ?int $days, ?int $parentId): ?ActivityExport;
 }
