@@ -3,10 +3,12 @@
 namespace Zieren\WYT\Tests\Integration;
 
 use Slim\App;
+use Zieren\WYT\Application\Service\Contract\ConfigManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
+use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 
-/** The limits form of a child's page says what an empty "Daily minutes" really does. */
+/** The daily minutes of a limit: what the form says about them and what a new child starts with. */
 final class LimitsFormUiTest extends WebTestCase
 {
     private App $app;
@@ -23,6 +25,52 @@ final class LimitsFormUiTest extends WebTestCase
     private function page(): string
     {
         return (string) $this->request($this->app, 'GET', '/children/kevin')->getBody();
+    }
+
+    /** The global default `total_limit_minutes_day` is what a new child's Total limit starts with. */
+    public function testANewChildStartsWithTheDefaultTotalMinutes(): void
+    {
+        $this->app->getContainer()?->get(ConfigManagementServiceInterface::class)
+            ->setGlobalConfig('total_limit_minutes_day', '90');
+        $this->app->getContainer()?->get(UserManagementServiceInterface::class)->addUser('ana');
+
+        $this->assertSame(['minutes_day' => '90'], $this->totalLimitConfig('ana'));
+    }
+
+    /** A value that is no number of minutes would break the time calculation, so it is not copied. */
+    public function testADefaultThatIsNotANumberOfMinutesIsNotCopied(): void
+    {
+        $config = $this->app->getContainer()?->get(ConfigManagementServiceInterface::class);
+        $users = $this->app->getContainer()?->get(UserManagementServiceInterface::class);
+        foreach (['ana' => '2h', 'ben' => '-5', 'cora' => '1.5'] as $child => $value) {
+            $config->setGlobalConfig('total_limit_minutes_day', $value);
+            $users->addUser($child);
+
+            $this->assertSame([], $this->totalLimitConfig($child), $value);
+        }
+    }
+
+    /** The default of 0 is not the parent setting a daily limit: the first-run steps still ask for it. */
+    public function testTheFirstRunStepsStillAskForADailyLimitAfterAddingAChild(): void
+    {
+        $dashboard = fn (): string => (string) $this->request($this->app, 'GET', '/')->getBody();
+        $this->assertStringContainsString('value="Set daily time limit"', $dashboard());
+
+        $limits = $this->app->getContainer()?->get(LimitManagementServiceInterface::class);
+        $limits->setLimitConfig('kevin', $this->totalLimitId('kevin'), 'minutes_day', '120');
+
+        $this->assertStringNotContainsString('value="Set daily time limit"', $dashboard());
+    }
+
+    private function totalLimitId(string $child): int
+    {
+        return (int) $this->connection->queryFirstRow('SELECT total_limit_id FROM users WHERE id = %s', $child)['total_limit_id'];
+    }
+
+    /** @return array<string, string> */
+    private function totalLimitConfig(string $child): array
+    {
+        return $this->app->getContainer()?->get(ConfigRepositoryInterface::class)->getLimitConfig($this->totalLimitId($child));
     }
 
     public function testTheTipSaysThatNoMinutesMeansNoTimeUnlessWindowsAreSet(): void

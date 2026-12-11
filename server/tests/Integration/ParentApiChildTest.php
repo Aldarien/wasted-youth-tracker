@@ -91,7 +91,7 @@ final class ParentApiChildTest extends ParentApiTestCase
         $total = array_values($limitsById)[0];
         $this->assertTrue($total['is_total']);
         // What a new child's Total limit starts with (ApplyTotalLimitDefaultConfig).
-        $this->assertSame([['key' => 'total_limit_minutes_day', 'value' => '0']], $total['settings']);
+        $this->assertSame([['key' => 'minutes_day', 'value' => '0']], $total['settings']);
 
         $this->assertSame(
             [

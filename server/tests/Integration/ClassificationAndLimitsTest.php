@@ -135,7 +135,7 @@ class ClassificationAndLimitsTest extends IntegrationTestCase
             $this->totalLimitId => [
                 'name' => Defaults::TOTAL_LIMIT_NAME,
                 'is_total' => true,
-                'total_limit_minutes_day' => '0',
+                'minutes_day' => '0',
             ],
         ];
         $this->assertEquals($expected, $all);

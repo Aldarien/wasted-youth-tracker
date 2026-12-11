@@ -33,7 +33,8 @@
         <p class="help-text">{{ t('This is the home screen. You can see which children are set up, peek at recent window titles sent by their PCs, and spot new apps that still need a rule.') }}</p>
 
         {% set firstChild = users ? users|first : null %}
-        {% set totalLimitSet = firstChild and limits[firstChild.id][firstChild.totalLimitId].minutes_day is not null %}
+        {# A new child starts with the default of 0, which is not the parent having set a daily limit. #}
+        {% set totalLimitSet = firstChild and limits[firstChild.id][firstChild.totalLimitId].minutes_day|default(0) > 0 %}
         {% if not firstChild or not totalLimitSet %}
         <section class="welcome-wizard first-run-wizard">
             <h3>{{ t('Get started') }}</h3>
