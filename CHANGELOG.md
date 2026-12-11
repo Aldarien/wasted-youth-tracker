@@ -8,6 +8,12 @@
   without the topic address or the token.
 - `wyt-fetch-client` now removes the installers of older versions from the client folder once the
   latest release has been fetched. Update `fetch-client.py` on the server with `wyt-deploy`.
+- Parent access tokens: with `AUTH_MODE=session`, a new Access tokens page creates and revokes tokens
+  for the parent API, which for now only reports what a token is (`docs/api/parent-v1.md`).
+- Updating changes the database (a new `parent_tokens` table and a column in the audit log); the
+  migration (`php bin/migrate.php`) runs on deploy.
+- Fixed: unknown addresses and wrong methods now answer 404 or 405 instead of 500, with JSON errors
+  under `/v1/` and `/api/parent/`.
 
 ## 0.1.21
 

@@ -134,13 +134,8 @@ final class ClientDownloadTest extends WebTestCase
                 $this->assertSame(self::CONTENT, $body, $path);
                 continue;
             }
-            // No route takes a file name, so extra path segments never match (Slim throws 404).
-            try {
-                $this->request($app, 'GET', $path);
-                $this->fail('expected no route for ' . $path);
-            } catch (\Slim\Exception\HttpNotFoundException) {
-                $this->addToAssertionCount(1);
-            }
+            // No route takes a file name, so extra path segments never match.
+            $this->assertSame(404, $this->request($app, 'GET', $path)->getStatusCode(), $path);
         }
     }
 

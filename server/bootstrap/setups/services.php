@@ -584,12 +584,14 @@ return [
             \Zieren\WYT\Application\Command\ApproveClientUpdateHandler $approveClientUpdateHandler,
             \Zieren\WYT\Application\Command\IssueUninstallCodeHandler $issueUninstallCodeHandler,
             \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
+            \Zieren\WYT\Application\Command\ParentTokenHandler $parentTokenHandler,
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
-            LoggerInterface $logger
+            LoggerInterface $logger,
+            \Zieren\WYT\Application\Audit\TokenIdentity $tokenIdentity
         ): \Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
@@ -754,6 +756,9 @@ return [
                 $deviceAccountHandler->unassign(...)
             );
 
+            $bus->register(\Zieren\WYT\Application\Command\CreateParentTokenCommand::class, $parentTokenHandler->create(...));
+            $bus->register(\Zieren\WYT\Application\Command\RevokeParentTokenCommand::class, $parentTokenHandler->revoke(...));
+
             $bus->register(\Zieren\WYT\Application\Command\EvaluateAlertsCommand::class, $alertEvaluator(...));
             $bus->register(\Zieren\WYT\Application\Command\AcknowledgeAlertCommand::class, $alertCommandHandler->acknowledge(...));
             $bus->register(\Zieren\WYT\Application\Command\SetAlertRulesCommand::class, $alertCommandHandler->setRules(...));
@@ -768,7 +773,8 @@ return [
                 new \Zieren\WYT\Application\Audit\CommandAuditFormatter(),
                 $parentSession,
                 $clock,
-                $logger
+                $logger,
+                $tokenIdentity
             );
         }),
 
@@ -813,6 +819,10 @@ return [
 
     \Zieren\WYT\Domain\Repository\ParentRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoParentRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Domain\Repository\ParentTokenRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoParentTokenRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
     \Zieren\WYT\Domain\Repository\LoginAttemptRepositoryInterface::class =>

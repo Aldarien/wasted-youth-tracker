@@ -124,6 +124,7 @@ h2 {
 .subtitle {
   margin: 10px 0 0;
   color: #d9e0ff;
+  overflow-wrap: anywhere;
 }
 
 .eyebrow-dark {
@@ -1580,6 +1581,11 @@ button.program {
 }
 .welcome-panel:has(> :only-child) .config-table td:first-child {
   white-space: nowrap;
+}
+/* A name typed by a parent may have no spaces; it wraps instead of widening the page. */
+.welcome-panel:has(> :only-child) .config-table td.wrap-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .welcome-panel:has(> :only-child) .config-table td:last-child {
   white-space: nowrap;

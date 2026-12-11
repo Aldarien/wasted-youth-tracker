@@ -8,7 +8,6 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerInterface;
-use Slim\Exception\HttpException;
 use Throwable;
 use Zieren\WYT\Infrastructure\Metrics\MetricsStore;
 
@@ -38,12 +37,6 @@ final class MetricsMiddleware implements MiddlewareInterface
         try {
             $response = $handler->handle($request);
         } catch (Throwable $exception) {
-            // Slim's routing raises 404/405 as exceptions (there is no error middleware): those are
-            // client errors, not application failures.
-            if ($exception instanceof HttpException && $exception->getCode() >= 400 && $exception->getCode() < 500) {
-                $this->record(self::routeGroup($path), self::statusClass($exception->getCode()), $startedAt);
-                throw $exception;
-            }
             $this->record(self::routeGroup($path), '5xx', $startedAt, $exception);
             throw $exception;
         }
@@ -64,6 +57,7 @@ final class MetricsMiddleware implements MiddlewareInterface
             $path === '/v1/config' => 'v1_config',
             $path === '/v1/rx' => 'v1_rx',
             $path === '/v1/client-package' => 'v1_client_package',
+            str_starts_with($path, RequireParentToken::PATH_PREFIX) => 'parent_api',
             in_array($path, ['/login', '/logout', '/setup'], true) => 'auth',
             in_array($path, ['/charts', '/export/activity.csv', '/suggestions', '/report', '/alerts'], true) => 'admin',
             default => 'other',

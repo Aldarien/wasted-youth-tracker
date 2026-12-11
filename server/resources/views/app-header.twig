@@ -20,6 +20,7 @@
                         <a href="/report"{{ current == 'report' ? ' aria-current="page"' : '' }}>{{ t('Weekly report') }}</a>
                         <a href="/charts"{{ current == 'charts' ? ' aria-current="page"' : '' }}>{{ t('Charts & export') }}</a>
                         <a href="/suggestions"{{ current == 'suggestions' ? ' aria-current="page"' : '' }}>{{ t('Rule suggestions') }}</a>
+                        {% if authMode == 'session' %}<a href="/tokens"{{ current == 'tokens' ? ' aria-current="page"' : '' }}>{{ t('Access tokens') }}</a>{% endif %}
                     </nav>
                     <span class="status-pill"><span></span>{{ t('System online') }}</span>
                     {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit" class="icon-button" aria-label="{{ t('Sign out') }}" title="{{ t('Sign out') }}">{{ ui.icon('signout') }}</button></form>{% endif %}

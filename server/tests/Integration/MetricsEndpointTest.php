@@ -77,11 +77,7 @@ final class MetricsEndpointTest extends WebTestCase
         $this->setEnv('METRICS_TOKEN', self::TOKEN);
         $app = $this->buildApp();
         $app->handle(new ServerRequest('POST', '/v1/enroll'));
-        try {
-            $app->handle(new ServerRequest('GET', '/no/such/Zoe-secret-name'));
-            $this->fail('Slim raises 404 as an exception');
-        } catch (\Slim\Exception\HttpNotFoundException) {
-        }
+        $this->assertSame(404, $app->handle(new ServerRequest('GET', '/no/such/Zoe-secret-name'))->getStatusCode());
         $app->handle(new ServerRequest('GET', '/health'));
 
         $response = $this->scrape($app);

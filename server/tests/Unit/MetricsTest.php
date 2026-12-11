@@ -31,6 +31,8 @@ final class MetricsTest extends TestCase
     {
         $this->assertSame('v1_rx', MetricsMiddleware::routeGroup('/v1/rx'));
         $this->assertSame('v1_rx', MetricsMiddleware::routeGroup('/v1/rx/'));
+        $this->assertSame('parent_api', MetricsMiddleware::routeGroup('/api/parent/v1/token'));
+        $this->assertSame('parent_api', MetricsMiddleware::routeGroup('/api/parent/anything/else'));
         $this->assertSame('index', MetricsMiddleware::routeGroup('/'));
         $this->assertSame('other', MetricsMiddleware::routeGroup('/wp-login.php'));
         $this->assertSame('other', MetricsMiddleware::routeGroup('/v1/rx/../../etc/passwd'));
