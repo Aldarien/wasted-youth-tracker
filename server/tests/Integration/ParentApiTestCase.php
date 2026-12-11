@@ -2,15 +2,29 @@
 
 namespace Zieren\WYT\Tests\Integration;
 
+use DateTimeImmutable;
 use Nyholm\Psr7\ServerRequest;
 use Psr\Http\Message\ResponseInterface;
 use Slim\App;
+use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Application\Service\ParentTokenService;
+use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Security\TokenLevel;
+use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 
-/** Token and GET helpers for the parent API read routes. */
+/** An app with a read token, and what the tests of the parent API read routes do with them. */
 abstract class ParentApiTestCase extends WebTestCase
 {
+    protected App $app;
+    protected string $secret;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app = $this->buildApp();
+        $this->secret = $this->token($this->app);
+    }
+
     protected function token(App $app, TokenLevel $level = TokenLevel::Read): string
     {
         $parent = $this->createParent('api-' . bin2hex(random_bytes(4)));
@@ -35,5 +49,43 @@ abstract class ParentApiTestCase extends WebTestCase
         $this->assertSame('application/json; charset=utf-8', $response->getHeaderLine('Content-Type'));
         $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         return json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** @return array<string, mixed> the data of a route, asked with this test's token */
+    protected function get(string $path): array
+    {
+        return $this->json($this->apiGet($this->app, $path, $this->secret));
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $id
+     * @return T
+     */
+    protected function service(string $id): object
+    {
+        $container = $this->app->getContainer();
+        $this->assertNotNull($container);
+        return $container->get($id);
+    }
+
+    protected function override(string $id, mixed $value): void
+    {
+        $container = $this->app->getContainer();
+        $this->assertInstanceOf(\DI\Container::class, $container);
+        $container->set($id, $value);
+    }
+
+    /** Fixes the app's time at today's noon, so "today" cannot change under a test. */
+    protected function freezeAtNoon(): DateTimeImmutable
+    {
+        $noon = new DateTimeImmutable('today 12:00');
+        $this->override(Clock::class, new FrozenClock($noon));
+        return $noon;
+    }
+
+    protected function addChild(string $id): void
+    {
+        $this->service(UserManagementServiceInterface::class)->addUser($id);
     }
 }

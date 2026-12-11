@@ -2,9 +2,7 @@
 
 namespace Zieren\WYT\Tests\Integration;
 
-use Slim\App;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
-use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\ActivityRecord;
@@ -16,37 +14,10 @@ use Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository;
 
 final class ParentApiChildTest extends ParentApiTestCase
 {
-    private App $app;
-    private string $secret;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->app = $this->buildApp();
-        $this->secret = $this->token($this->app);
-    }
-
-    /**
-     * @template T of object
-     * @param class-string<T> $id
-     * @return T
-     */
-    private function service(string $id): object
-    {
-        $container = $this->app->getContainer();
-        $this->assertNotNull($container);
-        return $container->get($id);
-    }
-
-    private function addChild(string $id): void
-    {
-        $this->service(UserManagementServiceInterface::class)->addUser($id);
-    }
-
     /** @return array<string, mixed> */
     private function child(string $path): array
     {
-        return $this->json($this->apiGet($this->app, "/children/$path", $this->secret));
+        return $this->get("/children/$path");
     }
 
     public function testChildWithLimitsAccessListsAccountsAndHistory(): void

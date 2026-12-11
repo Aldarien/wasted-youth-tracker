@@ -2,9 +2,7 @@
 
 namespace Zieren\WYT\Tests\Integration;
 
-use Slim\App;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
-use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\ActivityRecord;
 use Zieren\WYT\Domain\Entity\Device;
@@ -15,33 +13,6 @@ use Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository;
 
 final class ParentApiOverviewTest extends ParentApiTestCase
 {
-    private App $app;
-    private string $secret;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->app = $this->buildApp();
-        $this->secret = $this->token($this->app);
-    }
-
-    /**
-     * @template T of object
-     * @param class-string<T> $id
-     * @return T
-     */
-    private function service(string $id): object
-    {
-        $container = $this->app->getContainer();
-        $this->assertNotNull($container);
-        return $container->get($id);
-    }
-
-    private function addChild(string $id): void
-    {
-        $this->service(UserManagementServiceInterface::class)->addUser($id);
-    }
-
     private function addLimit(string $child, string $name, string $key, string $value): int
     {
         $limits = $this->service(LimitManagementServiceInterface::class);
@@ -60,7 +31,7 @@ final class ParentApiOverviewTest extends ParentApiTestCase
     /** @return array<string, mixed> */
     private function overview(): array
     {
-        return $this->json($this->apiGet($this->app, '/overview', $this->secret));
+        return $this->get('/overview');
     }
 
     public function testFreshInstallHasNoChildrenAndNoAttention(): void

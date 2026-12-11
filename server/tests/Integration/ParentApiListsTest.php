@@ -3,15 +3,12 @@
 namespace Zieren\WYT\Tests\Integration;
 
 use DateTimeImmutable;
-use Slim\App;
 use Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
-use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Application\ValueObject\AccessRule;
-use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\ActivityRecord;
 use Zieren\WYT\Domain\Entity\Device;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
@@ -19,23 +16,18 @@ use Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface;
 use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
 use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
 use Zieren\WYT\Domain\ValueObject\WindowSource;
-use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 use Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository;
 
 final class ParentApiListsTest extends ParentApiTestCase
 {
-    private App $app;
-    private string $secret;
     private string $packageDir;
 
     protected function setUp(): void
     {
-        parent::setUp();
         $this->packageDir = sys_get_temp_dir() . '/wyt-api-' . bin2hex(random_bytes(4));
         mkdir($this->packageDir, 0777, true);
         $this->offerPackagesFrom($this->packageDir);
-        $this->app = $this->buildApp();
-        $this->secret = $this->token($this->app);
+        parent::setUp(); // builds the app, which reads the environment above
     }
 
     protected function tearDown(): void
@@ -53,39 +45,6 @@ final class ParentApiListsTest extends ParentApiTestCase
     {
         $_ENV['CLIENT_MSI_DIR'] = $directory;
         putenv('CLIENT_MSI_DIR=' . $directory);
-    }
-
-    /**
-     * @template T of object
-     * @param class-string<T> $id
-     * @return T
-     */
-    private function service(string $id): object
-    {
-        $container = $this->app->getContainer();
-        $this->assertNotNull($container);
-        return $container->get($id);
-    }
-
-    private function addChild(string $id): void
-    {
-        $this->service(UserManagementServiceInterface::class)->addUser($id);
-    }
-
-    /** Fixes the app's time at today's noon, so "today" cannot change under a test. */
-    private function freezeAtNoon(): int
-    {
-        $noon = new DateTimeImmutable('today 12:00');
-        $container = $this->app->getContainer();
-        $this->assertInstanceOf(\DI\Container::class, $container);
-        $container->set(Clock::class, new FrozenClock($noon));
-        return $noon->getTimestamp();
-    }
-
-    /** @return array<string, mixed> */
-    private function get(string $path): array
-    {
-        return $this->json($this->apiGet($this->app, $path, $this->secret));
     }
 
     public function testFreshInstallGivesEmptyLists(): void
@@ -109,9 +68,9 @@ final class ParentApiListsTest extends ParentApiTestCase
 
     public function testActivityListsRecentUnclassifiedAndSites(): void
     {
-        $now = $this->freezeAtNoon();
+        $now = $this->freezeAtNoon()->getTimestamp();
         $this->addChild('ana');
-        $device = $this->service(DeviceRepositoryInterface::class)->add(new Device(null, 'Study PC', null, null, 1));
+        $device =$this->service(DeviceRepositoryInterface::class)->add(new Device(null, 'Study PC', null, null, 1));
         $activity = new PdoActivityRepository($this->connection);
         $activity->save(new ActivityRecord(
             'ana',
@@ -258,9 +217,9 @@ final class ParentApiListsTest extends ParentApiTestCase
 
     public function testSettingsCarryGlobalAccessRetentionAndClientSettings(): void
     {
-        $now = $this->freezeAtNoon();
+        $now = $this->freezeAtNoon()->getTimestamp();
         $this->addChild('ana');
-        $config = $this->service(ConfigRepositoryInterface::class);
+        $config =$this->service(ConfigRepositoryInterface::class);
         $blocked = AccessRule::keyFor('block', 'site', 'youtube.com');
         $config->setGlobalConfig($blocked, 'youtube.com');
         $config->setGlobalConfig('sample_interval_seconds', '20');

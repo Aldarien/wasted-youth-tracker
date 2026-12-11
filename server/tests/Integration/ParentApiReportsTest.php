@@ -2,69 +2,21 @@
 
 namespace Zieren\WYT\Tests\Integration;
 
-use DateTimeImmutable;
-use Slim\App;
-use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Domain\Alert\Alert;
 use Zieren\WYT\Domain\Alert\AlertRules;
 use Zieren\WYT\Domain\Alert\AlertType;
 use Zieren\WYT\Domain\Audit\AuditLogger;
-use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\ActivityRecord;
 use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
-use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 use Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository;
 
 final class ParentApiReportsTest extends ParentApiTestCase
 {
-    private App $app;
-    private string $secret;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->app = $this->buildApp();
-        $this->secret = $this->token($this->app);
-    }
-
-    /**
-     * @template T of object
-     * @param class-string<T> $id
-     * @return T
-     */
-    private function service(string $id): object
-    {
-        $container = $this->app->getContainer();
-        $this->assertNotNull($container);
-        return $container->get($id);
-    }
-
-    private function override(string $id, mixed $value): void
-    {
-        $container = $this->app->getContainer();
-        $this->assertInstanceOf(\DI\Container::class, $container);
-        $container->set($id, $value);
-    }
-
-    /** Fixes the app's time at today's noon, so "today" cannot change under a test. */
-    private function freezeAtNoon(): DateTimeImmutable
-    {
-        $noon = new DateTimeImmutable('today 12:00');
-        $this->override(Clock::class, new FrozenClock($noon));
-        return $noon;
-    }
-
-    /** @return array<string, mixed> */
-    private function get(string $path): array
-    {
-        return $this->json($this->apiGet($this->app, $path, $this->secret));
-    }
-
     /** 720 s in a game, then (earlier) 200 s on a web site, both today and unclassified. */
     private function seedActivity(string $child, int $now): void
     {
-        $this->service(UserManagementServiceInterface::class)->addUser($child);
+        $this->addChild($child);
         $activity = new PdoActivityRepository($this->connection);
         $activity->save(new ActivityRecord(
             $child,
