@@ -9,6 +9,8 @@
   time and still lets you set time windows alone. Existing children are not changed.
 - Fixed: the audit log names the entry added to a block or allow list (mode, kind, pattern and end
   time) instead of the word "AccessRule".
+- Fixed: the tooltips of **Allow today** and **Unlock** promised time. They only lift a limit's `locked`
+  setting: they add no minutes, open no time windows and do not undo **Block now**.
 - The parent API no longer has the `unlimited` field of a limit: no limit can be unlimited.
 - New optional `ca.conf` drop-in so the alert and report jobs trust your own certificate authority
   (an ntfy or mail server with a private certificate); see the Quadlet README.

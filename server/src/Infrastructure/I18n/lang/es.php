@@ -268,7 +268,8 @@ return [
     'Windows accounts' => 'Cuentas de Windows',
     'Technical settings' => 'Configuración técnica',
     'Lock the Total limit for the chosen time' => 'Bloquea el límite Total durante el tiempo elegido',
-    'Lift the limits for the rest of today' => 'Quita los límites por el resto del día',
+    'Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits.'
+        => 'Solo quita el ajuste de bloqueo (locked) del límite Total por hoy. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo hoy, define minutos para hoy en Límites de tiempo.',
     'Windows used in the last 90 days, newest first' => 'Ventanas usadas en los últimos 90 días, de la más reciente a la más antigua',
     '{weekday}, {day} {month} {year}' => '{weekday} {day} de {month} de {year}',
     'Monday' => 'Lunes',
@@ -342,7 +343,8 @@ return [
     'Set slots' => 'Definir horarios',
     'Use these time slots instead of the allowed time windows on that date' => 'Usar estos horarios en lugar de los horarios permitidos en esa fecha',
     'Unlock' => 'Desbloquear',
-    'Allow this limit all day on that date' => 'Permitir este límite todo el día en esa fecha',
+    'Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes; to change the hours, Set slots.'
+        => 'Solo quita el ajuste de bloqueo (locked) de este límite en esa fecha. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo en esa fecha, usa «Definir minutos»; para cambiar las horas, «Definir horarios».',
     'Clear' => 'Quitar cambios',
     'Remove every one-off change of this limit' => 'Quitar todos los cambios puntuales de este límite',
     'No limits yet. Add one above.' => 'Todavía no hay límites. Agrega uno arriba.',

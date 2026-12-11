@@ -75,6 +75,28 @@ final class LimitsFormUiTest extends WebTestCase
         $this->assertStringNotContainsString('value="Set daily time limit"', $dashboard());
     }
 
+    public function testAllowTodayDoesNotUndoBlockNowAndTheButtonsSaySo(): void
+    {
+        $limit = $this->totalLimitId('kevin');
+        $this->app->getContainer()?->get(LimitManagementServiceInterface::class)
+            ->setLimitConfig('kevin', $limit, 'minutes_day', '60');
+        $form = ['userId' => 'kevin', 'limitId' => (string) $limit];
+        $this->request($this->app, 'POST', '/', $form + ['quickBlock' => '1', 'duration' => 'today']);
+        $this->request($this->app, 'POST', '/', $form + ['unlockOverride' => '1', 'overrideDate' => date('Y-m-d')]);
+
+        $html = $this->page();
+
+        $this->assertStringContainsString('0 min left', $html);
+        $this->assertStringContainsString(
+            'title="Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits."',
+            $html
+        );
+        $this->assertStringContainsString(
+            'title="Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes; to change the hours, Set slots."',
+            $html
+        );
+    }
+
     private function totalLimitId(string $child): int
     {
         return (int) $this->connection->queryFirstRow('SELECT total_limit_id FROM users WHERE id = %s', $child)['total_limit_id'];
