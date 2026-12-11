@@ -140,8 +140,8 @@
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                        <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}"
-                            onClick="submitWithUiState(this, '{{ t('Allow {name} for today?', {name: user.id})|e('js') }}');">
+                        <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}" title="{{ t('Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.') }}"
+                            onClick="submitWithUiState(this, '{{ t('Lift the locked setting of the Total limit of {name} for today? It adds no minutes.', {name: user.id})|e('js') }}');">
                     </form>
                     {% endif %}
                     <p class="child-links"><a class="button-link" href="/children/{{ user.id|url_encode }}">{{ t('Open {name}\'s page', {name: user.id|e})|raw }}</a>

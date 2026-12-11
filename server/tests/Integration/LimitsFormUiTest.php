@@ -85,14 +85,16 @@ final class LimitsFormUiTest extends WebTestCase
         $this->request($this->app, 'POST', '/', $form + ['unlockOverride' => '1', 'overrideDate' => date('Y-m-d')]);
 
         $html = $this->page();
+        $dashboard = (string) $this->request($this->app, 'GET', '/')->getBody();
 
+        $this->assertStringContainsString('title="Only lifts the locked setting of the Total limit for today.', $dashboard);
         $this->assertStringContainsString('0 min left', $html);
         $this->assertStringContainsString(
-            'title="Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits."',
+            'title="Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply."',
             $html
         );
         $this->assertStringContainsString(
-            'title="Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes; to change the hours, Set slots."',
+            'title="Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes: that is the total for the day, time already used included. Closed time windows and other limits still apply. To change the hours, use Set slots."',
             $html
         );
     }
@@ -134,5 +136,35 @@ final class LimitsFormUiTest extends WebTestCase
         $limits->setLimitConfig('kevin', $games, 'times', '14:00-16:00');
 
         $this->assertStringContainsString('placeholder="only time windows"', $this->page());
+    }
+
+    /** Weekday settings give time on their days, so the empty field must not say "no time". */
+    public function testTheEmptyFieldSaysThatWeekdaySettingsDecide(): void
+    {
+        $limits = $this->app->getContainer()?->get(LimitManagementServiceInterface::class);
+        $total = $this->totalLimitId('kevin');
+        foreach (['times_sat' => '14:00-16:00', 'minutes_mon' => '30'] as $key => $value) {
+            $limits->setLimitConfig('kevin', $total, $key, $value);
+
+            $this->assertStringContainsString('placeholder="depends on the weekday"', $this->page(), $key);
+            $this->assertStringNotContainsString('placeholder="no time"', $this->page(), $key);
+
+            $limits->clearLimitConfig('kevin', $total, $key);
+        }
+    }
+
+    /** Usual windows hold every day without weekday minutes; weekday minutes change that. */
+    public function testWeekdayMinutesBesideUsualWindowsAreNotCalledOnlyTimeWindows(): void
+    {
+        $limits = $this->app->getContainer()?->get(LimitManagementServiceInterface::class);
+        $total = $this->totalLimitId('kevin');
+        $limits->setLimitConfig('kevin', $total, 'times', '14:00-16:00');
+        $limits->setLimitConfig('kevin', $total, 'times_sat', '10:00-12:00');
+
+        $this->assertStringContainsString('placeholder="only time windows"', $this->page());
+
+        $limits->setLimitConfig('kevin', $total, 'minutes_sun', '30');
+
+        $this->assertStringContainsString('placeholder="depends on the weekday"', $this->page());
     }
 }
