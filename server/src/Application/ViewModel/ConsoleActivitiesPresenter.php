@@ -8,8 +8,8 @@ use Zieren\WYT\Domain\Entity\User;
 
 /**
  * The switches of the Activities tab: for every activity one entry per limit of every child, on or off, and the daily
- * minutes of the activity's own limit. From the answer of ParentApi::activities(), or (without the API, as AdminViewTest
- * builds the page) from the rows AdminViewService read, through the same ActivityLimit rule. Pure.
+ * minutes of the activity's own limit. From the answer of ParentApi::activities(), or (fromRows, kept for its unit test)
+ * from the rows of the repositories, through the same ActivityLimit rule. Pure.
  */
 final class ConsoleActivitiesPresenter
 {

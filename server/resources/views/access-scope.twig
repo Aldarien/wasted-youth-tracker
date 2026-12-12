@@ -1,5 +1,5 @@
 {% import 'macros.twig' as ui %}
-{# One block and allow list. Expects `scope` (see GetIndex::accessScopes). #}
+{# One block and allow list. Expects `scope` (built by ConsoleBlocksPresenter::settings and ChildPagePresenter). #}
             <section class="access-scope" aria-labelledby="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">
                 <h3 id="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">{{ scope.id == '' ? t('Everyone') : scope.label }}</h3>
                 {% if scope.id == '' %}<p class="help-text">{{ t('These apply to every child, in addition to the child\'s own entries.')|raw }}</p>{% endif %}

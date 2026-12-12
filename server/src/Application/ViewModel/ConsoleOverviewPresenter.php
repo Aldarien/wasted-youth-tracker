@@ -12,8 +12,7 @@ use Zieren\WYT\Domain\Entity\User;
  * The cards of "Right now", the rows of "Needs attention" and the "Get started" wizard of the console from the answers
  * of ParentApi::overview() and setup(). The API gives facts (the last seen time as unix seconds, the child as `child`,
  * the seconds of an app); the templates read the keyed status of the view, minutes and ready rows, so this renames and
- * writes out the time. Without the API (as AdminViewTest builds the page) the same rows come from the view and the
- * limits AdminViewService read, through the same rules. Pure: no clock, no database.
+ * writes out the time. fromRows (kept for its unit test) gives the same rows from a dashboard view and the limits. Pure: no clock, no database.
  */
 final class ConsoleOverviewPresenter
 {
@@ -91,7 +90,7 @@ final class ConsoleOverviewPresenter
     }
 
     /**
-     * The attention rows and the wizard without the API, from what AdminViewService read.
+     * The attention rows and the wizard from a dashboard view and the limits, through the same rules as the API.
      *
      * @param User[] $users
      * @param array<string, array<int, array<string, mixed>>> $limits child id => limit id => config

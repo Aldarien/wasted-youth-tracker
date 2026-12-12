@@ -19,10 +19,6 @@ use Zieren\WYT\Application\Api\Action\Caller;
 use Zieren\WYT\Application\Api\ParentApi;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\ViewModel\AdminPageView;
-use Zieren\WYT\Application\ViewModel\BudgetStatusView;
-use Zieren\WYT\Application\ViewModel\ChildStatusView;
-use Zieren\WYT\Application\ViewModel\DashboardView;
-use Zieren\WYT\Application\ViewModel\SetupProgressView;
 use Zieren\WYT\Domain\Entity\User;
 use Zieren\WYT\Domain\Entity\ActivityClass;
 use Zieren\WYT\Domain\Entity\Classification;
@@ -37,24 +33,7 @@ class AdminViewTest extends TestCase
             [new User('u1')],
             [new ActivityClass(2, 'Work')],
             [2 => [new Classification(2, 2, 10, '/mail/i')]],
-            [],
-            [],
-            ['u1' => [3 => ['name' => 'Browsing', 'is_total' => false]]],
-            new DashboardView(
-                new SetupProgressView(true, false, false, false),
-                1,
-                1,
-                0,
-                [],
-                [],
-                [
-                    'u1' => new ChildStatusView(null, false, null, null, null, '', [
-                        new BudgetStatusView('Browsing', 300, false),
-                        new BudgetStatusView('Games', 0, false, '17:00'),
-                    ]),
-                ],
-                []
-            )
+            ['u1' => [3 => ['name' => 'Browsing', 'is_total' => false]]]
         ));
         $twig = Twig::create(dirname(__DIR__, 2) . '/resources/views');
         $twig->addExtension(new \Zieren\WYT\Infrastructure\I18n\TwigPreferencesExtension(
