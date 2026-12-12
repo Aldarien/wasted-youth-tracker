@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added: an MCP server (`mcp/`, a Docker image) that lets an AI assistant such as Claude Code or Claude Desktop read what the console shows and do everyday parent tasks through the parent API, within the token's level. It sends the child's activity data to the AI provider; setup is in `mcp/README.md`.
 - Changed: adding a child now rejects names with `/`, longer than 32 characters, or already taken (letter case does not make a name new). An activity or limit that does not exist is refused when linking (instead of an error page), and so is linking an activity to a limit it already counts against.
 - Added: the parent API can run the console's actions with an access token, within its level (`POST /actions/{name}`, and `GET /actions` to list what a token may run; `docs/api/parent-v1.md`), and gives "N more minutes now" (`grantMinutes`: today only, 1 to 240 minutes, any limit of that child that has daily minutes). A token writes only the settings the console forms offer, never `retention.*`. Each action is recorded in the audit log with the token.
 - Changed: approving a time request now also unlocks the limit for today and is refused for a limit with no daily minutes, as `grantMinutes` is. The console forms are stricter: an impossible date (`2026-02-31`) is refused, and **Block now** accepts only now, today or forever.

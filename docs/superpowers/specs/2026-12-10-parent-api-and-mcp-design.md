@@ -180,7 +180,7 @@ Each step is merged into `develop` on its own.
 1. Tokens: table, create/list/revoke page, bearer middleware, audit column.
 2. `ParentApi` reads and the `GET` routes.
 3. Action catalogue, `perform`, the `POST` routes, `grantMinutes`.
-4. MCP server and its documentation.
+4. MCP server and its documentation. (Built: `mcp/`, setup in `mcp/README.md`.)
 5. Web pages moved onto `ParentApi`, page by page, ending with the architecture test.
 
 Steps 2 and 3 add a second consumer of data the pages still read their own way until step 5. Step 5
