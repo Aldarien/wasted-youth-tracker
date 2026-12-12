@@ -37,6 +37,10 @@ use Zieren\WYT\Infrastructure\Http\AlertBanner;
  * The parent pages must reach their data and commands through the parent API, never through repositories,
  * services or the command bus. The BASELINE is the debt of today: it may only shrink (a stale entry fails),
  * and nothing new may appear. Plain token scan and reflection: no container, no database.
+ *
+ * Known limits of the scanner: class names inside string literals are invisible (a container->get('Zieren\...')),
+ * unqualified names in AlertBanner's own namespace (Infrastructure\Http) are not checked, a `use ... as Alias` of
+ * Caller hides Caller::parent(), and grouped use statements are refused rather than parsed.
  */
 class ActionDependenciesTest extends TestCase
 {
@@ -141,7 +145,7 @@ class ActionDependenciesTest extends TestCase
     {
         $offenders = [];
         foreach (self::sourceFiles() as $relative => $file) {
-            if (str_contains((string) file_get_contents($file), 'Caller::parent(') && !in_array($relative, self::PARENT_CALLER_FILES, true)) {
+            if (self::callsSessionParent((string) file_get_contents($file)) && !in_array($relative, self::PARENT_CALLER_FILES, true)) {
                 $offenders[] = $relative;
             }
         }
@@ -155,10 +159,8 @@ class ActionDependenciesTest extends TestCase
             if (str_starts_with($relative, 'Application/Api/')) {
                 continue;
             }
-            foreach (self::namesIn((string) file_get_contents($file)) as $name) {
-                if (str_starts_with($name, self::API_READ)) {
-                    $offenders[] = "$relative uses $name";
-                }
+            foreach (self::apiReadNamesIn((string) file_get_contents($file)) as $name) {
+                $offenders[] = "$relative uses $name";
             }
         }
         $this->assertSame([], $offenders, 'Api\Read is the API\'s own layer; other code goes through ParentApi.');
@@ -200,6 +202,53 @@ class ActionDependenciesTest extends TestCase
         $this->assertNull(self::ruleOf(self::ACTION_NAMESPACE . '\Api\JsonResponse'));
     }
 
+    public function testScannerFlagsAnotherActionNamedInCode(): void
+    {
+        $source = <<<'PHP'
+            <?php
+            namespace Zieren\WYT\Application\Action;
+            class Fixture
+            {
+                public function run(GetReportAction $report): void
+                {
+                    $a = new GetIndex();
+                    PostIndex::handle();
+                    // GetChartsAction is only a comment
+                    $b = 'GetAlertsAction is only a string';
+                }
+            }
+            PHP;
+        $this->assertSame(
+            [self::ACTION_NAMESPACE . '\GetReportAction', self::ACTION_NAMESPACE . '\GetIndex', self::ACTION_NAMESPACE . '\PostIndex'],
+            self::actionNamesIn($source, ['GetIndex', 'PostIndex', 'GetReportAction', 'GetChartsAction', 'GetAlertsAction']),
+        );
+    }
+
+    public function testSessionParentCallIsFoundByTokens(): void
+    {
+        $this->assertTrue(self::callsSessionParent('<?php $x = Caller::parent();'));
+        $this->assertTrue(self::callsSessionParent("<?php \$x = Caller\n  ::  /* why */ parent  (  );"));
+        $this->assertTrue(self::callsSessionParent('<?php $x = \Zieren\WYT\Application\Api\Caller::parent();'));
+        $this->assertFalse(self::callsSessionParent('<?php // Caller::parent( is only a comment'));
+        $this->assertFalse(self::callsSessionParent("<?php /** Caller::parent() */ \$x = Caller::admin(); parent::__construct();"));
+    }
+
+    public function testApiReadNamesAreFoundInCodeOnly(): void
+    {
+        $source = <<<'PHP'
+            <?php
+            use Zieren\WYT\Application\Api\Read\DeviceReader;
+            use Zieren\WYT\Application\Api\ParentApi;
+            // \Zieren\WYT\Application\Api\Read\InAComment
+            $x = new \Zieren\WYT\Application\Api\Read\ChildReader();
+            PHP;
+        $this->assertSame(
+            ['Zieren\WYT\Application\Api\Read\DeviceReader', 'Zieren\WYT\Application\Api\Read\ChildReader'],
+            self::apiReadNamesIn($source),
+        );
+        $this->assertSame([], self::apiReadNamesIn('<?php use Zieren\WYT\Application\Api\ParentApi;'));
+    }
+
     /** @return array<class-string, string> class => file, for the page Actions in scope plus the Twig global that reads alerts */
     private static function subjects(): array
     {
@@ -239,11 +288,15 @@ class ActionDependenciesTest extends TestCase
         return dirname(__DIR__, 2) . '/src';
     }
 
-    /** @return list<string> the forbidden dependencies of one class, sorted; public so a scratch script can print the baseline */
-    public static function forbiddenDependencies(string $class, string $file): array
+    /** @return list<string> the forbidden dependencies of one class, sorted */
+    private static function forbiddenDependencies(string $class, string $file): array
     {
-        $dependencies = self::namesIn((string) file_get_contents($file));
-        $dependencies = array_merge($dependencies, self::constructorTypes(new \ReflectionClass($class)));
+        $source = (string) file_get_contents($file);
+        $dependencies = array_merge(self::namesIn($source), self::constructorTypes(new \ReflectionClass($class)));
+        if (str_starts_with($class, self::ACTION_NAMESPACE . '\\')) {
+            $shortNames = array_map(static fn(string $path): string => basename($path, '.php'), self::actionFiles());
+            $dependencies = array_merge($dependencies, self::actionNamesIn($source, $shortNames));
+        }
         $forbidden = array_filter(array_unique($dependencies), static fn(string $name): bool => $name !== $class && self::ruleOf($name) !== null);
         sort($forbidden);
         return $forbidden;
@@ -266,6 +319,49 @@ class ActionDependenciesTest extends TestCase
             }
         }
         return array_values(array_unique($names));
+    }
+
+    /**
+     * @param list<string> $shortNames the Action class names (file basenames)
+     * @return list<string> the qualified names of the Actions that code names unqualified (new, static call, parameter type): a same-namespace class needs no use
+     */
+    private static function actionNamesIn(string $source, array $shortNames): array
+    {
+        $names = [];
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && $token[0] === T_STRING && in_array($token[1], $shortNames, true)) {
+                $names[] = self::ACTION_NAMESPACE . '\\' . $token[1];
+            }
+        }
+        return array_values(array_unique($names));
+    }
+
+    /** @return bool whether the code calls Caller::parent(), whatever the whitespace or comments between the tokens */
+    private static function callsSessionParent(string $source): bool
+    {
+        $code = array_values(array_filter(
+            token_get_all($source),
+            static fn(mixed $token): bool => !is_array($token) || !in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true),
+        ));
+        foreach ($code as $i => $token) {
+            $isCaller = is_array($token)
+                && in_array($token[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)
+                && ($token[1] === 'Caller' || str_ends_with($token[1], '\Caller'));
+            $next = $code[$i + 1] ?? null;
+            $method = $code[$i + 2] ?? null;
+            if ($isCaller && is_array($next) && $next[0] === T_DOUBLE_COLON
+                && is_array($method) && $method[0] === T_STRING && strtolower($method[1]) === 'parent'
+                && ($code[$i + 3] ?? null) === '(') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return list<string> the Api\Read names that code uses (use statements and inline names) */
+    private static function apiReadNamesIn(string $source): array
+    {
+        return array_values(array_filter(self::namesIn($source), static fn(string $name): bool => str_starts_with($name, self::API_READ)));
     }
 
     /** @return list<string> the class names in the constructor parameter types, which a same-namespace class needs no use for */
