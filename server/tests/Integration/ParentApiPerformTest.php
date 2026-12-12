@@ -9,6 +9,7 @@ use Zieren\WYT\Application\Api\ParentApi;
 use Zieren\WYT\Application\Audit\TokenIdentity;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
 use Zieren\WYT\Application\Service\ParentTokenService;
+use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 use Zieren\WYT\Domain\Security\TokenLevel;
 
 final class ParentApiPerformTest extends ParentApiTestCase
@@ -189,6 +190,134 @@ final class ParentApiPerformTest extends ParentApiTestCase
         $this->assertNotContains('removeUser', array_column($this->api->actions(Caller::token(TokenLevel::Manage)), 'name'));
         $this->assertContains('saveAlertRules', array_column($this->api->actions(Caller::token(TokenLevel::Manage)), 'name'));
         $this->assertNotContains('saveAlertRules', array_column($daily, 'name'));
+    }
+
+    public function testAManageTokenSetsWarnSecondsGloballyAndPerChildAndTheValuesAreStored(): void
+    {
+        $this->addChild('kevin');
+        $manage = Caller::token(TokenLevel::Manage);
+        $config = $this->service(ConfigRepositoryInterface::class);
+
+        $this->api->perform($manage, 'setGlobalConfig', ['configKey' => 'warn_seconds', 'configValue' => '90']);
+        $this->api->perform($manage, 'setUserConfig', ['selectedUser' => 'kevin', 'configKey' => 'warn_seconds', 'configValue' => '30']);
+
+        $this->assertSame('90', $config->getGlobalConfigValue('warn_seconds'));
+        $this->assertSame('30', $config->getUserString('kevin', 'warn_seconds'));
+
+        $this->api->perform($manage, 'clearUserConfig', ['selectedUser' => 'kevin', 'configKey' => 'warn_seconds']);
+        $this->assertNull($config->getUserString('kevin', 'warn_seconds'));
+    }
+
+    public function testAManageTokenSetsALimitsMinutesAndTimesButNotOtherKeys(): void
+    {
+        $this->addChild('kevin');
+        $limitId = $this->service(LimitManagementServiceInterface::class)->addLimit('kevin', 'Games');
+        $manage = Caller::token(TokenLevel::Manage);
+        $config = $this->service(ConfigRepositoryInterface::class);
+        $set = fn (string $key, string $value) => $this->api->perform($manage, 'setLimitConfig', ['userId' => 'kevin', 'limitId' => $limitId, 'configKey' => $key, 'configValue' => $value]);
+
+        $set('minutes_day', '45');
+        $set('times', '08:00-12:00');
+
+        $this->assertSame('45', $config->getLimitString($limitId, 'minutes_day'));
+        $this->assertSame('08:00-12:00', $config->getLimitString($limitId, 'times'));
+        try {
+            $set('times', 'whenever');
+            $this->fail('a bad times expression was stored');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('times', $e->getMessage());
+        }
+        $this->assertSame('08:00-12:00', $config->getLimitString($limitId, 'times'));
+        $this->expectException(ActionForbidden::class);
+        $set('warn_seconds', '5');
+    }
+
+    public function testAManageTokenCannotSetRetentionAnyCaseAndNothingChanges(): void
+    {
+        $this->addChild('kevin');
+        $limitId = $this->service(LimitManagementServiceInterface::class)->addLimit('kevin', 'Games');
+        $manage = Caller::token(TokenLevel::Manage);
+        $config = $this->service(ConfigRepositoryInterface::class);
+        $config->setGlobalConfig('retention.days', '365');
+        $inputs = [
+            'setGlobalConfig' => ['configValue' => '1'],
+            'setUserConfig' => ['selectedUser' => 'kevin', 'configValue' => '1'],
+            'setLimitConfig' => ['userId' => 'kevin', 'limitId' => $limitId, 'configValue' => '1'],
+            'clearGlobalConfig' => [],
+            'clearUserConfig' => ['selectedUser' => 'kevin'],
+            'clearLimitConfig' => ['userId' => 'kevin', 'limitId' => $limitId],
+        ];
+
+        foreach ($inputs as $name => $input) {
+            foreach (['retention.days', 'Retention.Days', 'block_site_deadbeef', 'theme'] as $key) {
+                try {
+                    $this->api->perform($manage, $name, $input + ['configKey' => $key]);
+                    $this->fail("$name ran for $key");
+                } catch (ActionForbidden) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+        }
+
+        $this->assertSame('365', $config->getGlobalConfigValue('retention.days'));
+        $this->assertNull($config->getGlobalConfigValue('block_site_deadbeef'));
+        $this->assertNull($config->getGlobalConfigValue('theme'));
+        $this->assertSame([], $this->connection->query('SELECT id FROM audit_log'));
+    }
+
+    public function testAnInvalidValueForAnAllowedKeyIsRefusedAndNothingChanges(): void
+    {
+        try {
+            $this->api->perform(Caller::token(TokenLevel::Manage), 'setGlobalConfig', ['configKey' => 'warn_seconds', 'configValue' => '-1']);
+            $this->fail('accepted -1');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('warn_seconds', $e->getMessage());
+        }
+
+        $this->assertNull($this->service(ConfigRepositoryInterface::class)->getGlobalConfigValue('warn_seconds'));
+    }
+
+    public function testTheSignedInParentStillSetsAnyKey(): void
+    {
+        $config = $this->service(ConfigRepositoryInterface::class);
+
+        $this->api->perform(Caller::parent(), 'setGlobalConfig', ['configKey' => 'theme', 'configValue' => 'dark']);
+        $this->api->perform(Caller::parent(), 'setGlobalConfig', ['configKey' => 'retention.days', 'configValue' => '30']);
+
+        $this->assertSame('dark', $config->getGlobalConfigValue('theme'));
+        $this->assertSame('30', $config->getGlobalConfigValue('retention.days'));
+    }
+
+    public function testADailyTokenRunsNoSettingAction(): void
+    {
+        $this->addChild('kevin');
+        $limitId = $this->service(LimitManagementServiceInterface::class)->addLimit('kevin', 'Games');
+        $daily = Caller::token(TokenLevel::Daily);
+        $inputs = [
+            'setGlobalConfig' => ['configKey' => 'warn_seconds', 'configValue' => '5'],
+            'setUserConfig' => ['selectedUser' => 'kevin', 'configKey' => 'warn_seconds', 'configValue' => '5'],
+            'setLimitConfig' => ['userId' => 'kevin', 'limitId' => $limitId, 'configKey' => 'minutes_day', 'configValue' => '5'],
+            'clearGlobalConfig' => ['configKey' => 'warn_seconds'],
+            'clearUserConfig' => ['selectedUser' => 'kevin', 'configKey' => 'warn_seconds'],
+            'clearLimitConfig' => ['userId' => 'kevin', 'limitId' => $limitId, 'configKey' => 'minutes_day'],
+        ];
+
+        foreach ($inputs as $name => $input) {
+            try {
+                $this->api->perform($daily, $name, $input);
+                $this->fail("$name ran");
+            } catch (ActionForbidden) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertNull($this->service(ConfigRepositoryInterface::class)->getGlobalConfigValue('warn_seconds'));
+    }
+
+    public function testATokenCannotSetAnAccessRuleShapedKey(): void
+    {
+        $this->expectException(ActionForbidden::class);
+
+        $this->api->perform(Caller::token(TokenLevel::Manage), 'setUserConfig', ['selectedUser' => 'kevin', 'configKey' => 'allow_site_deadbeef', 'configValue' => '0']);
     }
 
     /** Stands in for the token the HTTP layer has authenticated; returns its id. */

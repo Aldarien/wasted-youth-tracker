@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Api;
 use Zieren\WYT\Application\Api\Action\ActionCatalogue;
 use Zieren\WYT\Application\Api\Action\ActionForbidden;
 use Zieren\WYT\Application\Api\Action\Caller;
+use Zieren\WYT\Application\Api\Action\TokenSettings;
 use Zieren\WYT\Application\Api\Action\UnknownAction;
 use Zieren\WYT\Application\Api\Read\ActivitiesReader;
 use Zieren\WYT\Application\Api\Read\ActivityReader;
@@ -43,6 +44,7 @@ final class LocalParentApi implements ParentApi
         private readonly PatternPreviewQuery $patterns,
         private readonly ActivityExportRequest $exports,
         private readonly ActionCatalogue $catalogue,
+        private readonly TokenSettings $tokenSettings,
         private readonly CommandBus $bus,
         private readonly Clock $clock
     ) {
@@ -59,6 +61,10 @@ final class LocalParentApi implements ParentApi
         $parsed = $definition->parse($input);
         if (!$caller->mayRun($definition, $parsed, $now)) {
             throw new ActionForbidden($action);
+        }
+        $scope = $this->tokenSettings->scopeOf($action);
+        if ($caller->isToken() && $scope !== null) {
+            $this->tokenSettings->check($scope, $parsed['configKey'], $parsed['configValue'] ?? null);
         }
         $this->bus->dispatch($definition->command($parsed));
     }

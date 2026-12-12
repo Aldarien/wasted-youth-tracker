@@ -22,6 +22,11 @@ final class Caller
         return new self($level);
     }
 
+    public function isToken(): bool
+    {
+        return $this->tokenLevel !== null;
+    }
+
     /** @param array<string, mixed> $parsedInput */
     public function mayRun(ActionDefinition $action, array $parsedInput, DateTimeImmutable $now): bool
     {
