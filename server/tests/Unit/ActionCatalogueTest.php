@@ -271,7 +271,6 @@ final class ActionCatalogueTest extends TestCase
         ];
     }
 
-    /** grantMinutes joins in task 5. */
     public function testGrantMinutesBuildsItsCommandFromTrimmedFields(): void
     {
         $command = (new ActionCatalogue())->build('grantMinutes', ['userId' => ' kevin ', 'limitId' => '4', 'minutes' => 30]);
