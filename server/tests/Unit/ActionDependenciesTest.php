@@ -10,14 +10,12 @@ use Zieren\WYT\Application\Action\GetChildAction;
 use Zieren\WYT\Application\Action\GetIndex;
 use Zieren\WYT\Application\Action\GetPatternCheckAction;
 use Zieren\WYT\Application\Action\GetPatternPreviewAction;
-use Zieren\WYT\Application\Action\GetReportAction;
 use Zieren\WYT\Application\Action\GetSuggestionsAction;
 use Zieren\WYT\Application\Action\PostAlertsAction;
 use Zieren\WYT\Application\Action\PostIndex;
 use Zieren\WYT\Application\Query\ActivityExport;
 use Zieren\WYT\Application\Query\ActivityHistoryService;
 use Zieren\WYT\Application\Query\DeviceListQuery;
-use Zieren\WYT\Application\Report\WeeklyReportQuery;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Application\Service\ClientPackageService;
@@ -82,7 +80,6 @@ class ActionDependenciesTest extends TestCase
         GetChildAction::class => [GetIndex::class, ActivityHistoryService::class, DeviceListQuery::class],
         // ActivityExport is the value ParentApi::exportActivity returns (the action streams it); not a service.
         GetActivityExportAction::class => [ActivityExport::class],
-        GetReportAction::class => [WeeklyReportQuery::class],
     ];
 
     /** The only files that may build a session-parent caller (the web POSTs, which skip the level checks on purpose). */
