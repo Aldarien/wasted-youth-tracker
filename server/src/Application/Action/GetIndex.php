@@ -4,12 +4,11 @@ namespace Zieren\WYT\Application\Action;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
-use Zieren\WYT\Application\Query\DeviceListQuery;
+use Zieren\WYT\Application\Api\ParentApi;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\Service\ClientConfigService;
-use Zieren\WYT\Application\Service\ClientPackageService;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
-use Zieren\WYT\Domain\Audit\AuditLogQuery;
+use Zieren\WYT\Application\ViewModel\ConsoleBlocksPresenter;
 use Zieren\WYT\Domain\Clock;
 
 class GetIndex
@@ -20,9 +19,8 @@ class GetIndex
         private readonly Clock $clock,
         private readonly ?RetentionServiceInterface $retention = null,
         private readonly ?ClientConfigService $clientConfigService = null,
-        private readonly ?AuditLogQuery $auditLog = null,
-        private readonly ?DeviceListQuery $deviceList = null,
-        private readonly ?ClientPackageService $clientPackages = null
+        private readonly ?ParentApi $api = null,
+        private readonly ConsoleBlocksPresenter $presenter = new ConsoleBlocksPresenter()
     ) {
     }
 
@@ -39,6 +37,10 @@ class GetIndex
     public function variables(): array
     {
         $pageData = $this->adminViewService->getPageData();
+        // The devices and the parent activity come through the parent API, as an MCP client would read them.
+        $devices = $this->api === null
+            ? ['devices' => [], 'unassignedAccounts' => [], 'clientPackage' => null]
+            : $this->presenter->devices($this->api->devices());
         return array_merge(
             $pageData->toArray(),
             ['accessScopes' => $this->accessScopes($pageData->users)],
@@ -46,14 +48,12 @@ class GetIndex
                 'pruneFromDate' => $this->clock->now(),
                 'retention' => $this->retention?->getStatus(),
                 'clientSettings' => $this->clientConfigService?->getClientSettings(),
-                'auditEntries' => $this->auditLog?->latest(50) ?? [],
-                'devices' => $devices = $this->deviceList?->devices() ?? [],
-                'clientPackage' => $this->clientPackages?->latest()?->toArray(),
-                'unassignedAccounts' => $this->deviceList?->unassignedAccounts($devices) ?? [],
+                'auditEntries' => $this->api === null ? [] : $this->presenter->audit($this->api->audit()),
                 'unassignedDailyMinutes' => $this->clientConfigService === null
                     ? null
                     : intdiv($this->clientConfigService->getUnassignedDailySeconds(), 60),
-            ]
+            ],
+            $devices
         );
     }
 
