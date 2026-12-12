@@ -617,6 +617,7 @@ return [
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
             \Zieren\WYT\Application\Service\MinutesGrantService $minutesGrantService,
+            \Zieren\WYT\Domain\Repository\TransactionManagerInterface $transactions,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger,
@@ -692,13 +693,16 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\ClearOverridesCommand::class, static function (\Zieren\WYT\Application\Command\ClearOverridesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);
             });
-            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $overrideManagementService, $limitManagementService): void {
+            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $transactions, $overrideManagementService, $limitManagementService): void {
                 // Forever also zeroes today: a day override (a grant, for one) always wins over minutes_day.
-                if ($command->duration === 'forever') {
-                    $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
-                }
-                $today = $clock->now()->format('Y-m-d');
-                $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
+                // Both writes are applied or none.
+                $transactions->run(function () use ($command, $clock, $overrideManagementService, $limitManagementService): void {
+                    if ($command->duration === 'forever') {
+                        $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
+                    }
+                    $today = $clock->now()->format('Y-m-d');
+                    $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
+                });
             });
 
             $bus->register(\Zieren\WYT\Application\Command\SetUserConfigCommand::class, static function (\Zieren\WYT\Application\Command\SetUserConfigCommand $command) use ($configManagementService): void {

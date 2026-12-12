@@ -56,7 +56,7 @@ final class ParentApiPerformTest extends ParentApiTestCase
         $this->assertCount(3, $this->connection->query('SELECT id FROM audit_log'));
     }
 
-    public function testBlockingForeverAlsoZeroesTodayEvenAfterMinutesWereGrantedAndUnlockKeepsTheDailyZero(): void
+    public function testForeverAlsoZeroesTodayAndUnlockKeepsTheDailyZero(): void
     {
         $this->addChild('kevin');
         $limitId = $this->service(LimitManagementServiceInterface::class)->addLimit('kevin', 'Games');
@@ -79,7 +79,8 @@ final class ParentApiPerformTest extends ParentApiTestCase
         $this->assertSame('0', $this->service(ConfigRepositoryInterface::class)->getLimitConfig($limitId)['minutes_day']);
 
         $this->api->perform($manage, 'unlockOverride', ['userId' => 'kevin', 'overrideDate' => $today, 'limitId' => $limitId]);
-        $this->assertSame('0', $this->service(ConfigRepositoryInterface::class)->getLimitConfig($limitId)['minutes_day']);
+        $this->assertNull($overrideMinutes(), "today's zero is removed");
+        $this->assertSame('0',$this->service(ConfigRepositoryInterface::class)->getLimitConfig($limitId)['minutes_day']);
     }
 
     public function testADailyCallerUnlocksOnlyTodayAndAnImpossibleDateIsRefused(): void
