@@ -10,7 +10,11 @@ use Zieren\WYT\Application\Api\Action\ActionDefinition;
 use Zieren\WYT\Application\Api\Action\Caller;
 use Zieren\WYT\Application\Api\Action\Field;
 use Zieren\WYT\Application\Api\Action\FieldType;
+use Zieren\WYT\Application\Api\Action\UnknownAction;
 use Zieren\WYT\Application\Command\AcknowledgeAlertCommand;
+use Zieren\WYT\Application\Command\QuickBlockCommand;
+use Zieren\WYT\Application\Command\SetAlertRulesCommand;
+use Zieren\WYT\Application\Command\UnlockOverrideCommand;
 use Zieren\WYT\Domain\Security\TokenLevel;
 
 final class ActionCatalogueTest extends TestCase
@@ -213,5 +217,156 @@ final class ActionCatalogueTest extends TestCase
         $this->assertTrue(Caller::token(TokenLevel::Daily)->mayRun($definition, $today, $now));
         $this->assertFalse(Caller::token(TokenLevel::Daily)->mayRun($definition, $other, $now));
         $this->assertTrue(Caller::token(TokenLevel::Manage)->mayRun($definition, $other, $now));
+    }
+
+    /** @return array<string, array{0: string, 1: ?TokenLevel}> */
+    public static function movedActions(): array
+    {
+        $manage = TokenLevel::Manage;
+        return [
+            'addUser' => ['addUser', $manage],
+            'renameUser' => ['renameUser', $manage],
+            'removeUser' => ['removeUser', null],
+            'addLimit' => ['addLimit', $manage],
+            'renameLimit' => ['renameLimit', $manage],
+            'removeLimit' => ['removeLimit', $manage],
+            'setLimitConfig' => ['setLimitConfig', $manage],
+            'clearLimitConfig' => ['clearLimitConfig', $manage],
+            'setOverrideMinutes' => ['setOverrideMinutes', $manage],
+            'setOverrideSlots' => ['setOverrideSlots', $manage],
+            'unlockOverride' => ['unlockOverride', TokenLevel::Daily],
+            'clearOverrides' => ['clearOverrides', TokenLevel::Daily],
+            'quickBlock' => ['quickBlock', TokenLevel::Daily],
+            'setUserConfig' => ['setUserConfig', $manage],
+            'clearUserConfig' => ['clearUserConfig', $manage],
+            'setGlobalConfig' => ['setGlobalConfig', $manage],
+            'clearGlobalConfig' => ['clearGlobalConfig', $manage],
+            'saveAlertRules' => ['saveAlertRules', $manage],
+        ];
+    }
+
+    #[DataProvider('movedActions')]
+    public function testTheMovedActionsAreCatalogued(string $name, ?TokenLevel $level): void
+    {
+        $definition = (new ActionCatalogue())->find($name);
+
+        $this->assertNotNull($definition, $name);
+        $this->assertSame($level, $definition->level, $name);
+    }
+
+    public function testBuildTurnsAnInputIntoItsCommand(): void
+    {
+        $catalogue = new ActionCatalogue();
+
+        $this->assertEquals(new QuickBlockCommand('kevin', 4, 'today'), $catalogue->build('quickBlock', ['userId' => 'kevin', 'limitId' => '4', 'duration' => 'today']));
+        $this->assertEquals(new SetAlertRulesCommand(true, 15, 0), $catalogue->build('saveAlertRules', ['limitReached' => true, 'offlineMinutes' => '15', 'unclassifiedMinutes' => 0]));
+        $this->assertEquals(new SetAlertRulesCommand(false, 15, 0), $catalogue->build('saveAlertRules', ['offlineMinutes' => '15', 'unclassifiedMinutes' => 0]));
+    }
+
+    public function testBuildOfAnUnknownNameIsRefused(): void
+    {
+        $this->expectException(UnknownAction::class);
+
+        (new ActionCatalogue())->build('noSuchAction', []);
+    }
+
+    #[DataProvider('alertRuleRanges')]
+    public function testAlertRulesStayWithinTheirRanges(int $offline, int $unclassified, bool $accepted): void
+    {
+        if (!$accepted) {
+            $this->expectException(\InvalidArgumentException::class);
+        }
+
+        $command = (new ActionCatalogue())->build('saveAlertRules', ['offlineMinutes' => $offline, 'unclassifiedMinutes' => $unclassified]);
+
+        $this->assertEquals(new SetAlertRulesCommand(false, $offline, $unclassified), $command);
+    }
+
+    /** @return array<string, array{0: int, 1: int, 2: bool}> */
+    public static function alertRuleRanges(): array
+    {
+        return [
+            'lowest' => [0, 0, true],
+            'highest' => [10080, 1440, true],
+            'offline too long' => [10081, 0, false],
+            'unclassified too long' => [0, 1441, false],
+            'negative' => [-5, 1, false],
+        ];
+    }
+
+    public function testQuickBlockOnlyKnowsNowTodayAndForever(): void
+    {
+        $catalogue = new ActionCatalogue();
+        foreach (['now', 'today', 'forever'] as $duration) {
+            $this->assertEquals(new QuickBlockCommand('kevin', 4, $duration), $catalogue->build('quickBlock', ['userId' => 'kevin', 'limitId' => 4, 'duration' => $duration]));
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $catalogue->build('quickBlock', ['userId' => 'kevin', 'limitId' => 4, 'duration' => 'sometimes']);
+    }
+
+    public function testQuickBlockForeverNeedsManageTheRestDaily(): void
+    {
+        $now = new DateTimeImmutable('2026-12-12 12:00');
+        $definition = (new ActionCatalogue())->find('quickBlock');
+        $this->assertNotNull($definition);
+        $input = static fn (string $duration): array => $definition->parse(['userId' => 'kevin', 'limitId' => 4, 'duration' => $duration]);
+
+        $this->assertTrue(Caller::token(TokenLevel::Daily)->mayRun($definition, $input('now'), $now));
+        $this->assertTrue(Caller::token(TokenLevel::Daily)->mayRun($definition, $input('today'), $now));
+        $this->assertFalse(Caller::token(TokenLevel::Daily)->mayRun($definition, $input('forever'), $now));
+        $this->assertTrue(Caller::token(TokenLevel::Manage)->mayRun($definition, $input('forever'), $now));
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function dayOverrideActions(): array
+    {
+        return ['unlockOverride' => ['unlockOverride'], 'clearOverrides' => ['clearOverrides']];
+    }
+
+    #[DataProvider('dayOverrideActions')]
+    public function testUnlockAndClearAreDailyOnlyForToday(string $name): void
+    {
+        $now = new DateTimeImmutable('2026-12-12 23:59');
+        $definition = (new ActionCatalogue())->find($name);
+        $this->assertNotNull($definition);
+        $input = static fn (string $date): array => $definition->parse(['userId' => 'kevin', 'overrideDate' => $date, 'limitId' => 4]);
+        $daily = Caller::token(TokenLevel::Daily);
+
+        $this->assertTrue($daily->mayRun($definition, $input('2026-12-12'), $now));
+        $this->assertFalse($daily->mayRun($definition, $input('2026-12-11'), $now));
+        $this->assertFalse($daily->mayRun($definition, $input('2026-12-13'), $now));
+        $this->assertTrue(Caller::token(TokenLevel::Manage)->mayRun($definition, $input('2026-12-11'), $now));
+        $this->assertTrue(Caller::parent()->mayRun($definition, $input('2026-12-13'), $now));
+    }
+
+    #[DataProvider('overrideActions')]
+    public function testAnOverrideDateMustBeARealDate(string $name): void
+    {
+        $definition = (new ActionCatalogue())->find($name);
+        $this->assertNotNull($definition);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Missing or invalid field: overrideDate');
+
+        $definition->parse(['userId' => 'kevin', 'overrideDate' => '2026-02-31', 'limitId' => 4, 'minutes' => 5, 'slots' => '10:00-11:00']);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function overrideActions(): array
+    {
+        return [
+            'setOverrideMinutes' => ['setOverrideMinutes'], 'setOverrideSlots' => ['setOverrideSlots'],
+            'unlockOverride' => ['unlockOverride'], 'clearOverrides' => ['clearOverrides'],
+        ];
+    }
+
+    public function testTheOverrideCommandsKeepTheDateAsYmd(): void
+    {
+        $this->assertEquals(
+            new UnlockOverrideCommand('kevin', '2026-03-04', 4),
+            (new ActionCatalogue())->build('unlockOverride', ['userId' => 'kevin', 'overrideDate' => ' 2026-03-04 ', 'limitId' => '4'])
+        );
     }
 }

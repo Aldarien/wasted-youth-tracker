@@ -52,8 +52,8 @@ final class LocalParentApi implements ParentApi
     {
         $definition = $this->catalogue->find($action) ?? throw new UnknownAction($action);
         $now = $this->clock->now();
-        // A level that does not depend on the input is settled first, so the input of a refused call is never read.
-        if (!$definition->levelDependsOnInput() && !$caller->mayRun($definition, [], $now)) {
+        // A caller that can never run it, whatever the input, is refused before the input is read.
+        if (!$caller->mayEverRun($definition)) {
             throw new ActionForbidden($action);
         }
         $parsed = $definition->parse($input);

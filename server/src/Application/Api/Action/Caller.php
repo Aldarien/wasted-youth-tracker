@@ -28,6 +28,9 @@ final class Caller
         if ($this->tokenLevel === null) {
             return true;
         }
+        if (!$this->mayEverRun($action)) {
+            return false; // whatever the input, so it need not be read
+        }
         $required = $action->levelFor($parsedInput, $now);
         return $required !== null && $this->tokenLevel->allows($required);
     }
