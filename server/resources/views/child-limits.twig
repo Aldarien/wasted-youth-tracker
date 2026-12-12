@@ -53,12 +53,15 @@
                                 </table>
                                 {% endif %}
 
+                                {# Weekday minutes, or weekday windows without usual ones, make an empty field differ by day. #}
+                                {% set weekdayKeys = limit.times|default('') ? '/^minutes_(mon|tue|wed|thu|fri|sat|sun)$/' : '/^(minutes|times)_(mon|tue|wed|thu|fri|sat|sun)$/' %}
+                                {% set byWeekday = limit|filter((v, k) => k matches weekdayKeys and v != '') %}
                                 <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
                                     <input type="hidden" name="userId" value="{{ user.id }}">
                                     <input type="hidden" name="limitId" value="{{ limitId }}">
                                     <input type="hidden" name="configKey" value="minutes_day">
-                                    <label>{{ t('Daily minutes') }}{{ ui.tip(t("How many minutes a day this limit allows, counted over all activities that use it. Empty means unlimited.")) }}</label>
-                                    <input type="number" name="configValue" min="0" value="{{ limit.minutes_day ?? '' }}" placeholder="{{ t('unlimited') }}">
+                                    <label>{{ t('Daily minutes') }}{{ ui.tip(t("How many minutes a day this limit allows, counted over all activities that use it. Empty means no time at all, unless allowed time windows are set: then only the windows restrict that day. A weekday value or a one-off change replaces this number, and a weekly cap can leave less.")) }}</label>
+                                    <input type="number" name="configValue" min="0" value="{{ limit.minutes_day ?? '' }}" placeholder="{{ t(byWeekday ? 'depends on the weekday' : (limit.times|default('') ? 'only time windows' : 'no time')) }}">
                                     <input type="submit" name="setLimitConfig" value="{{ t('Set daily minutes') }}">
                                 </form>
                                 <form method="post" class="settings-form budget-settings-form">{{ csrf_field() }}
@@ -78,7 +81,7 @@
                                     <input type="text" name="slots" placeholder="{{ t('slots (e.g. 14:00-16:00)') }}">
                                     <input type="submit" name="setOverrideMinutes" value="{{ t('Set minutes') }}" title="{{ t('Use these minutes instead of the daily minutes on that date') }}">
                                     <input type="submit" name="setOverrideSlots" value="{{ t('Set slots') }}" title="{{ t('Use these time slots instead of the allowed time windows on that date') }}">
-                                    <input type="submit" name="unlockOverride" value="{{ t('Unlock') }}" title="{{ t('Allow this limit all day on that date') }}">
+                                    <input type="submit" name="unlockOverride" value="{{ t('Unlock') }}" title="{{ t('Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes: that is the total for the day, time already used included. Closed time windows and other limits still apply. To change the hours, use Set slots.') }}">
                                     <input type="submit" name="clearOverrides" value="{{ t('Clear') }}" title="{{ t('Remove every one-off change of this limit') }}">
                                 </form>
                             </div>

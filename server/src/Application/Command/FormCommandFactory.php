@@ -73,6 +73,14 @@ final class FormCommandFactory
                 $this->requiredInt($body, 'limitId')
             );
         }
+        if (isset($body['setActivityMinutes'])) {
+            $minutes = $this->optionalInt($body, 'minutes');
+            return new SetActivityMinutesCommand(
+                $this->requiredString($body, 'userId'),
+                $this->requiredInt($body, 'classId'),
+                $minutes === null ? null : new Minutes($minutes)
+            );
+        }
         if (isset($body['addMapping'])) {
             return new AddMappingCommand(
                 $this->requiredInt($body, 'classId'),

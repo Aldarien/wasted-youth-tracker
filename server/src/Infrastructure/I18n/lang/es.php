@@ -91,11 +91,11 @@ return [
     'Block now' => 'Bloquear ahora',
     'Block now {name}?' => '¿Bloquear a {name} ahora?',
     'Allow today' => 'Permitir hoy',
-    'Allow {name} for today?' => '¿Permitir a {name} por hoy?',
+    'Lift the locked setting of the Total limit of {name} for today? It adds no minutes.'
+        => '¿Quitar por hoy el ajuste de bloqueo (locked) del límite Total de {name}? No agrega minutos.',
     'Open {name}\'s page' => 'Abrir la página de {name}',
     '(time limits, blocked sites and programs, devices)' => '(límites de tiempo, sitios y programas bloqueados, dispositivos)',
     'locked' => 'bloqueado',
-    'no limit' => 'sin límite',
     '{minutes} min left' => 'quedan {minutes} min',
     'opens at {time}' => 'abre a las {time}',
     'No limits yet.' => 'Todavía no hay límites.',
@@ -205,6 +205,8 @@ return [
     'New window-title pattern' => 'Nuevo patrón de título de ventana',
     'Add pattern' => 'Agregar patrón',
     'Counts against' => 'Se descuenta de',
+    'Daily minutes of {name} for {activity}' => 'Minutos diarios de {name} para {activity}',
+    'Saving a number gives this child a time limit named after the activity. Saving an empty box removes that limit. Time here still counts against the Total limit.' => 'Al guardar un número, este hijo recibe un límite de tiempo con el nombre de la actividad. Al guardar la casilla vacía, ese límite se quita. El tiempo aquí también se descuenta del límite Total.',
     'Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.'
         => 'Cada interruptor es un límite de tiempo de un hijo. Activado: el tiempo en esta actividad se descuenta de ese límite. Desactivado: no se descuenta.',
     'The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.' => 'El límite Total de {name} siempre cuenta todo lo que no está en una actividad. No se puede desactivar.',
@@ -268,8 +270,10 @@ return [
     'Blocked and allowed' => 'Bloqueado y permitido',
     'Windows accounts' => 'Cuentas de Windows',
     'Technical settings' => 'Configuración técnica',
-    'Lock the Total limit for the chosen time' => 'Bloquea el límite Total durante el tiempo elegido',
-    'Lift the limits for the rest of today' => 'Quita los límites por el resto del día',
+    'Sets the Total limit to 0 minutes for today: For now and For today do the same. Forever sets its daily minutes to 0 instead, which a weekday value or a one-off change still replaces.'
+        => 'Pone el límite Total en 0 minutos por hoy: «Por ahora» y «Por hoy» hacen lo mismo. «Indefinidamente» pone en 0 sus minutos diarios, que un valor por día de la semana o un cambio puntual igual reemplazan.',
+    'Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.'
+        => 'Solo quita el ajuste de bloqueo (locked) del límite Total por hoy. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo hoy, define minutos para hoy en Límites de tiempo: es el total del día, incluido el tiempo ya usado. Los horarios cerrados y los otros límites se siguen aplicando.',
     'Windows used in the last 90 days, newest first' => 'Ventanas usadas en los últimos 90 días, de la más reciente a la más antigua',
     '{weekday}, {day} {month} {year}' => '{weekday} {day} de {month} de {year}',
     'Monday' => 'Lunes',
@@ -324,9 +328,11 @@ return [
     'Value' => 'Valor',
     'Delete setting {name}?' => '¿Eliminar el ajuste {name}?',
     'Daily minutes' => 'Minutos diarios',
-    'How many minutes a day this limit allows, counted over all activities that use it. Empty means unlimited.'
-        => 'Cuántos minutos al día permite este límite, sumando todas las actividades que lo usan. Vacío significa sin límite.',
-    'unlimited' => 'sin límite',
+    'How many minutes a day this limit allows, counted over all activities that use it. Empty means no time at all, unless allowed time windows are set: then only the windows restrict that day. A weekday value or a one-off change replaces this number, and a weekly cap can leave less.'
+        => 'Cuántos minutos al día permite este límite, sumando todas las actividades que lo usan. Vacío significa nada de tiempo, salvo que haya horarios permitidos: entonces ese día solo restringen los horarios. Un valor para un día de la semana o un cambio puntual reemplaza este número, y un tope semanal puede dejar menos.',
+    'only time windows' => 'solo horarios',
+    'no time' => 'sin tiempo',
+    'depends on the weekday' => 'según el día de la semana',
     'Set daily minutes' => 'Guardar minutos diarios',
     'Allowed time windows' => 'Horarios permitidos',
     'Hours of the day when it is allowed, as from-to pairs separated by commas, for example 14:00-16:00, 19:00-20:00. Outside them the limit counts as used up.'
@@ -342,7 +348,8 @@ return [
     'Set slots' => 'Definir horarios',
     'Use these time slots instead of the allowed time windows on that date' => 'Usar estos horarios en lugar de los horarios permitidos en esa fecha',
     'Unlock' => 'Desbloquear',
-    'Allow this limit all day on that date' => 'Permitir este límite todo el día en esa fecha',
+    'Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes: that is the total for the day, time already used included. Closed time windows and other limits still apply. To change the hours, use Set slots.'
+        => 'Solo quita el ajuste de bloqueo (locked) de este límite en esa fecha. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo en esa fecha, usa «Definir minutos»: es el total del día, incluido el tiempo ya usado. Los horarios cerrados y los otros límites se siguen aplicando. Para cambiar las horas, usa «Definir horarios».',
     'Clear' => 'Quitar cambios',
     'Remove every one-off change of this limit' => 'Quitar todos los cambios puntuales de este límite',
     'No limits yet. Add one above.' => 'Todavía no hay límites. Agrega uno arriba.',

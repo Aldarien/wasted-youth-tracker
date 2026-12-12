@@ -3,6 +3,7 @@
 namespace Zieren\WYT\Tests\Integration;
 
 use DateTimeImmutable;
+use Zieren\WYT\Application\Service\ActivityMinutesService;
 use Zieren\WYT\Application\Service\Contract\ClassificationManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
@@ -202,9 +203,9 @@ final class ParentApiListsTest extends ParentApiTestCase
                     ],
                 ],
                 'limits' => [
-                    ['limit_id' => $anaTotal->id, 'child' => 'ana', 'name' => $anaTotal->name],
-                    ['limit_id' => $limit, 'child' => 'ana', 'name' => 'Fun'],
-                    ['limit_id' => $benTotal->id, 'child' => 'ben', 'name' => $benTotal->name],
+                    $this->limitEntry($anaTotal->id, 'ana', $anaTotal->name, null, false),
+                    $this->limitEntry($limit, 'ana', 'Fun', null, false),
+                    $this->limitEntry($benTotal->id, 'ben', $benTotal->name, null, false),
                 ],
             ],
             $activities['Games']
@@ -213,6 +214,28 @@ final class ParentApiListsTest extends ParentApiTestCase
             [$anaTotal->id, $benTotal->id],
             array_column($activities['Default']['limits'], 'limit_id')
         );
+    }
+
+    public function testActivitiesShowTheDailyMinutesAndWhichLimitIsTheActivitysOwn(): void
+    {
+        $this->addChild('kevin');
+        $games = $this->service(ClassManagementServiceInterface::class)->addClass('Games');
+        $this->service(ActivityMinutesService::class)->set('kevin', $games, 60);
+        $total = $this->service(LimitRepositoryInterface::class)->findTotalLimitForUser('kevin');
+        $this->assertNotNull($total);
+
+        $activities = array_column($this->get('/activities')['activities'], null, 'name');
+
+        $entries = array_column($activities['Games']['limits'], null, 'name');
+        $this->assertSame(60, $entries['Games']['minutes_day']);
+        $this->assertTrue($entries['Games']['own']);
+        $this->assertFalse($entries[$total->name]['own']);
+    }
+
+    /** @return array<string, mixed> */
+    private function limitEntry(int $id, string $child, string $name, ?int $minutes, bool $own): array
+    {
+        return ['limit_id' => $id, 'child' => $child, 'name' => $name, 'minutes_day' => $minutes, 'own' => $own];
     }
 
     public function testSettingsCarryGlobalAccessRetentionAndClientSettings(): void

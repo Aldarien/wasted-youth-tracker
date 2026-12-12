@@ -68,6 +68,27 @@ class TimeCalculationServiceTest extends TestCase
         $this->assertNotNull($timeLeft->currentSlot());
     }
 
+    /** What the Unlock and "Allow today" buttons store: only the `unlocked` mark of the date. */
+    public function testAnUnlockOnlyLiftsALock(): void
+    {
+        $service = $this->createService('2026-09-11 10:00:00');
+        $unlocked = ['unlocked' => true];
+
+        $locked = ['minutes_day' => 60, 'locked' => '1'];
+        $this->assertSame(0, $service->computeTimeLeftToday($locked, [], [])->currentSeconds());
+        $this->assertSame(3600, $service->computeTimeLeftToday($locked, $unlocked, [])->currentSeconds());
+
+        $usedUp = $service->computeTimeLeftToday(['minutes_day' => 60], $unlocked, ['2026-09-11' => 3600]);
+        $this->assertSame(0, $usedUp->currentSeconds(), 'adds no minutes');
+        $this->assertSame(0, $service->computeTimeLeftToday([], $unlocked, [])->currentSeconds(), 'nor any without minutes');
+
+        $closed = $service->computeTimeLeftToday(['times' => '14:00-16:00'], $unlocked, []);
+        $this->assertSame(0, $closed->currentSeconds(), 'opens no time window');
+
+        $blockedNow = $service->computeTimeLeftToday(['minutes_day' => 60], ['minutes' => 0] + $unlocked, []);
+        $this->assertSame(0, $blockedNow->currentSeconds(), 'does not undo "Block now" (0 minutes for the date)');
+    }
+
     private function createService(string $now = '2026-09-11 12:00:00'): TimeCalculationService
     {
         $clock = new FrozenClock(new DateTimeImmutable($now));

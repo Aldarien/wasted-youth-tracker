@@ -134,14 +134,14 @@
                             <option value="forever">{{ t('Forever') }}</option>
                         </select>
                         <input type="submit" name="quickBlock" value="{{ t('Block now') }}"
-                            onClick="submitWithUiState(this, '{{ t('Block now {name}?', {name: user.id})|e('js') }}');">
+                            onClick="return submitWithUiState(this, '{{ t('Block now {name}?', {name: user.id})|e('js') }}');">
                     </form>
                     <form method="post" class="child-actions form-inline">{{ csrf_field() }}
                         <input type="hidden" name="userId" value="{{ user.id }}">
                         <input type="hidden" name="limitId" value="{{ user.totalLimitId }}">
                         <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                        <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}"
-                            onClick="submitWithUiState(this, '{{ t('Allow {name} for today?', {name: user.id})|e('js') }}');">
+                        <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}" title="{{ t('Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.') }}"
+                            onClick="return submitWithUiState(this, '{{ t('Lift the locked setting of the Total limit of {name} for today? It adds no minutes.', {name: user.id})|e('js') }}');">
                     </form>
                     {% endif %}
                     <p class="child-links"><a class="button-link" href="/children/{{ user.id|url_encode }}">{{ t('Open {name}\'s page', {name: user.id|e})|raw }}</a>
@@ -149,13 +149,11 @@
                     {% if dashboard.children[user.id].budgets %}
                         <ul class="budget-list">
                         {% for budget in dashboard.children[user.id].budgets %}
-                            <li class="budget-status {{ budget.locked ? 'locked' : (budget.noLimit ? 'unlimited' : 'ok') }}">
+                            <li class="budget-status {{ budget.locked ? 'locked' : 'ok' }}">
                                 <span class="budget-name">{{ budget.name }}</span>
                                 <span class="budget-remaining">
                                     {% if budget.locked %}
                                         {{ t('locked') }}
-                                    {% elseif budget.noLimit %}
-                                        {{ t('no limit') }}
                                     {% elseif budget.opensAt %}
                                         {{ t('opens at {time}', {time: budget.opensAt}) }}
                                     {% else %}
@@ -241,7 +239,7 @@
                         <input type="hidden" name="userId" value="{{ row.user }}">
                         <input type="hidden" name="title" value="{{ row.title }}">
                         <input type="submit" name="blockTitle" value="{{ t('Block this window for {name}', {name: row.user}) }}"
-                            onClick="submitWithUiState(this, '{{ t('Block {what} for {name}?', {what: row.title, name: row.user})|e('js') }}');">
+                            onClick="return submitWithUiState(this, '{{ t('Block {what} for {name}?', {what: row.title, name: row.user})|e('js') }}');">
                     </form>
                 </div>
             </div>
@@ -450,6 +448,22 @@
                                     onclick="return submitWithUiState(this, '{{ t('Delete activity {name}?', {name: class.name})|e('js') }}');" value="1" aria-label="{{ t('Delete') }}" title="{{ t('Delete') }}">{{ ui.icon('trash') }}</button>
                             </form>
                             </div>
+                        {% endif %}
+
+                        {% if not isDefault %}
+                        <div class="activity-minutes">
+                            <span class="counts-title">{{ t('Daily minutes') }}{{ ui.tip(t("Saving a number gives this child a time limit named after the activity. Saving an empty box removes that limit. Time here still counts against the Total limit.")) }}</span>
+                            {% for minutesUser in users %}
+                                {% set minutesLabel = t('Daily minutes of {name} for {activity}', {name: minutesUser.id, activity: class.name}) %}
+                                <form method="post" class="minutes-row">{{ csrf_field() }}
+                                    <input type="hidden" name="classId" value="{{ class.id }}">
+                                    <input type="hidden" name="userId" value="{{ minutesUser.id }}">
+                                    <span class="minutes-child">{{ minutesUser.id }}</span>
+                                    <input type="number" name="minutes" min="0" value="{{ activityMinutes[class.id][minutesUser.id] ?? '' }}" aria-label="{{ minutesLabel }}">
+                                    <button type="submit" class="icon-button" name="setActivityMinutes" value="1" aria-label="{{ t('Save') }}" title="{{ t('Save') }}">{{ ui.icon('save') }}</button>
+                                </form>
+                            {% endfor %}
+                        </div>
                         {% endif %}
 
                         <div class="counts-against">

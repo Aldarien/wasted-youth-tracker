@@ -37,6 +37,15 @@ class AdminViewService
             $mappings[$class->id] = array_map('intval', $this->mappingRepository->findLimitIdsByClass($class->id));
         }
 
+        $activityMinutes = [];
+        foreach ($classes as $class) {
+            foreach ($users as $user) {
+                $own = ActivityLimit::own($class->name, $limits[$user->id] ?? [], $mappings[$class->id]);
+                $minutes = $own === null ? null : ($limits[$user->id][$own]['minutes_day'] ?? null);
+                $activityMinutes[$class->id][$user->id] = $minutes === null ? null : (string) $minutes;
+            }
+        }
+
         return new AdminPageView(
             $users,
             $classes,
@@ -45,7 +54,8 @@ class AdminViewService
             $userConfig,
             $limits,
             $this->dashboardQueryService->getView($users),
-            $mappings
+            $mappings,
+            $activityMinutes
         );
     }
 }

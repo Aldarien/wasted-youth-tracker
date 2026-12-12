@@ -252,8 +252,6 @@ class DashboardQueryService
             $timeSpentByLimitAndDate[$limit->id] ?? []
         );
 
-        $noLimit = !$timeLeft->isLocked() && $timeLeft->totalSeconds() === PHP_INT_MAX;
-
         // Outside the allowed windows there is no time left until the next one opens.
         $opensAt = !$timeLeft->isLocked() && $timeLeft->currentSlotRange() === null
             ? ($timeLeft->nextSlotRange()['from'] ?? null)
@@ -261,9 +259,8 @@ class DashboardQueryService
 
         return new BudgetStatusView(
             $limit->name,
-            $noLimit ? 0 : $timeLeft->currentSeconds(),
+            $timeLeft->currentSeconds(),
             $timeLeft->isLocked(),
-            $noLimit,
             $opensAt,
             $limit->id
         );

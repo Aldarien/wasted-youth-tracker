@@ -58,7 +58,8 @@ final class AccessRulesUiTest extends WebTestCase
         $this->assertSame(1, preg_match('#name="ruleKey" value="(block_site_[0-9a-f]{8})"#', $html, $key));
 
         $this->assertSame(303, $this->post(['removeAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKey' => $key[1]]));
-        $this->assertStringNotContainsString('youtube.com/shorts/abc', $this->page());
+        // The audit list still names it; only the entry of the list is gone.
+        $this->assertStringNotContainsString('<code>youtube.com/shorts/abc</code>', $this->page());
     }
 
     public function testAnEntryForEveryoneIsStoredGlobally(): void

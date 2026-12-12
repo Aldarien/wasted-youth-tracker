@@ -24,7 +24,6 @@ final class ChildStatusData
                     'name' => $budget->name,
                     'remaining_seconds' => $budget->remainingSeconds,
                     'locked' => $budget->locked,
-                    'unlimited' => $budget->noLimit,
                     'opens_at' => $budget->opensAt,
                 ],
                 $status->budgets

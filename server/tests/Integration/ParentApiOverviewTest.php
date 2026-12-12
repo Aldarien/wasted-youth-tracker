@@ -68,7 +68,6 @@ final class ParentApiOverviewTest extends ParentApiTestCase
                 'name' => 'Games',
                 'remaining_seconds' => 600,
                 'locked' => false,
-                'unlimited' => false,
                 'opens_at' => null,
             ],
             $limits['Games']

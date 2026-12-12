@@ -675,10 +675,6 @@ code {
   color: var(--fg-188038);
 }
 
-.budget-status.unlimited {
-  color: var(--muted);
-}
-
 .empty-state {
   padding: 18px 22px;
   border: 1px dashed var(--line);
@@ -2059,6 +2055,33 @@ button.program {
   padding-top: 8px;
   border-top: 1px dashed var(--line);
 }
+.activity-minutes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.activity-minutes .counts-title {
+  margin-bottom: 2px;
+}
+.minutes-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.minutes-child {
+  overflow-wrap: anywhere;
+}
+.minutes-row input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  min-height: 34px;
+  font-size: 14px;
+}
 .counts-against {
   padding-top: 12px;
   border-top: 1px dashed var(--line);
@@ -2127,6 +2150,8 @@ button.program {
 @media (max-width: 640px) {
   .pattern-row:not(.pattern-add) { grid-template-columns: 4rem minmax(0, 1fr) auto auto; }
   .pattern-add { grid-template-columns: 4rem minmax(0, 1fr) auto; }
+  .minutes-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .minutes-row .minutes-child { grid-column: 1 / -1; }
 }
 .app-group-card header .activity-edit { margin-left: auto; border: 1px solid var(--line-cbd3df); background: var(--bg-fff); color: var(--ink); font-weight: 600; cursor: pointer; }
 .activity-popover .pattern-list { margin-top: 12px; }

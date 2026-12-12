@@ -39,7 +39,7 @@ They also turn up inside other values, and stay there after a parent has acted o
 - block-list entries made from a site name with the console's **Block** button:
   `access.lists[].pattern`, and the same value in `settings` of `/children/{id}`
 - `/audit` `subject` and `detail`: making a rule from a window, or blocking it, copies the title, the
-  pattern or the proposed name there
+  pattern or the proposed name there, and blocking a site with the **Block** button copies its name
 - `/suggestions` `name` and `examples`, `/activity` `unclassified[].app`, `/patterns/preview`
   `titles`, `/alerts` `message` (a PC's name) and the CSV export
 
@@ -124,7 +124,7 @@ The start page of the console. No parameters.
     "now": {"title": "Minecraft", "class": "Games", "site": null},
     "client_error": "",
     "limits": [{"limit_id": 3, "name": "Total", "remaining_seconds": 1800,
-                "locked": false, "unlimited": false, "opens_at": null}]
+                "locked": false, "opens_at": null}]
   }],
   "attention": [{"type": "unclassified", "child": "ana", "app": "Notepad", "seconds": 240}]
 }
@@ -137,9 +137,8 @@ The start page of the console. No parameters.
 - `limits[].remaining_seconds`: what is left now. It is 0 when `locked`, and can be negative once
   more was used than allowed. `opens_at` is the start of today's next allowed time window while the
   limit is outside its windows, else `null`.
-- `limits[].unlimited`: an unlimited limit reports `true` and `remaining_seconds` 0. The server
-  currently caps every limit at the time left in the day, so in practice it is always `false`. A
-  limit with neither minutes nor time windows has no time (0, or negative after use).
+- No limit is unlimited: one with neither minutes nor time windows has no time (0, or negative after
+  use), and one with only time windows has at most what is left of the day.
 
 `attention` lists, child by child, `client_error` (`child`, `message`) and `limit_locked` (`child`,
 `limit_id`, `limit`); then at most **5** `unclassified` entries in all (`child`, `app`, `seconds`),
@@ -191,7 +190,11 @@ No parameters. `activities`, sorted by name, each with:
   subdomains). A listed site wins over any title pattern; among title patterns the higher `priority`
   wins. `usable` is `false` for a saved pattern the server cannot run. The Default activity's
   catch-all pattern `()` is included.
-- `limits`: the limits the activity counts against, `[{"limit_id", "child", "name"}]`.
+- `limits`: the limits the activity counts against,
+  `[{"limit_id", "child", "name", "minutes_day", "own"}]`. `minutes_day` is the limit's daily minutes
+  (`null` when none are set). `own` is `true` for the limit that is this activity's own for that
+  child: the lowest-numbered limit that is not the Total, has the activity's name and counts the
+  activity.
 
 ## `GET /settings`
 

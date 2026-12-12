@@ -47,8 +47,8 @@ class AdminViewTest extends TestCase
                 [],
                 [
                     'u1' => new ChildStatusView(null, false, null, null, null, '', [
-                        new BudgetStatusView('Browsing', 300, false, false),
-                        new BudgetStatusView('Games', 0, false, false, '17:00'),
+                        new BudgetStatusView('Browsing', 300, false),
+                        new BudgetStatusView('Games', 0, false, '17:00'),
                     ]),
                 ],
                 []
