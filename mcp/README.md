@@ -136,8 +136,8 @@ Action tools:
   minutes (otherwise the server refuses). It unlocks the limit for today. After Block now it leaves
   the minutes already spent plus the new minutes, not an unlimited limit.
 - `block_now`: `now` and `today` are the same: zero minutes for today on that limit. `forever` does
-  that and also sets the limit's daily minutes to 0 for good, and needs a `manage` token. The API docs do not say that
-  `allow_today` undoes a `forever` block, so do not rely on it.
+  that and also sets the limit's daily minutes to 0 for good, and needs a `manage` token.
+  `allow_today` removes only today's zero: the daily 0 of a `forever` block stays.
 - `allow_today`: lift a lock and remove a zero-minute block of the day. Minutes that give time stay.
 - `undo_todays_changes`: also discards the minutes and time windows given today.
 - `answer_time_request`: approve (with 1 to 240 minutes) or only acknowledge a child's request.
