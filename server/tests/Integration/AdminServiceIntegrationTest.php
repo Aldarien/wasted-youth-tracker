@@ -291,6 +291,15 @@ class AdminServiceIntegrationTest extends TestCase
         $service->addUser(str_repeat('y', 33));
     }
 
+    public function testAChildNameOfSixteenAccentedLettersIsStoredWhole(): void
+    {
+        $name = str_repeat('é', 16);
+
+        $this->createUserManagementService()->addUser($name);
+
+        $this->assertSame($name, (new PdoUserRepository($this->connection))->findById($name)?->id);
+    }
+
     public function testABlankChildNameIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -612,7 +612,7 @@ return [
     'The time limit of this request no longer exists.' => 'El límite de tiempo de esta solicitud ya no existe.',
     'That limit has no daily minutes, so more minutes would restrict it. Set its daily minutes first.' => 'Ese límite no tiene minutos diarios, así que más minutos lo restringirían. Fija primero sus minutos diarios.',
     'This request is no longer open.' => 'Esta solicitud ya no está pendiente.',
-    'A name has 1 to 32 characters and no slash.' => 'Un nombre tiene entre 1 y 32 caracteres y no lleva barra (/).',
+    'A name has 1 to 32 characters and no slash. Accented letters count twice and emoji four times.' => 'Un nombre tiene entre 1 y 32 caracteres y no lleva barra (/). Las letras con tilde cuentan doble y los emoji cuádruple.',
     'The part after the site contains characters that are not allowed.' => 'La parte que va después del sitio tiene caracteres no permitidos.',
     'Enter the program file name, like spotify.exe.' => 'Escribe el nombre del archivo del programa, como spotify.exe.',
     'Budget name cannot be empty.' => 'El nombre del límite no puede estar vacío.',
