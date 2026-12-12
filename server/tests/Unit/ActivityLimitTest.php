@@ -62,4 +62,25 @@ final class ActivityLimitTest extends TestCase
 
         $this->assertSame(2, ActivityLimit::own('Música', $limits, [2]));
     }
+
+    public function testEveryLimitIsListedWithWhetherItCountsAndWhetherItIsTheOwn(): void
+    {
+        $limits = [
+            1 => ['name' => 'Total', 'is_total' => true],
+            4 => ['name' => 'Games', 'is_total' => false],
+            6 => ['name' => 'Games', 'is_total' => false],
+            9 => ['name' => 'Play', 'is_total' => false],
+        ];
+
+        $this->assertSame(
+            [
+                ['limit_id' => 1, 'counted' => true, 'own' => false],
+                ['limit_id' => 4, 'counted' => false, 'own' => false],
+                ['limit_id' => 6, 'counted' => true, 'own' => true],
+                ['limit_id' => 9, 'counted' => false, 'own' => false],
+            ],
+            ActivityLimit::entries('Games', $limits, [1, 6])
+        );
+        $this->assertSame([], ActivityLimit::entries('Games', [], [1]));
+    }
 }

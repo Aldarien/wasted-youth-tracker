@@ -210,10 +210,17 @@ final class ParentApiListsTest extends ParentApiTestCase
             ],
             $activities['Games']
         );
+        $defaultLimits = $activities['Default']['limits'];
         $this->assertSame(
             [$anaTotal->id, $benTotal->id],
-            array_column($activities['Default']['limits'], 'limit_id')
+            array_column(array_filter($defaultLimits, static fn (array $l): bool => $l['counted']), 'limit_id')
         );
+        $this->assertSame(
+            [$anaTotal->id, $limit, $benTotal->id],
+            array_column($defaultLimits, 'limit_id'),
+            'every limit is listed, the ones the activity does not count too'
+        );
+        $this->assertSame($this->limitEntry($limit, 'ana', 'Fun', null, false, false), array_values(array_filter($defaultLimits, static fn (array $l): bool => $l['limit_id'] === $limit))[0]);
     }
 
     public function testActivitiesShowTheDailyMinutesAndWhichLimitIsTheActivitysOwn(): void
@@ -233,9 +240,9 @@ final class ParentApiListsTest extends ParentApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function limitEntry(int $id, string $child, string $name, ?int $minutes, bool $own): array
+    private function limitEntry(int $id, string $child, string $name, ?int $minutes, bool $own, bool $counted = true): array
     {
-        return ['limit_id' => $id, 'child' => $child, 'name' => $name, 'minutes_day' => $minutes, 'own' => $own];
+        return ['limit_id' => $id, 'child' => $child, 'name' => $name, 'minutes_day' => $minutes, 'counted' => $counted, 'own' => $own];
     }
 
     public function testSettingsCarryGlobalAccessRetentionAndClientSettings(): void

@@ -11,6 +11,7 @@
 - Changed: a token now refuses setting values above a ceiling, as a typo guard (not a security control): `sample_interval_seconds` 300, `warn_seconds`, `grace_period_seconds` and `offline_grace_period_seconds` 3600, `kill_after_seconds` 600, `unassigned_daily_minutes` and `minutes_day` 1440. The console forms are unchanged.
 - Fixed: a child name is limited to 32 bytes, not 32 characters (an accented letter takes 2, an emoji 4), as the database column holds; a longer name is refused instead of failing with a server error. Two simultaneous requests adding or renaming to the same name now get "That child already exists." instead of an error page.
 - Fixed: **Block now** with Forever now also zeroes today. Before, minutes given for today (a grant or an approved request) kept the limit open until midnight.
+- Changed: the parent API `GET /activities` now lists every limit of every child in `activities[].limits`, each with `counted` (`true` when the activity counts against it); before it listed only the limits the activity counted. Clients that need the old list keep the entries with `counted: true`.
 - Added: daily minutes per child on each activity card. Renaming an activity now also renames its own limits. The parent API activities read gains `minutes_day` and `own`.
 - Fixed: Cancel in the confirm dialog of **Block now**, **Allow today** and **Block this window** still submitted the form. Cancel now submits nothing.
 - Fixed: the limits form said that empty daily minutes meant unlimited. Without time windows such a

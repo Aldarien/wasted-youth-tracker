@@ -22,7 +22,7 @@ interface ParentApi
     /** @return array<string, mixed> recent, not yet sorted and per site activity */
     public function activity(): array;
 
-    /** @return array<string, mixed> the activities, their patterns and the limits they count against */
+    /** @return array<string, mixed> the activities, their patterns and every limit with whether they count against it */
     public function activities(): array;
 
     /** @return array<string, mixed> the settings that apply to everyone */

@@ -11,7 +11,7 @@ use Zieren\WYT\Domain\Repository\ClassRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
 use Zieren\WYT\Domain\Repository\UserRepositoryInterface;
 
-/** GET /activities: the activities with their patterns and the time limits they count against. */
+/** GET /activities: the activities with their patterns and every time limit of every child, with whether the activity counts against it. */
 class ActivitiesReader
 {
     public function __construct(
@@ -53,25 +53,25 @@ class ActivitiesReader
     /**
      * @param User[] $users
      * @param array<string, array<int, array<string, mixed>>> $limits
-     * @return list<array{limit_id: int, child: string, name: string, minutes_day: ?int, own: bool}>
+     * @return list<array{limit_id: int, child: string, name: string, minutes_day: ?int, counted: bool, own: bool}>
      */
     private function limits(int $classId, string $className, array $users, array $limits): array
     {
         $counted = array_map('intval', $this->mappings->findLimitIdsByClass($classId));
         $result = [];
         foreach ($users as $user) {
-            $own = ActivityLimit::own($className, $limits[$user->id] ?? [], $counted);
-            foreach ($limits[$user->id] ?? [] as $limitId => $limit) {
-                if (in_array($limitId, $counted, true)) {
-                    $minutes = $limit['minutes_day'] ?? null;
-                    $result[] = [
-                        'limit_id' => $limitId,
-                        'child' => $user->id,
-                        'name' => $limit['name'],
-                        'minutes_day' => $minutes === null ? null : (int) $minutes,
-                        'own' => $limitId === $own,
-                    ];
-                }
+            $userLimits = $limits[$user->id] ?? [];
+            foreach (ActivityLimit::entries($className, $userLimits, $counted) as $entry) {
+                $limit = $userLimits[$entry['limit_id']];
+                $minutes = $limit['minutes_day'] ?? null;
+                $result[] = [
+                    'limit_id' => $entry['limit_id'],
+                    'child' => $user->id,
+                    'name' => $limit['name'],
+                    'minutes_day' => $minutes === null ? null : (int) $minutes,
+                    'counted' => $entry['counted'],
+                    'own' => $entry['own'],
+                ];
             }
         }
         return $result;
