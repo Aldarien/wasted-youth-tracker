@@ -2,11 +2,15 @@
 
 namespace Zieren\WYT\Application\ViewModel;
 
+use DateTimeImmutable;
+use DateTimeZone;
+
 /**
- * The devices and "Parent activity" blocks of the console from the answers of ParentApi::devices() and
- * ::audit(). The API gives raw facts under its own names (snake_case, the package size in bytes); the templates
- * read the keyed shapes of DeviceView, DeviceAccountView and the package, so this renames and nothing else.
- * Formatting and translation stay in Twig. Pure: no clock, no database.
+ * The devices, "Parent activity" and settings blocks of the console from the answers of ParentApi::devices(),
+ * ::audit() and ::settings(). The API gives raw facts under its own names (snake_case, the package size in bytes,
+ * settings as lists of key and value, times as unix seconds); the templates read the keyed shapes of DeviceView,
+ * DeviceAccountView, the package, RetentionStatus and the config maps, so this renames and re-keys and nothing
+ * else. Formatting and translation stay in Twig. Pure: no clock, no database.
  */
 final class ConsoleBlocksPresenter
 {
@@ -53,6 +57,51 @@ final class ConsoleBlocksPresenter
             'subject' => $entry['subject'],
             'detail' => $entry['detail'],
         ], $answer['entries']);
+    }
+
+    /**
+     * The tab of settings for everyone, the retention policy and the client settings.
+     *
+     * @param array<string, mixed> $answer the answer of ParentApi::settings()
+     * @param DateTimeZone $zone the zone the retention dates are shown in (the one of the clock)
+     * @return array{
+     *     globalConfig: array<array-key, mixed>, accessScopes: list<array<string, mixed>>, unassignedDailyMinutes: int,
+     *     retention: array<string, mixed>, clientSettings: array<string, mixed>
+     * }
+     */
+    public function settings(array $answer, DateTimeZone $zone): array
+    {
+        $date = static fn (?int $time): ?DateTimeImmutable => $time === null ? null : (new DateTimeImmutable('@' . $time))->setTimezone($zone);
+        return [
+            'globalConfig' => self::keyed($answer['global']),
+            // The page lists the scope of everyone only; the lists of a child are on the page of the child.
+            'accessScopes' => [['id' => '', 'label' => 'Everyone'] + $answer['access']],
+            'unassignedDailyMinutes' => $answer['unassigned_daily_minutes'],
+            'retention' => [
+                'days' => $answer['retention']['days'],
+                'nextCutoff' => $date($answer['retention']['next_cutoff']),
+                'lastRunAt' => $date($answer['retention']['last_run_at']),
+                'lastCutoff' => $date($answer['retention']['last_cutoff']),
+            ],
+            'clientSettings' => [
+                'settings' => self::keyed($answer['client']['settings']),
+                'ignore_processes' => $answer['client']['ignore_processes'],
+                'watch_processes' => $answer['client']['watch_processes'],
+            ],
+        ];
+    }
+
+    /**
+     * @param list<array{key: string, value: mixed}> $settings
+     * @return array<array-key, mixed>
+     */
+    private static function keyed(array $settings): array
+    {
+        $keyed = [];
+        foreach ($settings as $setting) {
+            $keyed[$setting['key']] = $setting['value'];
+        }
+        return $keyed;
     }
 
     /**

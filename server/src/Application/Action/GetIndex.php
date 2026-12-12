@@ -37,24 +37,41 @@ class GetIndex
     public function variables(): array
     {
         $pageData = $this->adminViewService->getPageData();
-        // The devices and the parent activity come through the parent API, as an MCP client would read them.
+        // The devices, the parent activity and the settings come through the parent API, as an MCP client would read them.
         $devices = $this->api === null
             ? ['devices' => [], 'unassignedAccounts' => [], 'clientPackage' => null]
             : $this->presenter->devices($this->api->devices());
         return array_merge(
             $pageData->toArray(),
-            ['accessScopes' => $this->accessScopes($pageData->users)],
+            $this->settings($pageData->users),
             [
                 'pruneFromDate' => $this->clock->now(),
-                'retention' => $this->retention?->getStatus(),
-                'clientSettings' => $this->clientConfigService?->getClientSettings(),
                 'auditEntries' => $this->api === null ? [] : $this->presenter->audit($this->api->audit()),
-                'unassignedDailyMinutes' => $this->clientConfigService === null
-                    ? null
-                    : intdiv($this->clientConfigService->getUnassignedDailySeconds(), 60),
             ],
             $devices
         );
+    }
+
+    /**
+     * The settings tab, retention, client settings and the daily minutes of unassigned accounts.
+     *
+     * @param \Zieren\WYT\Domain\Entity\User[] $users
+     * @return array<string, mixed>
+     */
+    private function settings(array $users): array
+    {
+        if ($this->api !== null) {
+            return $this->presenter->settings($this->api->settings(), $this->clock->now()->getTimezone());
+        }
+        // Without the API (what AdminViewTest builds): the services, as before. Goes with their constructor positions.
+        return [
+            'accessScopes' => $this->accessScopes($users),
+            'retention' => $this->retention?->getStatus(),
+            'clientSettings' => $this->clientConfigService?->getClientSettings(),
+            'unassignedDailyMinutes' => $this->clientConfigService === null
+                ? null
+                : intdiv($this->clientConfigService->getUnassignedDailySeconds(), 60),
+        ];
     }
 
     /**
