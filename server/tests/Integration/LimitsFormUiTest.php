@@ -87,14 +87,14 @@ final class LimitsFormUiTest extends WebTestCase
         $html = $this->page();
         $dashboard = (string) $this->request($this->app, 'GET', '/')->getBody();
 
-        $this->assertStringContainsString('title="Only lifts the locked setting of the Total limit for today.', $dashboard);
+        $this->assertStringContainsString('title="Takes away the Block now of today and lifts the locked setting of the Total limit', $dashboard);
         $this->assertStringContainsString('0 min left', $html);
         $this->assertStringContainsString(
-            'title="Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply."',
+            'title="Takes away the Block now of today and lifts the locked setting of the Total limit, so the usual daily minutes apply again. It adds no minutes and opens no time windows. Block now with Forever is not undone: change the daily minutes instead. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply."',
             $html
         );
         $this->assertStringContainsString(
-            'title="Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes: that is the total for the day, time already used included. Closed time windows and other limits still apply. To change the hours, use Set slots."',
+            'title="Takes away a zero-minute block on that date (what Block now sets) and lifts the locked setting of this limit, so the usual daily minutes apply again. It adds no minutes and opens no time windows. Block now with Forever is not undone: change the daily minutes instead. To give time on that date, use Set minutes: that is the total for the day, time already used included. Closed time windows and other limits still apply. To change the hours, use Set slots."',
             $html
         );
     }

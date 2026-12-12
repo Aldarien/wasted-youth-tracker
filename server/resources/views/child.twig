@@ -65,7 +65,7 @@
                     <input type="hidden" name="userId" value="{{ child.id }}">
                     <input type="hidden" name="limitId" value="{{ child.totalLimitId }}">
                     <input type="hidden" name="overrideDate" value="{{ 'now'|date('Y-m-d') }}">
-                    <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}" title="{{ t('Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.') }}"
+                    <input type="submit" name="unlockOverride" value="{{ t('Allow today') }}" title="{{ t('Takes away the Block now of today and lifts the locked setting of the Total limit, so the usual daily minutes apply again. It adds no minutes and opens no time windows. Block now with Forever is not undone: change the daily minutes instead. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.') }}"
                         onClick="return submitWithUiState(this, '{{ t('Lift the locked setting of the Total limit of {name} for today? It adds no minutes.', {name: child.id})|e('js') }}');">
                 </form>
             </div>

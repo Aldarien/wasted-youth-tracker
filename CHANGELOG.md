@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Changed: **Allow today** and **Unlock** now also take away a zero-minute block of that day (what **Block now** sets); minutes that give time stay. A **Block now** with Forever is not undone.
 - Added: daily minutes per child on each activity card. Renaming an activity now also renames its own limits. The parent API activities read gains `minutes_day` and `own`.
 - Fixed: Cancel in the confirm dialog of **Block now**, **Allow today** and **Block this window** still submitted the form. Cancel now submits nothing.
 - Fixed: the limits form said that empty daily minutes meant unlimited. Without time windows such a

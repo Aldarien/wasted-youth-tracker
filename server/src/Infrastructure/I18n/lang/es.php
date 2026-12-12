@@ -272,7 +272,7 @@ return [
     'Technical settings' => 'Configuración técnica',
     'Sets the Total limit to 0 minutes for today: For now and For today do the same. Forever sets its daily minutes to 0 instead, which a weekday value or a one-off change still replaces.'
         => 'Pone el límite Total en 0 minutos por hoy: «Por ahora» y «Por hoy» hacen lo mismo. «Indefinidamente» pone en 0 sus minutos diarios, que un valor por día de la semana o un cambio puntual igual reemplazan.',
-    'Only lifts the locked setting of the Total limit for today. It adds no minutes, opens no time windows and does not undo Block now. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.'
+    'Takes away the Block now of today and lifts the locked setting of the Total limit, so the usual daily minutes apply again. It adds no minutes and opens no time windows. Block now with Forever is not undone: change the daily minutes instead. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.'
         => 'Solo quita el ajuste de bloqueo (locked) del límite Total por hoy. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo hoy, define minutos para hoy en Límites de tiempo: es el total del día, incluido el tiempo ya usado. Los horarios cerrados y los otros límites se siguen aplicando.',
     'Windows used in the last 90 days, newest first' => 'Ventanas usadas en los últimos 90 días, de la más reciente a la más antigua',
     '{weekday}, {day} {month} {year}' => '{weekday} {day} de {month} de {year}',
@@ -348,7 +348,7 @@ return [
     'Set slots' => 'Definir horarios',
     'Use these time slots instead of the allowed time windows on that date' => 'Usar estos horarios en lugar de los horarios permitidos en esa fecha',
     'Unlock' => 'Desbloquear',
-    'Only lifts the locked setting of this limit on that date. It adds no minutes, opens no time windows and does not undo Block now. To give time on that date, use Set minutes: that is the total for the day, time already used included. Closed time windows and other limits still apply. To change the hours, use Set slots.'
+    'Takes away a zero-minute block on that date (what Block now sets) and lifts the locked setting of this limit, so the usual daily minutes apply again. It adds no minutes and opens no time windows. Block now with Forever is not undone: change the daily minutes instead. To give time on that date, use Set minutes: that is the total for the day, time already used included. Closed time windows and other limits still apply. To change the hours, use Set slots.'
         => 'Solo quita el ajuste de bloqueo (locked) de este límite en esa fecha. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo en esa fecha, usa «Definir minutos»: es el total del día, incluido el tiempo ya usado. Los horarios cerrados y los otros límites se siguen aplicando. Para cambiar las horas, usa «Definir horarios».',
     'Clear' => 'Quitar cambios',
     'Remove every one-off change of this limit' => 'Quitar todos los cambios puntuales de este límite',

@@ -35,6 +35,18 @@ class PdoOverrideRepository implements OverrideRepositoryInterface
         );
     }
 
+    public function clearMinutes(string $userId, string $date, int $limitId): void
+    {
+        $this->connection->update(
+            'overrides',
+            ['minutes' => null],
+            'user = %s AND date = %s AND limit_id = %i',
+            $userId,
+            $date,
+            $limitId
+        );
+    }
+
     public function clear(string $userId, string $date, int $limitId): void
     {
         $this->connection->delete(
