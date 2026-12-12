@@ -34,6 +34,14 @@ interface ParentApi
     /** @return array<string, mixed> open alerts and the rules that raise them */
     public function alerts(): array;
 
+    /**
+     * The open alerts alone, newest first, without the rules: what a banner needs.
+     *
+     * @param int|null $limit at most this many; null and anything above the cap give the cap (AlertCaps::OPEN)
+     * @return list<array{id: ?int, type: string, message: string, created_at: int}>
+     */
+    public function openAlerts(?int $limit = null): array;
+
     /** @return array<string, mixed> time per child and day; null days means the default window */
     public function trends(?int $days): array;
 

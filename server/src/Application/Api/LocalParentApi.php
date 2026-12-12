@@ -115,6 +115,11 @@ final class LocalParentApi implements ParentApi
         return $this->alerts->read();
     }
 
+    public function openAlerts(?int $limit = null): array
+    {
+        return $this->alerts->open($limit);
+    }
+
     public function trends(?int $days): array
     {
         return $this->trends->read($days);
