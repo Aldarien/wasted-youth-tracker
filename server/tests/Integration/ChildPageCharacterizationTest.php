@@ -3,8 +3,13 @@
 namespace Zieren\WYT\Tests\Integration;
 
 use Zieren\WYT\Application\ValueObject\AccessRule;
+use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
 use Zieren\WYT\Domain\Entity\ActivityRecord;
+use Zieren\WYT\Domain\Entity\Device;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
+use Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface;
+use Zieren\WYT\Domain\Repository\DeviceRepositoryInterface;
+use Zieren\WYT\Domain\Repository\UserRepositoryInterface;
 use Zieren\WYT\Infrastructure\Persistence\PdoActivityRepository;
 
 /**
@@ -153,6 +158,59 @@ final class ChildPageCharacterizationTest extends PageTestCase
             $this->assertSame(100, $rows($this->page('/children/kid' . $query)), $query);
         }
         $this->assertStringContainsString('Nothing older.', $this->page('/children/kid?history=9999999'));
+    }
+
+    public function testAChildWithoutActivityShowsNeverOpeningTimesSettingsAndUnnamedAccounts(): void
+    {
+        $now = $this->freezeAtNoon()->getTimestamp();
+        $this->addChild('cleo');
+        $total = (int) $this->service(UserRepositoryInterface::class)->findById('cleo')?->totalLimitId;
+        $limits = $this->service(LimitManagementServiceInterface::class);
+        $limits->setLimitConfig('cleo', $total, 'minutes_day', '60');
+        $limits->setLimitConfig('cleo', $total, 'times', '23:00-23:30');
+        $config = $this->service(ConfigRepositoryInterface::class);
+        $config->setUserConfig('cleo', 'warn_seconds', '240');
+        $config->setUserConfig('cleo', 'theme', 'dark');
+        $config->setUserConfig('cleo', 'ignore_process_1', 'calc.exe');
+        $config->setUserConfig('cleo', 'block_site_youtube', 'youtube.com');
+        $device = (int) $this->service(DeviceRepositoryInterface::class)->add(new Device(null, 'Lab PC', null, null, 1))->id;
+        $accounts = $this->service(DeviceAccountRepositoryInterface::class);
+        $account = (int) $accounts->recordSighting($device, 'S-1-5-21-9', '', $now)->id;
+        $accounts->assign($account, 'cleo');
+
+        $html = $this->page('/children/cleo');
+        $text = self::text($html);
+
+        $this->assertStringContainsString('Right now Offline · last seen never', $text);
+        $this->assertStringContainsString('Total opens at 23:00', $text);
+        $this->assertStringNotContainsString('Now:', $text);
+        $this->assertStringNotContainsString('Client error', $text);
+        $this->assertStringContainsString('No activity in the last 90 days.', $text);
+        $this->assertStringContainsString('<input type="number" name="configValue" min="0" value="60" placeholder="only time windows">', $html);
+        $this->assertStringContainsString('<input type="text" name="configValue" value="23:00-23:30" placeholder="14:00-16:00, 19:00-20:00">', $html);
+        $this->assertStringContainsString('Windows account PC Last seen (name not reported yet) Lab PC ' . date('Y-m-d H:i', $now), $text);
+        // The settings of this child: the fields with their values, the rest listed in key order.
+        $this->assertMatchesRegularExpression('~id="setting-warn_seconds" type="number" name="configValue" min="0" required\s+value="240"~', $html);
+        $this->assertMatchesRegularExpression('~id="setting-sample_interval_seconds" type="number" name="configValue" min="5" required\s+value=""~', $html);
+        $this->assertSame(1, substr_count($html, 'name="clearUserConfig" value="Use default"'));
+        $this->assertStringContainsString('Other settings (2)', $text);
+        $this->assertStringContainsString('Name Value ignore_process_1 calc.exe theme dark', $text);
+        $this->assertStringNotContainsString('<code>block_site_youtube</code>', $html, 'lists have their own tab');
+        $this->assertStringContainsString('<input type="hidden" name="selectedUser" value="cleo">', $html);
+    }
+
+    public function testAShortWindowIsLessThanAMinuteAndHistoryRowsCarryTheirOwnTime(): void
+    {
+        $now = $this->freezeAtNoon()->getTimestamp();
+        $this->addChild('dan');
+        $activity = new PdoActivityRepository($this->connection);
+        $activity->save(new ActivityRecord('dan', $now - 3600, $now - 3600, $now - 3580, 1, 'Quick - Look'));
+        $activity->save(new ActivityRecord('dan', $now - 7200, $now - 7200, $now - 7080, 1, 'Long - Read', 'read.example'));
+
+        $text = self::text($this->page('/children/dan'));
+
+        $this->assertStringContainsString(date('H:i', $now - 3600) . ' Quick - Look Everything else less than 1 min', $text);
+        $this->assertStringContainsString(date('H:i', $now - 7200) . ' Long - Read on read.example Everything else 2 min', $text);
     }
 
     /** The part of the page between two markers. */
