@@ -61,6 +61,46 @@ final class HttpExceptionMiddlewareTest extends TestCase
         (new HttpExceptionMiddleware())->process(new ServerRequest('GET', '/'), $this->throwing($failure));
     }
 
+    /** @return array<string, array{0: Throwable}> */
+    public static function apiFailures(): array
+    {
+        return self::failures() + ['type error' => [new \TypeError('secret detail /srv/app/File.php')]];
+    }
+
+    #[DataProvider('apiFailures')]
+    public function testAParentApiFailureAnswersTheJsonErrorWithoutTheExceptionText(Throwable $failure): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->with(
+            $this->anything(),
+            $this->callback(static fn (array $context): bool => ($context['exception'] ?? null) === $failure)
+        );
+
+        $response = (new HttpExceptionMiddleware($logger))
+            ->process(new ServerRequest('GET', '/api/parent/v1/children'), $this->throwing($failure));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('application/json; charset=utf-8', $response->getHeaderLine('Content-Type'));
+        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        $body = (string) $response->getBody();
+        $this->assertSame(
+            ['error' => ['code' => 'internal_error', 'message' => 'The server failed to handle the request.']],
+            json_decode($body, true)
+        );
+        $this->assertStringNotContainsString($failure->getMessage() === '' ? "\0" : $failure->getMessage(), $body);
+    }
+
+    public function testOutsideTheParentApiAFailureIsStillRethrownAndNotLogged(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method($this->anything());
+        $failure = new RuntimeException('boom');
+        $this->expectExceptionObject($failure);
+
+        (new HttpExceptionMiddleware($logger))
+            ->process(new ServerRequest('GET', '/v1/samples'), $this->throwing($failure));
+    }
+
     private function throwing(Throwable $exception): RequestHandlerInterface
     {
         return new class ($exception) implements RequestHandlerInterface {
