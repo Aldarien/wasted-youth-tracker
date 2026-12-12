@@ -7,6 +7,9 @@ use InvalidArgumentException;
 /** The buttons of the console, in the order they are looked for: the only actions a console form may name. */
 final class ConsoleButtons
 {
+    /** What a request that presses none of the buttons is told (the page answers 400 with it). */
+    public const NO_COMMAND = 'No recognized command in request body';
+
     public const LIST = [
         'addClass', 'renameClass', 'removeClass', 'reclassify', 'addClassification', 'addSiteRule',
         'changeClassification', 'removeClassification', 'addLimit', 'renameLimit', 'removeLimit',
@@ -30,6 +33,6 @@ final class ConsoleButtons
             }
         }
 
-        throw new InvalidArgumentException('No recognized command in request body');
+        throw new InvalidArgumentException(self::NO_COMMAND);
     }
 }

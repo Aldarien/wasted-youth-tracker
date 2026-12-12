@@ -31,7 +31,7 @@ class PostIndex
             return $response->withStatus(400)->withHeader('Content-Type', 'text/plain; charset=utf-8');
         } catch (UnknownAction | ActionForbidden) {
             // RuntimeExceptions, so not caught above: still the 400 of an unknown button, never a 500.
-            $response->getBody()->write('No recognized command in request body');
+            $response->getBody()->write(ConsoleButtons::NO_COMMAND);
             return $response->withStatus(400)->withHeader('Content-Type', 'text/plain; charset=utf-8');
         }
 
