@@ -520,13 +520,18 @@ return [
 
     \Zieren\WYT\Application\Service\ClassificationManagementService::class =>
         create(\Zieren\WYT\Application\Service\ClassificationManagementService::class)
-            ->constructor(get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class)),
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class)
+            ),
 
     \Zieren\WYT\Application\Service\MappingManagementService::class =>
         create(\Zieren\WYT\Application\Service\MappingManagementService::class)
             ->constructor(
                 get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class),
-                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class)
+                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Service\ActivityMinutesService::class =>
