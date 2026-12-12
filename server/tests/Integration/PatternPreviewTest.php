@@ -103,6 +103,15 @@ final class PatternPreviewTest extends WebTestCase
         $this->assertSame(400, $empty->getStatusCode());
     }
 
+    public function testThePreviewIsNeverCachedAndARefusalIsPlainText(): void
+    {
+        $this->assertSame('no-store', $this->preview(['regex' => 'steam'])->getHeaderLine('Cache-Control'));
+
+        $broken = $this->preview(['regex' => '*alexia']);
+        $this->assertSame('text/plain; charset=utf-8', $broken->getHeaderLine('Content-Type'));
+        $this->assertSame('', $broken->getHeaderLine('Cache-Control'));
+    }
+
     public function testAParameterThatIsNotTextCountsAsAbsent(): void
     {
         $response = $this->request($this->app, 'GET', '/patterns/preview?mode[]=contains&regex=steam');
