@@ -90,7 +90,7 @@
                         </li>
                     {% else %}
                         <li class="attention-rule attention-row" data-dismiss-key="{{ item.child }}|{{ item.app }}">
-                            <span>{{ t('<strong>{name}</strong> spent {minutes} min in <strong>{app}</strong>, which no activity covers yet', {name: item.child|e, minutes: item.minutes, app: item.app|e})|raw }}</span>
+                            <span>{{ t('<strong>{name}</strong> spent {minutes} min in <strong>{app}</strong>, which no activity covers yet', {name: item.child|e, minutes: item.minutes|e, app: item.app|e})|raw }}</span>
                             <button type="button" class="attention-dismiss icon-button" hidden aria-label="{{ t('Hide {app} for today', {app: item.app}) }}" title="{{ t('Hide {app} for today', {app: item.app}) }}">{{ ui.icon('close') }}</button>
                         </li>
                     {% endif %}
