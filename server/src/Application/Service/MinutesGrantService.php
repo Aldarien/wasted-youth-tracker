@@ -5,6 +5,7 @@ namespace Zieren\WYT\Application\Service;
 use InvalidArgumentException;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Exception\LimitNotOwnedByUserException;
+use Zieren\WYT\Domain\Repository\TransactionManagerInterface;
 use Zieren\WYT\Domain\Service\SlotParser;
 
 /**
@@ -17,14 +18,16 @@ class MinutesGrantService
         private readonly RxService $rx,
         private readonly OverrideManagementService $overrides,
         private readonly Clock $clock,
-        private readonly SlotParser $slotParser
+        private readonly SlotParser $slotParser,
+        private readonly TransactionManagerInterface $transactions
     ) {
     }
 
     /**
      * Leaves the child with `$minutes` more minutes of the limit today.
      *
-     * Also unlocks the limit for today. Nothing is written when it is refused.
+     * Also unlocks the limit for today. Nothing is written when it is refused, and the writes
+     * (unlock, minutes, window) are all applied or none.
      *
      * @throws InvalidArgumentException when the minutes are out of range or the limit has no daily minutes
      * @throws LimitNotOwnedByUserException when the limit is not the child's
@@ -49,11 +52,13 @@ class MinutesGrantService
         // period), plus the minutes granted: the child is left with exactly those minutes.
         $hadSeconds = max($usage['allowance'], $usage['spent']);
         $date = $this->clock->now()->format('Y-m-d');
-        $this->overrides->unlock($userId, $date, $limitId);
-        $this->overrides->setMinutes($userId, $date, $limitId, intdiv($hadSeconds + 59, 60) + $minutes);
-        // Outside the allowed hours the minutes alone change nothing: open a window for them, from now.
-        if ($usage['slots'] !== null) {
-            $this->overrides->setSlots($userId, $date, $limitId, $this->slotParser->withWindowFromNow($usage['slots'], $minutes));
-        }
+        $this->transactions->run(function () use ($userId, $limitId, $minutes, $date, $hadSeconds, $usage): void {
+            $this->overrides->unlock($userId, $date, $limitId);
+            $this->overrides->setMinutes($userId, $date, $limitId, intdiv($hadSeconds + 59, 60) + $minutes);
+            // Outside the allowed hours the minutes alone change nothing: open a window for them, from now.
+            if ($usage['slots'] !== null) {
+                $this->overrides->setSlots($userId, $date, $limitId, $this->slotParser->withWindowFromNow($usage['slots'], $minutes));
+            }
+        });
     }
 }

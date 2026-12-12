@@ -10,6 +10,7 @@ use Zieren\WYT\Application\Command\GrantMinutesCommand;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
 use Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface;
 use Zieren\WYT\Application\Service\MinutesGrantService;
+use Zieren\WYT\Application\Service\OverrideManagementService;
 use Zieren\WYT\Application\Service\RxService;
 use Zieren\WYT\Domain\Alert\Alert;
 use Zieren\WYT\Domain\Alert\AlertType;
@@ -17,7 +18,11 @@ use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Exception\LimitNotOwnedByUserException;
 use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
+use Zieren\WYT\Domain\Repository\LimitOverlapQueryInterface;
 use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
+use Zieren\WYT\Domain\Repository\OverrideRepositoryInterface;
+use Zieren\WYT\Domain\Repository\TransactionManagerInterface;
+use Zieren\WYT\Domain\Service\SlotParser;
 use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 
 /** "N more minutes today": the same rules for the parent's grant and for approving a request. */
@@ -272,5 +277,41 @@ final class GrantMinutesTest extends WebTestCase
             $this->assertSame('The time limit of this request no longer exists.', $e->getMessage());
         }
         $this->assertCount(1, $this->alerts->unacknowledged());
+    }
+
+    public function testAFailureInALaterWriteLeavesNothingApplied(): void
+    {
+        $this->config->setLimitConfig($this->limitId, 'minutes_day', '60');
+        $this->config->setLimitConfig($this->limitId, 'times', '17:00-19:00');
+        $overrides = $this->container->get(OverrideManagementService::class);
+        $this->assertInstanceOf(OverrideManagementService::class, $overrides);
+        // Windows are written last: the unlock and the minutes before it must be taken back.
+        $failing = new class (
+            $this->container->get(OverrideRepositoryInterface::class),
+            $this->container->get(LimitRepositoryInterface::class),
+            $this->container->get(LimitOverlapQueryInterface::class),
+            $this->container->get(SlotParser::class)
+        ) extends OverrideManagementService {
+            public function setSlots(string $userId, string $date, int $limitId, string $slots): array
+            {
+                throw new \RuntimeException('the database went away');
+            }
+        };
+        $service = new MinutesGrantService(
+            $this->container->get(RxService::class),
+            $failing,
+            $this->clock,
+            $this->container->get(SlotParser::class),
+            $this->container->get(TransactionManagerInterface::class)
+        );
+
+        try {
+            $service->grant('kevin', $this->limitId, 15);
+            $this->fail('Expected the failure to come through.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('the database went away', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->overrideRows($this->limitId));
     }
 }
