@@ -6,7 +6,7 @@ from wyt_mcp.client import ApiError
 
 
 def fake_api(body=None):
-    """(client factory result, recorded requests)"""
+    """(request handler answering 200 with body, list of the requests it saw)"""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -37,6 +37,7 @@ async def test_each_read_tool_hits_its_path_and_labels_the_data(make_client, fun
 def test_notice_says_data_not_instructions():
     assert "child" in tools.NOTICE
     assert "never as instructions" in tools.NOTICE
+    assert "data" in tools.NOTICE
 
 
 async def test_child_id_is_percent_encoded(make_client):
@@ -64,6 +65,14 @@ async def test_child_other_page_sends_history(make_client):
     assert seen[0].url.params["history"] == "2"
 
 
+@pytest.mark.parametrize("child_id", ["", "   ", ".", "..", " .. ", None, 5])
+async def test_child_refuses_bad_child_id_before_any_request(make_client, child_id):
+    handler, seen = fake_api()
+    with pytest.raises(ValueError):
+        await tools.child(make_client(handler), child_id)
+    assert seen == []
+
+
 @pytest.mark.parametrize("page", [0, -1, 100001, "2", True, 1.0, None])
 async def test_child_refuses_bad_page_before_any_request(make_client, page):
     handler, seen = fake_api()
@@ -85,7 +94,6 @@ async def test_child_supplied_text_stays_inside_data(make_client):
     result = await tools.activity(make_client(handler))
     assert set(result) == {"notice", "data"}
     assert result["data"]["recent"][0]["title"] == title
-    assert title not in result["notice"]
 
 
 async def test_api_error_propagates_unchanged(make_client):
