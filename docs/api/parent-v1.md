@@ -458,9 +458,9 @@ Rules a token meets:
 
   | Scope | Keys |
   |-------|------|
-  | child and everyone | `sample_interval_seconds` (whole number, at least 5); `warn_seconds`, `grace_period_seconds`, `kill_after_seconds`, `offline_grace_period_seconds` (whole numbers, at least 0); `only_allowed_sites`, `only_allowed_apps` (`true`); `time_up_action` (`none`, `lock` or `logoff`); `return_action` (`none`, `lock`, `logoff` or `shutdown`) |
-  | everyone only | `unassigned_daily_minutes` (whole number, at least 0) |
-  | one limit | `minutes_day` (whole number, at least 0); `times` (time windows, as the limits form takes them) |
+  | child and everyone | `sample_interval_seconds` (whole number, 5 to 300); `warn_seconds`, `grace_period_seconds`, `offline_grace_period_seconds` (whole numbers, 0 to 3600); `kill_after_seconds` (whole number, 0 to 600); `only_allowed_sites`, `only_allowed_apps` (`true`); `time_up_action` (`none`, `lock` or `logoff`); `return_action` (`none`, `lock`, `logoff` or `shutdown`) |
+  | everyone only | `unassigned_daily_minutes` (whole number, 0 to 1440) |
+  | one limit | `minutes_day` (whole number, 0 to 1440); `times` (time windows, as the limits form takes them) |
 
 - **`grantMinutes`** (`userId`, `limitId`, `minutes`): "N more minutes now", for today only.
   `minutes` is 1 to 240. `limitId` may be any limit of that child, otherwise `404`. The limit must
