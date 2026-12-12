@@ -241,6 +241,9 @@ once.
 API clients must use `https://` addresses. If your reverse proxy adds basic or forward auth, let
 `/api/parent/` through without it: it would block the `Bearer` header.
 
+To let an AI assistant use a token, see [`mcp/README.md`](../mcp/README.md). It sends the child's
+activity data to the AI provider.
+
 ## Windows client download
 
 `CLIENT_MSI_DIR` (empty = off) names a directory with the client installer. Parents see the newest
