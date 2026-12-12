@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 from urllib.parse import quote
@@ -65,6 +66,24 @@ BLOCK_DURATIONS = ("now", "today", "forever")
 RULE_KINDS = ("site", "app")
 RULE_MODES = ("block", "allow", "except")
 _ACTION_NAME = re.compile(r"[A-Za-z]+")
+
+# The single source for what each named action tool may send: tool -> action ->
+# field names. tests/test_docs_contract.py checks it against docs/api/parent-v1.md
+# and against what the tools really send.
+ACTION_FOR_TOOL: dict[str, dict[str, tuple[str, ...]]] = {
+    "grant_minutes": {"grantMinutes": ("userId", "limitId", "minutes")},
+    "block_now": {"quickBlock": ("userId", "limitId", "duration")},
+    "allow_today": {"unlockOverride": ("userId", "overrideDate", "limitId")},
+    "undo_todays_changes": {"clearOverrides": ("userId", "overrideDate", "limitId")},
+    "answer_time_request": {
+        "acknowledgeAlert": ("alertId",),
+        "approveTimeRequest": ("alertId", "minutes"),
+    },
+    "add_access_entry": {
+        "addAccessRule": ("accessScope", "ruleKind", "ruleMode", "ruleMinutes", "rulePattern")
+    },
+    "remove_access_entry": {"removeAccessRule": ("accessScope", "ruleKey")},
+}
 
 
 def _int(value: Any, name: str, lo: int, hi: int) -> int:
@@ -179,4 +198,10 @@ async def run_action(client: ParentApiClient, name: str, fields: dict[str, Any])
         raise ValueError("name must be an action name made of letters only.")
     if not isinstance(fields, dict):
         raise ValueError("fields must be an object of field names and values.")
+    try:
+        if not all(isinstance(key, str) for key in fields):
+            raise TypeError
+        json.dumps(fields, allow_nan=False)
+    except (TypeError, ValueError):
+        raise ValueError("fields must be plain JSON: text keys, and values JSON can carry.") from None
     return await _post(client, name, fields)

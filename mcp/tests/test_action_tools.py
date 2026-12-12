@@ -301,3 +301,14 @@ async def test_a_403_surfaces_as_api_error(make_client):
     with pytest.raises(ApiError) as caught:
         await tools.block_now(make_client(handler), "ana", 3, "forever")
     assert (caught.value.status, caught.value.code) == (403, "forbidden")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"userId": object()}, {"userId": {1, 2}}, {1: "ana"}, {"a": float("nan")}],
+)
+async def test_run_action_refuses_fields_json_cannot_carry(make_client, fields):
+    handler, seen = fake_api()
+    with pytest.raises(ValueError):
+        await tools.run_action(make_client(handler), "grantMinutes", fields)
+    assert seen == []

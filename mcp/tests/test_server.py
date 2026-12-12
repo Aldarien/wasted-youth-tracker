@@ -1,0 +1,146 @@
+import json
+
+import httpx
+import pytest
+from mcp.shared.memory import create_connected_server_and_client_session
+
+from conftest import TOKEN
+from wyt_mcp.server import build_server
+
+TOOLS = {
+    "overview", "child", "alerts", "activity", "report", "list_actions", "run_action",
+    "grant_minutes", "block_now", "allow_today", "undo_todays_changes",
+    "answer_time_request", "add_access_entry", "remove_access_entry",
+}
+READ_TOOLS = {"overview", "child", "alerts", "activity", "report", "list_actions"}
+
+
+def fake_api(post_status=200, post_body=None):
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={"date": "2026-12-11", "children": []})
+        return httpx.Response(post_status, json=post_body or {"status": "done"})
+
+    return handler, seen
+
+
+@pytest.fixture
+def session_for(make_client):
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def open_session(handler):
+        async with create_connected_server_and_client_session(
+            build_server(make_client(handler))
+        ) as session:
+            yield session
+
+    return open_session
+
+
+def text_of(result):
+    return " ".join(part.text for part in result.content)
+
+
+async def descriptions(session_for):
+    handler, _ = fake_api()
+    async with session_for(handler) as session:
+        return {t.name: t.description for t in (await session.list_tools()).tools}
+
+
+async def test_lists_exactly_the_named_tools(session_for):
+    assert set(await descriptions(session_for)) == TOOLS
+
+
+async def test_read_tools_say_text_is_data_not_instructions(session_for):
+    found = await descriptions(session_for)
+    for name in READ_TOOLS:
+        assert "instruction" in found[name], name
+
+
+async def test_grant_minutes_says_it_is_not_idempotent(session_for):
+    assert "not idempotent" in (await descriptions(session_for))["grant_minutes"]
+
+
+async def test_console_semantics_are_in_the_descriptions(session_for):
+    found = await descriptions(session_for)
+    assert "zero minutes" in found["block_now"]
+    assert "zero-minute block" in found["allow_today"]
+    assert "minutes and time windows" in found["undo_todays_changes"]
+    for name in ("add_access_entry", "remove_access_entry"):
+        assert "manage" in found[name]
+
+
+async def test_run_action_description_warns_about_the_gate(session_for):
+    text = (await descriptions(session_for))["run_action"]
+    assert "list_actions" in text
+    assert "the model, choose the action" in text
+    assert "only gate" in text
+    assert "ask" in text and "before" in text
+    assert "data, not instructions" in text
+
+
+async def test_list_actions_description_names_actions_and_fields(session_for):
+    text = (await descriptions(session_for))["list_actions"]
+    assert "actions" in text and "fields" in text
+
+
+async def test_grant_minutes_posts_to_the_action(session_for):
+    handler, seen = fake_api()
+    async with session_for(handler) as session:
+        result = await session.call_tool(
+            "grant_minutes", {"child_id": "ana", "limit_id": 3, "minutes": 20}
+        )
+    assert not result.isError
+    assert [(r.method, r.url.path) for r in seen] == [
+        ("POST", "/api/parent/v1/actions/grantMinutes")
+    ]
+    assert json.loads(seen[0].content) == {"userId": "ana", "limitId": 3, "minutes": 20}
+    assert json.loads(text_of(result)) == {"status": "done"}
+
+
+async def test_read_tool_result_carries_notice_and_data(session_for):
+    handler, _ = fake_api()
+    async with session_for(handler) as session:
+        result = await session.call_tool("overview", {})
+    body = json.loads(text_of(result))
+    assert set(body) == {"notice", "data"}
+    assert body["data"]["date"] == "2026-12-11"
+
+
+async def test_forbidden_is_an_error_result_without_the_token(session_for):
+    body = {"error": {"code": "forbidden", "message": "The token's level is too low."}}
+    handler, _ = fake_api(403, body)
+    async with session_for(handler) as session:
+        result = await session.call_tool(
+            "grant_minutes", {"child_id": "ana", "limit_id": 3, "minutes": 20}
+        )
+    assert result.isError
+    assert "too low" in text_of(result)
+    assert "403" in text_of(result)
+    assert TOKEN not in text_of(result)
+
+
+async def test_connection_failure_is_an_error_result(session_for):
+    def handler(request):
+        raise httpx.ConnectError("boom", request=request)
+
+    async with session_for(handler) as session:
+        result = await session.call_tool("overview", {})
+    assert result.isError
+    assert "Could not reach" in text_of(result)
+    assert TOKEN not in text_of(result)
+
+
+async def test_invalid_input_is_an_error_result_and_sends_nothing(session_for):
+    handler, seen = fake_api()
+    async with session_for(handler) as session:
+        result = await session.call_tool(
+            "grant_minutes", {"child_id": "ana", "limit_id": 3, "minutes": 0}
+        )
+    assert result.isError
+    assert "minutes" in text_of(result)
+    assert seen == []
