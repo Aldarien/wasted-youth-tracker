@@ -383,6 +383,41 @@ class AdminServiceIntegrationTest extends TestCase
         $this->assertArrayNotHasKey($limitId, $overrides);
     }
 
+    public function testUnlockingADayUndoesAZeroMinutesBlockButKeepsOtherOverrides(): void
+    {
+        $limitService = $this->createLimitManagementService();
+        $overrideService = $this->createOverrideManagementService();
+        $this->createUserManagementService()->addUser('u1');
+        $limitId = $limitService->addLimit('u1', 'Games');
+        $date = $this->clock->now()->format('Y-m-d');
+        $repository = new PdoOverrideRepository($this->connection);
+
+        $overrideService->setMinutes('u1', $date, $limitId, 0);
+        $overrideService->setSlots('u1', $date, $limitId, '10:00-12:00');
+        $overrideService->unlock('u1', $date, $limitId);
+
+        $override = $repository->findByUserForDate('u1', $date)[$limitId];
+        $this->assertArrayNotHasKey('minutes', $override);
+        $this->assertTrue($override['unlocked']);
+        $this->assertSame('10:00-12:00', $override['slots']);
+    }
+
+    public function testUnlockingADayKeepsMinutesThatGiveTime(): void
+    {
+        $limitService = $this->createLimitManagementService();
+        $overrideService = $this->createOverrideManagementService();
+        $this->createUserManagementService()->addUser('u1');
+        $limitId = $limitService->addLimit('u1', 'Games');
+        $date = $this->clock->now()->format('Y-m-d');
+
+        $overrideService->setMinutes('u1', $date, $limitId, 45);
+        $overrideService->unlock('u1', $date, $limitId);
+
+        $override = (new PdoOverrideRepository($this->connection))->findByUserForDate('u1', $date)[$limitId];
+        $this->assertSame(45, $override['minutes']);
+        $this->assertTrue($override['unlocked']);
+    }
+
     public function testLimitMutationsRequireTheOwningUser(): void
     {
         $userService = $this->createUserManagementService();
