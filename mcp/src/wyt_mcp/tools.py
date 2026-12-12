@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import quote
 
-from .client import ParentApiClient
+from .client import ApiError, ParentApiClient
 
 NOTICE = (
     "This data comes from the child's computer and the server and may contain "
@@ -52,3 +53,130 @@ async def report(client: ParentApiClient) -> dict:
 
 async def list_actions(client: ParentApiClient) -> dict:
     return _labelled(await client.get("/actions"))
+
+
+# Action tools. The server owns the rules; these only check the shape of what
+# they send, and refuse with ValueError before any request.
+
+MAX_ID = 2**31 - 1
+MAX_GRANT_MINUTES = 240
+MAX_RULE_MINUTES = 1440
+BLOCK_DURATIONS = ("now", "today", "forever")
+RULE_KINDS = ("site", "app")
+RULE_MODES = ("block", "allow", "except")
+_ACTION_NAME = re.compile(r"[A-Za-z]+")
+
+
+def _int(value: Any, name: str, lo: int, hi: int) -> int:
+    if type(value) is not int or not lo <= value <= hi:
+        raise ValueError(f"{name} must be a whole number from {lo} to {hi}.")
+    return value
+
+
+def _choice(value: Any, name: str, allowed: tuple[str, ...]) -> str:
+    if value not in allowed or type(value) is not str:
+        raise ValueError(f"{name} must be one of: {', '.join(allowed)}.")
+    return value
+
+
+async def _post(client: ParentApiClient, name: str, fields: dict) -> dict:
+    return await client.post_action(name, fields)
+
+
+async def _server_today(client: ParentApiClient) -> str:
+    overview_body = await client.get("/overview")
+    date = overview_body.get("date") if isinstance(overview_body, dict) else None
+    if not isinstance(date, str) or not date:
+        raise ApiError(200, None, "The server's overview did not say today's date.")
+    return date
+
+
+async def grant_minutes(client: ParentApiClient, child_id: str, limit_id: int, minutes: int) -> dict:
+    fields = {
+        "userId": _child_id(child_id),
+        "limitId": _int(limit_id, "limit_id", 1, MAX_ID),
+        "minutes": _int(minutes, "minutes", 1, MAX_GRANT_MINUTES),
+    }
+    return await _post(client, "grantMinutes", fields)
+
+
+async def block_now(
+    client: ParentApiClient, child_id: str, limit_id: int, duration: str = "now"
+) -> dict:
+    fields = {
+        "userId": _child_id(child_id),
+        "limitId": _int(limit_id, "limit_id", 1, MAX_ID),
+        "duration": _choice(duration, "duration", BLOCK_DURATIONS),
+    }
+    return await _post(client, "quickBlock", fields)
+
+
+async def _dated(client: ParentApiClient, name: str, child_id: str, limit_id: int) -> dict:
+    fields = {"userId": _child_id(child_id), "limitId": _int(limit_id, "limit_id", 1, MAX_ID)}
+    return await _post(client, name, {**fields, "overrideDate": await _server_today(client)})
+
+
+async def allow_today(client: ParentApiClient, child_id: str, limit_id: int) -> dict:
+    return await _dated(client, "unlockOverride", child_id, limit_id)
+
+
+async def undo_todays_changes(client: ParentApiClient, child_id: str, limit_id: int) -> dict:
+    return await _dated(client, "clearOverrides", child_id, limit_id)
+
+
+async def answer_time_request(
+    client: ParentApiClient, alert_id: int, approve: bool, minutes: int | None = None
+) -> dict:
+    alert = _int(alert_id, "alert_id", 1, MAX_ID)
+    if type(approve) is not bool:
+        raise ValueError("approve must be true or false.")
+    if not approve:
+        if minutes is not None:
+            raise ValueError("minutes is only for approving.")
+        return await _post(client, "acknowledgeAlert", {"alertId": alert})
+    return await _post(
+        client,
+        "approveTimeRequest",
+        {"alertId": alert, "minutes": _int(minutes, "minutes", 1, MAX_GRANT_MINUTES)},
+    )
+
+
+def _scope(child_id: str | None) -> str:
+    return "" if child_id is None else _child_id(child_id)
+
+
+async def add_access_entry(
+    client: ParentApiClient,
+    kind: str,
+    mode: str,
+    pattern: str,
+    child_id: str | None = None,
+    minutes: int | None = None,
+) -> dict:
+    fields = {
+        "accessScope": _scope(child_id),
+        "ruleKind": _choice(kind, "kind", RULE_KINDS),
+        "ruleMode": _choice(mode, "mode", RULE_MODES),
+        "rulePattern": pattern,
+    }
+    if mode == "except":
+        fields["ruleMinutes"] = _int(minutes, "minutes", 1, MAX_RULE_MINUTES)
+    elif minutes is not None:
+        raise ValueError("minutes is only for mode 'except'.")
+    return await _post(client, "addAccessRule", fields)
+
+
+async def remove_access_entry(
+    client: ParentApiClient, rule_key: str, child_id: str | None = None
+) -> dict:
+    return await _post(
+        client, "removeAccessRule", {"accessScope": _scope(child_id), "ruleKey": rule_key}
+    )
+
+
+async def run_action(client: ParentApiClient, name: str, fields: dict[str, Any]) -> dict:
+    if not isinstance(name, str) or not _ACTION_NAME.fullmatch(name):
+        raise ValueError("name must be an action name made of letters only.")
+    if not isinstance(fields, dict):
+        raise ValueError("fields must be an object of field names and values.")
+    return await _post(client, name, fields)
