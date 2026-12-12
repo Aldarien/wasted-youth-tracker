@@ -9,6 +9,7 @@ enum FieldType: string
 {
     case String = 'string';
     case Int = 'int';
+    case OptionalString = 'optionalString';
     case OptionalInt = 'optionalInt';
     case Date = 'date';
     case Bool = 'bool';
@@ -16,15 +17,19 @@ enum FieldType: string
     public function isRequired(): bool
     {
         return match ($this) {
-            self::OptionalInt, self::Bool => false,
+            self::OptionalString, self::OptionalInt, self::Bool => false,
             default => true,
         };
     }
 
-    /** The type a client sees: an optional int is an int that is not required. */
+    /** The type a client sees: an optional value is of its plain type and not required. */
     public function label(): string
     {
-        return $this === self::OptionalInt ? 'int' : $this->value;
+        return match ($this) {
+            self::OptionalInt => 'int',
+            self::OptionalString => 'string',
+            default => $this->value,
+        };
     }
 
     /**
@@ -35,6 +40,7 @@ enum FieldType: string
         return match ($this) {
             self::String => $this->string($field, $value),
             self::Int => $this->int($field, $value),
+            self::OptionalString => $value === null || (is_string($value) && trim($value) === '') ? null : $this->string($field, $value),
             self::OptionalInt => $value === null || $value === '' ? null : $this->int($field, $value),
             self::Date => $this->date($field, $value),
             self::Bool => $value === null ? false : $this->bool($field, $value),

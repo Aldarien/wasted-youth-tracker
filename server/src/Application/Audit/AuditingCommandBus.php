@@ -37,6 +37,11 @@ final class AuditingCommandBus extends CommandBus
         $this->inner->register($commandClass, $handler);
     }
 
+    public function hasHandler(string $commandClass): bool
+    {
+        return $this->inner->hasHandler($commandClass);
+    }
+
     public function dispatch(Command $command): void
     {
         $this->inner->dispatch($command);

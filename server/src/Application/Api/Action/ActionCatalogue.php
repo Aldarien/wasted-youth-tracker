@@ -4,31 +4,60 @@ namespace Zieren\WYT\Application\Api\Action;
 
 use DateTimeImmutable;
 use Zieren\WYT\Application\Command\AcknowledgeAlertCommand;
+use Zieren\WYT\Application\Command\AddAccessRuleCommand;
+use Zieren\WYT\Application\Command\AddClassCommand;
+use Zieren\WYT\Application\Command\AddClassificationCommand;
 use Zieren\WYT\Application\Command\AddLimitCommand;
+use Zieren\WYT\Application\Command\AddMappingCommand;
+use Zieren\WYT\Application\Command\AddSiteRuleCommand;
 use Zieren\WYT\Application\Command\AddUserCommand;
+use Zieren\WYT\Application\Command\ApproveClientUpdateCommand;
 use Zieren\WYT\Application\Command\ApproveTimeRequestCommand;
+use Zieren\WYT\Application\Command\AssignDeviceAccountCommand;
+use Zieren\WYT\Application\Command\BlockTitleCommand;
+use Zieren\WYT\Application\Command\ChangeClassificationCommand;
 use Zieren\WYT\Application\Command\ClearGlobalConfigCommand;
 use Zieren\WYT\Application\Command\ClearLimitConfigCommand;
 use Zieren\WYT\Application\Command\ClearOverridesCommand;
 use Zieren\WYT\Application\Command\ClearUserConfigCommand;
 use Zieren\WYT\Application\Command\Command;
+use Zieren\WYT\Application\Command\CreateRuleFromSuggestionCommand;
+use Zieren\WYT\Application\Command\CreateRuleFromTitleCommand;
 use Zieren\WYT\Application\Command\DismissClientErrorCommand;
+use Zieren\WYT\Application\Command\MarkDeviceAccountUntrackedCommand;
+use Zieren\WYT\Application\Command\PruneCommand;
 use Zieren\WYT\Application\Command\QuickBlockCommand;
+use Zieren\WYT\Application\Command\ReclassifyCommand;
+use Zieren\WYT\Application\Command\RemoveAccessRuleCommand;
+use Zieren\WYT\Application\Command\RemoveClassCommand;
+use Zieren\WYT\Application\Command\RemoveClassificationCommand;
 use Zieren\WYT\Application\Command\RemoveLimitCommand;
+use Zieren\WYT\Application\Command\RemoveMappingCommand;
 use Zieren\WYT\Application\Command\RemoveUserCommand;
+use Zieren\WYT\Application\Command\RenameClassCommand;
 use Zieren\WYT\Application\Command\RenameLimitCommand;
 use Zieren\WYT\Application\Command\RenameUserCommand;
+use Zieren\WYT\Application\Command\RevokeDeviceCommand;
+use Zieren\WYT\Application\Command\SetActivityMinutesCommand;
 use Zieren\WYT\Application\Command\SetAlertRulesCommand;
 use Zieren\WYT\Application\Command\SetGlobalConfigCommand;
 use Zieren\WYT\Application\Command\SetLimitConfigCommand;
 use Zieren\WYT\Application\Command\SetOverrideMinutesCommand;
 use Zieren\WYT\Application\Command\SetOverrideSlotsCommand;
+use Zieren\WYT\Application\Command\SetRetentionCommand;
 use Zieren\WYT\Application\Command\SetUserConfigCommand;
+use Zieren\WYT\Application\Command\UnassignDeviceAccountCommand;
 use Zieren\WYT\Application\Command\UnlockOverrideCommand;
+use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Application\ValueObject\BudgetName;
+use Zieren\WYT\Application\ValueObject\ClassName;
 use Zieren\WYT\Application\ValueObject\Minutes;
+use Zieren\WYT\Application\ValueObject\SiteName;
 use Zieren\WYT\Application\ValueObject\SlotExpression;
+use Zieren\WYT\Application\ValueObject\WindowTitlePattern;
+use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Security\TokenLevel;
+use Zieren\WYT\Infrastructure\Clock\SystemClock;
 
 /** Every write a parent can make, by the name of the console button that makes it. */
 final class ActionCatalogue
@@ -36,12 +65,16 @@ final class ActionCatalogue
     /** @var array<string, ActionDefinition> */
     private array $actions = [];
 
-    public function __construct()
+    public function __construct(private readonly Clock $clock = new SystemClock())
     {
         $this->registerAlerts();
         $this->registerChildrenAndLimits();
         $this->registerOverrides();
         $this->registerSettings();
+        $this->registerClasses();
+        $this->registerActivities();
+        $this->registerAccessRules();
+        $this->registerDevices();
     }
 
     public function find(string $name): ?ActionDefinition
@@ -194,7 +227,7 @@ final class ActionCatalogue
                 }
                 return new QuickBlockCommand($in['userId'], $in['limitId'], $in['duration']);
             },
-            static fn (array $in, DateTimeImmutable $now): TokenLevel => $in['duration'] === 'forever' ? TokenLevel::Manage : TokenLevel::Daily
+            static fn (array $in): TokenLevel => $in['duration'] === 'forever' ? TokenLevel::Manage : TokenLevel::Daily
         ));
     }
 
@@ -242,6 +275,183 @@ final class ActionCatalogue
             TokenLevel::Manage,
             [$key],
             static fn (array $in) => new ClearGlobalConfigCommand($in['configKey'])
+        ));
+    }
+
+    /** Classes of activity, and the rules that put a window or a site in one. */
+    private function registerClasses(): void
+    {
+        $classId = new Field('classId', FieldType::Int);
+        $className = new Field('className', FieldType::String);
+        $classificationId = new Field('classificationId', FieldType::Int);
+        $priority = new Field('priority', FieldType::Int);
+        $limitId = new Field('limitId', FieldType::OptionalInt);
+        $manage = TokenLevel::Manage;
+
+        $this->add(new ActionDefinition('addClass', $manage, [$className], static fn (array $in) => new AddClassCommand(new ClassName($in['className']))));
+        $this->add(new ActionDefinition(
+            'renameClass',
+            $manage,
+            [$classId, $className],
+            static fn (array $in) => new RenameClassCommand($in['classId'], new ClassName($in['className']))
+        ));
+        $this->add(new ActionDefinition('removeClass', $manage, [$classId], static fn (array $in) => new RemoveClassCommand($in['classId'])));
+        $this->add(new ActionDefinition(
+            'reclassify',
+            $manage,
+            [new Field('reclassifyFrom', FieldType::Date)],
+            static fn (array $in) => new ReclassifyCommand($in['reclassifyFrom'])
+        ));
+        $this->add(new ActionDefinition(
+            'addClassification',
+            $manage,
+            [$classId, $priority, new Field('regex', FieldType::String)],
+            static fn (array $in) => new AddClassificationCommand($in['classId'], $in['priority'], new WindowTitlePattern($in['regex']))
+        ));
+        $this->add(new ActionDefinition(
+            'addSiteRule',
+            $manage,
+            [$classId, new Field('site', FieldType::String)],
+            static fn (array $in) => new AddSiteRuleCommand($in['classId'], new SiteName($in['site']))
+        ));
+        $this->add(new ActionDefinition(
+            'changeClassification',
+            $manage,
+            [$classificationId, new Field('regex', FieldType::String), $priority],
+            static fn (array $in) => new ChangeClassificationCommand($in['classificationId'], new WindowTitlePattern($in['regex']), $in['priority'])
+        ));
+        $this->add(new ActionDefinition(
+            'removeClassification',
+            $manage,
+            [$classificationId],
+            static fn (array $in) => new RemoveClassificationCommand($in['classificationId'])
+        ));
+        $this->add(new ActionDefinition(
+            'addRuleFromTitle',
+            $manage,
+            [$className, $priority, new Field('title', FieldType::String), $limitId],
+            static fn (array $in) => new CreateRuleFromTitleCommand(
+                (new ClassName($in['className']))->value,
+                $in['priority'],
+                $in['title'],
+                $in['limitId']
+            )
+        ));
+        $this->add(new ActionDefinition(
+            'addRuleFromSuggestion',
+            $manage,
+            [$className, $priority, new Field('pattern', FieldType::String), $limitId],
+            static fn (array $in) => new CreateRuleFromSuggestionCommand(
+                new ClassName($in['className']),
+                $in['priority'],
+                new WindowTitlePattern($in['pattern']),
+                $in['limitId']
+            )
+        ));
+        $this->add(new ActionDefinition(
+            'blockTitle',
+            $manage,
+            [new Field('userId', FieldType::String), new Field('title', FieldType::String)],
+            static fn (array $in) => new BlockTitleCommand($in['userId'], $in['title'])
+        ));
+    }
+
+    /** What each class counts against, and its own daily minutes. */
+    private function registerActivities(): void
+    {
+        $classId = new Field('classId', FieldType::Int);
+        $limitId = new Field('limitId', FieldType::Int);
+
+        $this->add(new ActionDefinition(
+            'setActivityMinutes',
+            TokenLevel::Manage,
+            [new Field('userId', FieldType::String), $classId, new Field('minutes', FieldType::OptionalInt)],
+            static fn (array $in) => new SetActivityMinutesCommand(
+                $in['userId'],
+                $in['classId'],
+                $in['minutes'] === null ? null : new Minutes($in['minutes'])
+            )
+        ));
+        $this->add(new ActionDefinition(
+            'addMapping',
+            TokenLevel::Manage,
+            [$classId, $limitId],
+            static fn (array $in) => new AddMappingCommand($in['classId'], $in['limitId'])
+        ));
+        $this->add(new ActionDefinition(
+            'removeMapping',
+            TokenLevel::Manage,
+            [$classId, $limitId],
+            static fn (array $in) => new RemoveMappingCommand($in['classId'], $in['limitId'])
+        ));
+    }
+
+    /** The block and allow lists of everyone (blank scope) or of one child. */
+    private function registerAccessRules(): void
+    {
+        $scope = new Field('accessScope', FieldType::OptionalString);
+        $clock = $this->clock;
+
+        $this->add(new ActionDefinition(
+            'addAccessRule',
+            TokenLevel::Manage,
+            [
+                $scope,
+                new Field('ruleKind', FieldType::String),
+                new Field('ruleMode', FieldType::String),
+                new Field('ruleMinutes', FieldType::OptionalInt),
+                new Field('rulePattern', FieldType::String),
+            ],
+            static function (array $in) use ($clock): Command {
+                $until = null;
+                if ($in['ruleMode'] === AccessRule::MODE_EXCEPT) {
+                    $minutes = $in['ruleMinutes'];
+                    if ($minutes === null || $minutes < 1 || $minutes > AccessRule::MAX_EXCEPTION_MINUTES) {
+                        throw new \InvalidArgumentException('Choose for how long, between 1 minute and 24 hours.');
+                    }
+                    $until = $clock->now()->getTimestamp() + $minutes * 60;
+                }
+                return new AddAccessRuleCommand(
+                    $in['accessScope'],
+                    new AccessRule($in['ruleKind'], $in['ruleMode'], $in['rulePattern'], $until)
+                );
+            }
+        ));
+        $this->add(new ActionDefinition(
+            'removeAccessRule',
+            TokenLevel::Manage,
+            [$scope, new Field('ruleKey', FieldType::String)],
+            static fn (array $in) => new RemoveAccessRuleCommand($in['accessScope'], $in['ruleKey'])
+        ));
+    }
+
+    /** Devices, their accounts, and the history kept: never by a token, except a client update. */
+    private function registerDevices(): void
+    {
+        $device = new Field('deviceId', FieldType::Int);
+        $account = new Field('accountId', FieldType::Int);
+
+        $this->add(new ActionDefinition('approveUpdate', TokenLevel::Manage, [$device], static fn (array $in) => new ApproveClientUpdateCommand($in['deviceId'])));
+        $this->add(new ActionDefinition('revokeDevice', null, [$device], static fn (array $in) => new RevokeDeviceCommand($in['deviceId'])));
+        $this->add(new ActionDefinition(
+            'assignAccount',
+            null,
+            [$account, new Field('userId', FieldType::String)],
+            static fn (array $in) => new AssignDeviceAccountCommand($in['accountId'], $in['userId'])
+        ));
+        $this->add(new ActionDefinition('untrackAccount', null, [$account], static fn (array $in) => new MarkDeviceAccountUntrackedCommand($in['accountId'])));
+        $this->add(new ActionDefinition('unassignAccount', null, [$account], static fn (array $in) => new UnassignDeviceAccountCommand($in['accountId'])));
+        $this->add(new ActionDefinition(
+            'setRetention',
+            null,
+            [new Field('retentionDays', FieldType::OptionalInt)],
+            static fn (array $in) => new SetRetentionCommand($in['retentionDays'])
+        ));
+        $this->add(new ActionDefinition(
+            'prune',
+            null,
+            [new Field('datePrune', FieldType::Date)],
+            static fn (array $in) => new PruneCommand($in['datePrune'])
         ));
     }
 

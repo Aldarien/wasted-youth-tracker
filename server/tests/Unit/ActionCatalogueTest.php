@@ -12,6 +12,9 @@ use Zieren\WYT\Application\Api\Action\Field;
 use Zieren\WYT\Application\Api\Action\FieldType;
 use Zieren\WYT\Application\Api\Action\UnknownAction;
 use Zieren\WYT\Application\Command\AcknowledgeAlertCommand;
+use Zieren\WYT\Application\Command\AddAccessRuleCommand;
+use Zieren\WYT\Application\Command\RemoveAccessRuleCommand;
+use Zieren\WYT\Infrastructure\Clock\FrozenClock;
 use Zieren\WYT\Application\Command\QuickBlockCommand;
 use Zieren\WYT\Application\Command\SetAlertRulesCommand;
 use Zieren\WYT\Application\Command\UnlockOverrideCommand;
@@ -213,7 +216,6 @@ final class ActionCatalogueTest extends TestCase
         $today = $definition->parse(['day' => '2026-12-12']);
         $other = $definition->parse(['day' => '2026-12-11']);
 
-        $this->assertTrue($definition->levelDependsOnInput());
         $this->assertTrue(Caller::token(TokenLevel::Daily)->mayRun($definition, $today, $now));
         $this->assertFalse(Caller::token(TokenLevel::Daily)->mayRun($definition, $other, $now));
         $this->assertTrue(Caller::token(TokenLevel::Manage)->mayRun($definition, $other, $now));
@@ -242,7 +244,75 @@ final class ActionCatalogueTest extends TestCase
             'setGlobalConfig' => ['setGlobalConfig', $manage],
             'clearGlobalConfig' => ['clearGlobalConfig', $manage],
             'saveAlertRules' => ['saveAlertRules', $manage],
+            'addClass' => ['addClass', $manage],
+            'renameClass' => ['renameClass', $manage],
+            'removeClass' => ['removeClass', $manage],
+            'reclassify' => ['reclassify', $manage],
+            'addClassification' => ['addClassification', $manage],
+            'addSiteRule' => ['addSiteRule', $manage],
+            'changeClassification' => ['changeClassification', $manage],
+            'removeClassification' => ['removeClassification', $manage],
+            'setActivityMinutes' => ['setActivityMinutes', $manage],
+            'addMapping' => ['addMapping', $manage],
+            'removeMapping' => ['removeMapping', $manage],
+            'addRuleFromTitle' => ['addRuleFromTitle', $manage],
+            'addRuleFromSuggestion' => ['addRuleFromSuggestion', $manage],
+            'blockTitle' => ['blockTitle', $manage],
+            'approveUpdate' => ['approveUpdate', $manage],
+            'revokeDevice' => ['revokeDevice', null],
+            'assignAccount' => ['assignAccount', null],
+            'untrackAccount' => ['untrackAccount', null],
+            'unassignAccount' => ['unassignAccount', null],
+            'setRetention' => ['setRetention', null],
+            'prune' => ['prune', null],
+            'addAccessRule' => ['addAccessRule', $manage],
+            'removeAccessRule' => ['removeAccessRule', $manage],
         ];
+    }
+
+    /** grantMinutes joins in task 5. */
+    public function testTheCatalogueHoldsExactlyTheConsolesActions(): void
+    {
+        $expected = [
+            'dismissClientError', 'acknowledgeAlert', 'acknowledgeAllAlerts', 'approveTimeRequest', 'saveAlertRules',
+            'addUser', 'renameUser', 'removeUser', 'addLimit', 'renameLimit', 'removeLimit',
+            'setLimitConfig', 'clearLimitConfig', 'setOverrideMinutes', 'setOverrideSlots', 'unlockOverride',
+            'clearOverrides', 'quickBlock', 'setUserConfig', 'clearUserConfig', 'setGlobalConfig', 'clearGlobalConfig',
+            'addClass', 'renameClass', 'removeClass', 'reclassify', 'addClassification', 'addSiteRule',
+            'changeClassification', 'removeClassification', 'setActivityMinutes', 'addMapping', 'removeMapping',
+            'addRuleFromTitle', 'addRuleFromSuggestion', 'blockTitle', 'approveUpdate', 'revokeDevice',
+            'assignAccount', 'untrackAccount', 'unassignAccount', 'setRetention', 'prune', 'addAccessRule',
+            'removeAccessRule',
+        ];
+        $actual = array_keys((new ActionCatalogue())->all());
+        sort($expected);
+        sort($actual);
+
+        $this->assertSame($expected, $actual);
+    }
+
+    public function testAnExceptionRuleEndsAtTheInjectedClocksNowPlusItsMinutes(): void
+    {
+        $clock = new FrozenClock(new DateTimeImmutable('2026-12-12 12:00:00'));
+        $command = (new ActionCatalogue($clock))->build('addAccessRule', [
+            'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'except', 'ruleMinutes' => '30', 'rulePattern' => 'youtube.com',
+        ]);
+
+        $this->assertInstanceOf(AddAccessRuleCommand::class, $command);
+        $this->assertSame($clock->now()->getTimestamp() + 1800, $command->rule->until);
+    }
+
+    public function testABlankScopeMeansEveryoneAndANonTextScopeIsRefused(): void
+    {
+        $catalogue = new ActionCatalogue();
+        $command = $catalogue->build('removeAccessRule', ['accessScope' => '  ', 'ruleKey' => 'block_site_ab12']);
+
+        $this->assertInstanceOf(RemoveAccessRuleCommand::class, $command);
+        $this->assertNull($command->userId);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Missing or invalid field: accessScope');
+        $catalogue->build('removeAccessRule', ['accessScope' => 5, 'ruleKey' => 'block_site_ab12']);
     }
 
     #[DataProvider('movedActions')]

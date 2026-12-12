@@ -905,6 +905,10 @@ return [
     \Zieren\WYT\Application\Api\ParentApi::class =>
         get(\Zieren\WYT\Application\Api\LocalParentApi::class),
 
+    \Zieren\WYT\Application\Api\Action\ActionCatalogue::class =>
+        create(\Zieren\WYT\Application\Api\Action\ActionCatalogue::class)
+            ->constructor(get(\Zieren\WYT\Domain\Clock::class)),
+
     \Zieren\WYT\Application\Command\FormCommandFactory::class =>
         create(\Zieren\WYT\Application\Command\FormCommandFactory::class)
             ->constructor(get(\Zieren\WYT\Application\Api\Action\ActionCatalogue::class)),

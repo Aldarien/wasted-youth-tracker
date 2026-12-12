@@ -18,6 +18,12 @@ class CommandBus
         $this->handlers[$commandClass] = $handler;
     }
 
+    /** @param class-string<Command> $commandClass */
+    public function hasHandler(string $commandClass): bool
+    {
+        return isset($this->handlers[$commandClass]);
+    }
+
     public function dispatch(Command $command): void
     {
         $commandClass = $command::class;

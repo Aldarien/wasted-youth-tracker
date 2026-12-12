@@ -39,12 +39,6 @@ final class ActionDefinition
         return $parsed;
     }
 
-    /** Whether the level needed is only known once the input is read. */
-    public function levelDependsOnInput(): bool
-    {
-        return $this->levelFor !== null;
-    }
-
     /** @param array<string, mixed> $parsed */
     public function levelFor(array $parsed, DateTimeImmutable $now): ?TokenLevel
     {
