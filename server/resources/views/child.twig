@@ -13,7 +13,6 @@
         {% include 'app-header.twig' with {title: child.id, subtitle: t('Time limits, rules and settings'), current: 'console'} %}
         <main id="main-content">
         {% include 'alerts-banner.twig' %}
-        {% set status = dashboard.children[child.id] %}
 
         <nav class="section-tabs" aria-label="{{ t('Sections of {name}', {name: child.id}) }}" role="tablist">
             <button class="section-tab" id="tab-now" type="button" role="tab" aria-controls="now" aria-selected="true" data-tab="now">{{ t('Right now') }}</button>

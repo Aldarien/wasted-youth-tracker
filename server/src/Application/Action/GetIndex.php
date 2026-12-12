@@ -32,7 +32,7 @@ class GetIndex
     }
 
     /**
-     * Everything the console pages show; the page of one child (GetChildAction) reuses it.
+     * Everything the console page shows.
      *
      * @return array<string, mixed>
      */

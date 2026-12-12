@@ -17,6 +17,13 @@ class ActivityHistoryService
     ) {
     }
 
+    /** "N min", or "less than 1 min", for a window of this many seconds. */
+    public static function durationLabel(int $seconds): string
+    {
+        $minutes = (int) round($seconds / 60);
+        return $minutes < 1 ? 'less than 1 min' : $minutes . ' min';
+    }
+
     /**
      * @return array{page: int, hasOlder: bool, days: array<string, list<array<string, mixed>>>}
      *     days is keyed by date (Y-m-d), newest first
@@ -38,12 +45,11 @@ class ActivityHistoryService
         $days = [];
         foreach (array_slice($rows, 0, self::PER_PAGE) as $row) {
             $start = $now->setTimestamp($row['from']);
-            $minutes = (int) round(($row['to'] - $row['from']) / 60);
             $days[$start->format('Y-m-d')][] = [
                 'from' => $row['from'],
                 'to' => $row['to'],
                 'time' => $start->format('H:i'),
-                'duration' => $minutes < 1 ? 'less than 1 min' : $minutes . ' min',
+                'duration' => self::durationLabel($row['to'] - $row['from']),
                 'class' => $row['class'],
                 'title' => $row['title'],
                 'site' => $row['hostname'],
