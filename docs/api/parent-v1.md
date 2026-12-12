@@ -334,7 +334,7 @@ settings.
 
 ## `GET /actions`
 
-The actions this token may run, in the order of the table below, each with its fields. An action the
+The actions this token may run, in a fixed order (the catalogue's, not sorted by name; do not rely on it), each with its fields. An action the
 token's level never allows is not listed (a `read` token gets an empty list), and neither is any
 action no token may run.
 
@@ -348,7 +348,10 @@ action no token may run.
 ```
 
 `level` is the least level that can run the action; some actions need more for some input (see the
-table). `type` is `string`, `int`, `date` (`YYYY-MM-DD`) or `bool`.
+table). `type` is `string`, `int`, `date` (`YYYY-MM-DD`) or `bool`. A field may also carry a
+`note` (a sentence) where `required` alone is not the whole rule: `ruleMinutes` of `addAccessRule`
+is `required: false` with the note "Required when ruleMode is except, 1 to 1440". Fields without a
+condition have no `note` key.
 
 ## `POST /actions/{name}`
 
@@ -398,7 +401,7 @@ the ones marked `never` cannot be run with a token at all.
 | `unlockOverride` | daily for today, else manage | `userId`, `overrideDate`, `limitId` |
 | `clearOverrides` | daily for today, else manage | `userId`, `overrideDate`, `limitId` |
 | `quickBlock` | daily for now and today, manage for forever | `userId`, `limitId`, `duration` |
-| `saveAlertRules` | manage | `limitReached` (optional bool), `offlineMinutes`, `unclassifiedMinutes` |
+| `saveAlertRules` | manage | `limitReached` (optional bool: a missing value means `false` and switches the alert for reached limits off, for a token as for the console), `offlineMinutes`, `unclassifiedMinutes` |
 | `addUser` | manage | `userId` |
 | `renameUser` | manage | `userId`, `newName` |
 | `addLimit` | manage | `userId`, `limitName` |
@@ -426,7 +429,7 @@ the ones marked `never` cannot be run with a token at all.
 | `setActivityMinutes` | manage | `userId`, `classId`, `minutes` (optional: empty removes it) |
 | `addMapping` | manage | `classId`, `limitId` |
 | `removeMapping` | manage | `classId`, `limitId` |
-| `addAccessRule` | manage | `accessScope` (optional: empty is everyone), `ruleKind`, `ruleMode`, `ruleMinutes` (optional), `rulePattern` |
+| `addAccessRule` | manage | `accessScope` (optional: empty is everyone), `ruleKind`, `ruleMode`, `ruleMinutes` (required when `ruleMode` is `except`, 1 to 1440), `rulePattern` |
 | `removeAccessRule` | manage | `accessScope` (optional), `ruleKey` |
 | `approveUpdate` | manage | `deviceId` |
 | `removeUser` | never | `userId` |
@@ -462,7 +465,9 @@ Rules a token meets:
   `minutes` is 1 to 240. `limitId` may be any limit of that child, otherwise `404`. The limit must
   have daily minutes (`400` otherwise, and nothing is changed). It unlocks the limit for today, adds
   the minutes to today's allowance (to what was already used when that is more), and when the limit
-  has time windows opens one from now for as long as the minutes need.
+  has time windows opens one from now for as long as the minutes need. After a **Block now** (which
+  sets the day's minutes to 0) a grant leaves the limit with the minutes already spent plus `minutes`;
+  it does not restore an unlimited limit.
 - **`approveTimeRequest`** follows the same rules, as it shares them: it also unlocks the limit and
   is refused (`400`) for a limit with no daily minutes; the alert then stays open.
 

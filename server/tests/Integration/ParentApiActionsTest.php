@@ -51,7 +51,30 @@ final class ParentApiActionsTest extends ParentApiTestCase
 
     public function testNoTokenIsUnauthorized(): void
     {
+        $request = new \Nyholm\Psr7\ServerRequest('POST', '/api/parent/v1/actions/acknowledgeAllAlerts', ['Content-Type' => 'application/json'], '{}');
+
+        $response = $this->app->handle($request);
+
+        $this->assertSame('unauthorized', $this->error($response, 401)['code']);
+    }
+
+    public function testAWrongTokenIsUnauthorized(): void
+    {
         $response = $this->apiPostRaw($this->app, '/actions/acknowledgeAllAlerts', 'wrong', '{}', 'application/json');
+
+        $this->assertSame('unauthorized', $this->error($response, 401)['code']);
+    }
+
+    public function testListingActionsWithoutATokenIsUnauthorized(): void
+    {
+        $response = $this->app->handle(new \Nyholm\Psr7\ServerRequest('GET', '/api/parent/v1/actions'));
+
+        $this->assertSame('unauthorized', $this->error($response, 401)['code']);
+    }
+
+    public function testListingActionsWithAWrongTokenIsUnauthorized(): void
+    {
+        $response = $this->apiGet($this->app, '/actions', 'wrong');
 
         $this->assertSame('unauthorized', $this->error($response, 401)['code']);
     }
@@ -243,6 +266,11 @@ final class ParentApiActionsTest extends ParentApiTestCase
             $byName['addLimit']
         );
         $this->assertArrayHasKey('grantMinutes', $byName);
+        $ruleMinutes = array_values(array_filter($byName['addAccessRule']['fields'], static fn (array $f): bool => $f['name'] === 'ruleMinutes'));
+        $this->assertSame(
+            [['name' => 'ruleMinutes', 'type' => 'int', 'required' => false, 'note' => 'Required when ruleMode is except, 1 to 1440']],
+            $ruleMinutes
+        );
         foreach (['removeUser', 'revokeDevice', 'assignAccount', 'untrackAccount', 'unassignAccount', 'setRetention', 'prune'] as $never) {
             $this->assertArrayNotHasKey($never, $byName);
         }

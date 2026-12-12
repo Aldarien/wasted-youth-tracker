@@ -407,7 +407,7 @@ final class ActionCatalogue
                 $scope,
                 new Field('ruleKind', FieldType::String),
                 new Field('ruleMode', FieldType::String),
-                new Field('ruleMinutes', FieldType::OptionalInt),
+                new Field('ruleMinutes', FieldType::OptionalInt, 'Required when ruleMode is except, 1 to 1440'),
                 new Field('rulePattern', FieldType::String),
             ],
             static function (array $in) use ($clock): Command {

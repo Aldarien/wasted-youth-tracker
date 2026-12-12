@@ -32,8 +32,36 @@ final class ParentApiDocsTest extends TestCase
             foreach ($action->fields as $field) {
                 $this->assertStringContainsString('`' . $field->name . '`', $cells[2], "$name field {$field->name}");
             }
-            $listed = preg_match_all('/`([A-Za-z]+)`/', $cells[2], $found);
+            $withoutNotes = preg_replace('/\([^)]*\)/', '', $cells[2]);
+            $listed = preg_match_all('/`([A-Za-z]+)`/', (string) $withoutNotes, $found);
             $this->assertSame(count($action->fields), $listed, "$name lists exactly its fields");
+        }
+    }
+
+    public function testTheOptionalMarkerAndNotesMatchTheCatalogue(): void
+    {
+        $lines = self::document();
+        foreach ((new ActionCatalogue())->all() as $name => $action) {
+            $rows = array_values(array_filter($lines, static fn (string $line): bool => str_starts_with($line, "| `$name` |")));
+            $cells = array_map('trim', explode('|', trim($rows[0], '| ')));
+            foreach ($action->fields as $field) {
+                $described = $field->describe();
+                $remark = preg_match('/`' . $field->name . '`( \(([^)]*)\))?/', $cells[2], $found) === 1 ? ($found[2] ?? '') : null;
+                $this->assertNotNull($remark, "$name field {$field->name} is listed");
+                if (isset($described['note'])) {
+                    $this->assertSame(
+                        lcfirst($described['note']),
+                        str_replace('`', '', $remark),
+                        "$name field {$field->name} carries its note"
+                    );
+                    continue;
+                }
+                $this->assertSame(
+                    !$described['required'],
+                    str_starts_with($remark, 'optional'),
+                    "$name field {$field->name} is marked optional exactly when the catalogue says so"
+                );
+            }
         }
     }
 }

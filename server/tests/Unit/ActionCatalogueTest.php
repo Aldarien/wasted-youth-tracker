@@ -181,6 +181,30 @@ final class ActionCatalogueTest extends TestCase
         );
     }
 
+    public function testAFieldWithANoteListsIt(): void
+    {
+        $field = new Field('m', FieldType::OptionalInt, 'Required when x is y.');
+
+        $this->assertSame(
+            ['name' => 'm', 'type' => 'int', 'required' => false, 'note' => 'Required when x is y.'],
+            $field->describe()
+        );
+    }
+
+    public function testOnlyTheMinutesOfAnExceptionCarryANote(): void
+    {
+        $notes = [];
+        foreach ((new ActionCatalogue())->all() as $name => $action) {
+            foreach ($action->fields as $field) {
+                if (array_key_exists('note', $field->describe())) {
+                    $notes["$name.{$field->name}"] = $field->describe()['note'];
+                }
+            }
+        }
+
+        $this->assertSame(['addAccessRule.ruleMinutes' => 'Required when ruleMode is except, 1 to 1440'], $notes);
+    }
+
     public function testCallerLevels(): void
     {
         $now = new DateTimeImmutable('2026-12-12 12:00');

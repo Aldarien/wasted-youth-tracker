@@ -51,7 +51,7 @@ final class ActionDefinition
         return ($this->build)($parsed);
     }
 
-    /** @return array{name: string, level: ?string, fields: list<array{name: string, type: string, required: bool}>} */
+    /** @return array{name: string, level: ?string, fields: list<array{name: string, type: string, required: bool, note?: string}>} */
     public function describe(): array
     {
         return [
