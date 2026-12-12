@@ -3,7 +3,7 @@
 namespace Zieren\WYT\Application\Api\Action;
 
 /** The caller's level is too low for the action, or the action is never run by a token. */
-final class ActionForbidden extends \RuntimeException
+class ActionForbidden extends \RuntimeException
 {
     public function __construct(public readonly string $action)
     {

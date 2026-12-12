@@ -41,6 +41,27 @@ abstract class ParentApiTestCase extends WebTestCase
         return $app->handle($request->withQueryParams($query));
     }
 
+    /**
+     * A POST the way a client sends it: the JSON text as body. The body parsing middleware reads it,
+     * the test does not parse it for the app. An empty array is sent as the empty object {}.
+     *
+     * @param array<array-key, mixed> $body
+     */
+    protected function apiPost(App $app, string $path, string $secret, array $body): ResponseInterface
+    {
+        return $this->apiPostRaw($app, $path, $secret, json_encode($body === [] ? new \stdClass() : $body, JSON_THROW_ON_ERROR), 'application/json');
+    }
+
+    /** A POST with exactly this body text and content type (none when null). */
+    protected function apiPostRaw(App $app, string $path, string $secret, string $body, ?string $contentType): ResponseInterface
+    {
+        $headers = ['Authorization' => "Bearer $secret"];
+        if ($contentType !== null) {
+            $headers['Content-Type'] = $contentType;
+        }
+        return $app->handle(new ServerRequest('POST', '/api/parent/v1' . $path, $headers, $body));
+    }
+
     /** @return array<string, mixed> the body of a successful answer */
     protected function json(ResponseInterface $response): array
     {

@@ -81,7 +81,7 @@ final class TokenSettings
             default => [],
         };
         if (preg_match(self::NEVER, $key) === 1 || !array_key_exists($key, $allowed)) {
-            throw new ActionForbidden("setting $key");
+            throw new SettingForbidden($key);
         }
         return $allowed[$key];
     }
