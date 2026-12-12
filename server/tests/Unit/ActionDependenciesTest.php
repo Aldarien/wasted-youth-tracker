@@ -16,12 +16,9 @@ use Zieren\WYT\Application\Action\GetSuggestionsAction;
 use Zieren\WYT\Application\Action\PostAlertsAction;
 use Zieren\WYT\Application\Action\PostIndex;
 use Zieren\WYT\Application\Query\ActivityExport;
-use Zieren\WYT\Application\Query\ActivityExportRequest;
 use Zieren\WYT\Application\Query\ActivityHistoryService;
 use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Application\Query\DeviceListQuery;
-use Zieren\WYT\Application\Query\PatternPreviewQuery;
-use Zieren\WYT\Application\Query\RuleSuggestionService;
 use Zieren\WYT\Application\Report\WeeklyReportQuery;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\Service\AlertEvaluator;
@@ -91,11 +88,9 @@ class ActionDependenciesTest extends TestCase
         GetAlertsAction::class => [AlertEvaluator::class, AlertRepositoryInterface::class],
         GetAlertsLiveAction::class => [AlertRepositoryInterface::class],
         GetChartsAction::class => [ActivityTrendService::class, UserRepositoryInterface::class],
-        GetActivityExportAction::class => [ActivityExport::class, ActivityExportRequest::class, ActivityTrendService::class],
-        GetSuggestionsAction::class => [RuleSuggestionService::class, UserRepositoryInterface::class],
+        // ActivityExport is the value ParentApi::exportActivity returns (the action streams it); not a service.
+        GetActivityExportAction::class => [ActivityExport::class],
         GetReportAction::class => [WeeklyReportQuery::class],
-        GetPatternPreviewAction::class => [PatternPreviewQuery::class],
-        GetPatternCheckAction::class => [PatternPreviewQuery::class],
         AlertBanner::class => [AlertRepositoryInterface::class],
     ];
 

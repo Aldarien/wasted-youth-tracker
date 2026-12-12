@@ -4,16 +4,15 @@ namespace Zieren\WYT\Application\Action;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Zieren\WYT\Application\Api\ParentApi;
 use Zieren\WYT\Application\Query\ActivityExport;
-use Zieren\WYT\Application\Query\ActivityExportRequest;
-use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Infrastructure\Http\GeneratorStream;
 use Zieren\WYT\Infrastructure\Http\RequireParentSession;
 
 /** P4-3.4: streams the activity history as CSV. */
 final class GetActivityExportAction
 {
-    public function __construct(private readonly ActivityExportRequest $exports)
+    public function __construct(private readonly ParentApi $api)
     {
     }
 
@@ -22,9 +21,11 @@ final class GetActivityExportAction
         $query = $request->getQueryParams();
         $child = $query['user'] ?? null;
         $parentId = $request->getAttribute(RequireParentSession::PARENT_ID_ATTRIBUTE);
-        $export = $this->exports->open(
+        // The page casts `days` itself ("abc" and "0" are 1 day) where the API reads garbage as absent; the
+        // value is parsed here and handed over, only a missing one is left to the API's default.
+        $export = $this->api->exportActivity(
             is_string($child) ? $child : null,
-            (int) ($query['days'] ?? ActivityTrendService::DEFAULT_DAYS),
+            isset($query['days']) ? (int) $query['days'] : null,
             is_int($parentId) ? $parentId : null
         );
 

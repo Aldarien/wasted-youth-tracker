@@ -18,7 +18,7 @@
             <div class="activity-feed-item suggestion">
                 <p class="activity-summary">
                     <strong>{{ s.name }}</strong>
-                    &mdash; {{ t(s.titleCount == 1 ? '{time} across {count} title.' : '{time} across {count} titles.', {time: (s.seconds // 3600) ~ 'h ' ~ ((s.seconds % 3600) // 60) ~ 'm', count: s.titleCount}) }}
+                    &mdash; {{ t(s.title_count == 1 ? '{time} across {count} title.' : '{time} across {count} titles.', {time: (s.seconds // 3600) ~ 'h ' ~ ((s.seconds % 3600) // 60) ~ 'm', count: s.title_count}) }}
                     <br><small>{{ t('e.g.') }} {% for e in s.examples %}<code>{{ e }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</small>
                 </p>
                 <form method="post" action="/" class="inline-form">{{ csrf_field() }}
