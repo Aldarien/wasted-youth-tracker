@@ -7,6 +7,7 @@ use Zieren\WYT\Domain\Alert\Alert;
 use Zieren\WYT\Domain\Alert\AlertType;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\Device;
+use Zieren\WYT\Domain\Exception\LimitNotOwnedByUserException;
 use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 use Zieren\WYT\Domain\Repository\LimitRepositoryInterface;
 use Zieren\WYT\Infrastructure\I18n\Preferences;
@@ -63,16 +64,21 @@ class TimeRequestService
     }
 
     /**
-     * Gives the child `$minutes` more minutes of the limit the request was about, for today, and
-     * closes the alert.
+     * Gives the child `$minutes` more minutes of the limit the request was about, for today (and
+     * unlocks it), then closes the alert. A refused grant leaves the alert open.
      *
-     * @throws InvalidArgumentException when the alert is not an open request or the minutes are out of range
+     * @throws InvalidArgumentException when the alert is not an open request, the minutes are out of
+     *         range or the limit has no daily minutes
      */
     public function approve(int $alertId, int $minutes): void
     {
         $alert = $this->openRequest($alertId);
         [, $userId, $limitId] = explode(':', $alert->conditionKey);
-        $this->grants->grant($userId, (int) $limitId, $minutes);
+        try {
+            $this->grants->grant($userId, (int) $limitId, $minutes);
+        } catch (LimitNotOwnedByUserException) {
+            throw new InvalidArgumentException('The time limit of this request no longer exists.');
+        }
         $this->alerts->acknowledge($alertId, $this->clock->now()->getTimestamp());
     }
 
