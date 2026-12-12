@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: the console pages (overview, a child, alerts, charts, the weekly report, suggestions, the CSV export, pattern checks) and their buttons now read and act through the same code as the parent API, so a page and the API cannot say different things; the pages look the same. The overview loads with a third fewer database queries.
+- Fixed: the "Get started" steps took a child named `0` for no child at all.
 - Added: the parent API `GET /setup` says how far the first-run setup is (the first child, its Total limit and that limit's daily minutes), the facts the console's "Get started" steps show.
 - Fixed: an unexpected failure in the parent API now answers `500` with the JSON error `internal_error` (a fixed message, never cached) instead of a plain-text page; the cause is logged.
 - Added: an MCP server (`mcp/`, a Docker image) that lets an AI assistant such as Claude Code or Claude Desktop read what the console shows and do everyday parent tasks through the parent API, within the token's level. It sends the child's activity data to the AI provider; setup is in `mcp/README.md`.

@@ -163,6 +163,8 @@ How far the first-run setup is, as facts: the console shows its "Get started" st
 - `daily_minutes`: the daily minutes of that Total limit; `null` until they are set (the second step).
   `0` counts as set. Only the first child matters: later children do not change the answer.
 
+This is deliberately not a tool of the MCP server: it only drives the console's first-run steps.
+
 ## `GET /children/{id}`
 
 One child. URL-encode the id (`/children/Ana%20Mar%C3%ADa`); it must match exactly, capitals
