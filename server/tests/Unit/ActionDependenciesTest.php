@@ -3,7 +3,6 @@
 namespace Zieren\WYT\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use Zieren\WYT\Application\Action\GetActivityExportAction;
 use Zieren\WYT\Application\Action\GetAlertsAction;
 use Zieren\WYT\Application\Action\GetAlertsLiveAction;
 use Zieren\WYT\Application\Action\GetIndex;
@@ -12,7 +11,6 @@ use Zieren\WYT\Application\Action\GetPatternPreviewAction;
 use Zieren\WYT\Application\Action\GetSuggestionsAction;
 use Zieren\WYT\Application\Action\PostAlertsAction;
 use Zieren\WYT\Application\Action\PostIndex;
-use Zieren\WYT\Application\Query\ActivityExport;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Infrastructure\Http\AlertBanner;
 
@@ -70,8 +68,6 @@ class ActionDependenciesTest extends TestCase
     /** Class => the forbidden dependencies it still has today. Remove an entry in the commit that removes the dependency. */
     private const BASELINE = [
         GetIndex::class => [AdminViewService::class],
-        // ActivityExport is the value ParentApi::exportActivity returns (the action streams it); not a service.
-        GetActivityExportAction::class => [ActivityExport::class],
     ];
 
     /** The only files that may build a session-parent caller (the web POSTs, which skip the level checks on purpose). */

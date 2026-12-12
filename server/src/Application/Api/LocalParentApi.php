@@ -20,7 +20,6 @@ use Zieren\WYT\Application\Api\Read\SetupReader;
 use Zieren\WYT\Application\Api\Read\SuggestionsReader;
 use Zieren\WYT\Application\Api\Read\TrendsReader;
 use Zieren\WYT\Application\Command\CommandBus;
-use Zieren\WYT\Application\Query\ActivityExport;
 use Zieren\WYT\Application\Query\ActivityExportRequest;
 use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Application\Query\PatternPreviewQuery;

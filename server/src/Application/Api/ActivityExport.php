@@ -1,6 +1,6 @@
 <?php
 
-namespace Zieren\WYT\Application\Query;
+namespace Zieren\WYT\Application\Api;
 
 use Generator;
 

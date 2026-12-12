@@ -5,7 +5,6 @@ namespace Zieren\WYT\Application\Api;
 use Zieren\WYT\Application\Api\Action\ActionForbidden;
 use Zieren\WYT\Application\Api\Action\Caller;
 use Zieren\WYT\Application\Api\Action\UnknownAction;
-use Zieren\WYT\Application\Query\ActivityExport;
 
 /**
  * What a parent can ask of the server through the API. The answers are plain data, ready to be

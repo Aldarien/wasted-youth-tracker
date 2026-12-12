@@ -5,7 +5,7 @@ namespace Zieren\WYT\Application\Action;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Zieren\WYT\Application\Api\ParentApi;
-use Zieren\WYT\Application\Query\ActivityExport;
+use Zieren\WYT\Application\Api\ActivityExport;
 use Zieren\WYT\Infrastructure\Http\GeneratorStream;
 use Zieren\WYT\Infrastructure\Http\RequireParentSession;
 
