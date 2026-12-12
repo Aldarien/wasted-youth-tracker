@@ -11,6 +11,7 @@ import httpx
 from .config import Config
 
 TIMEOUT_SECONDS = 15.0
+MAX_MESSAGE = 300
 
 _GENERIC = {
     400: "The server refused the request as invalid.",
@@ -63,14 +64,22 @@ class ParentApiClient:
 
     async def _send(self, method: str, url: str, **kwargs: Any) -> Any:
         # One attempt only: a POST must never be repeated.
+        failure: ApiError | None = None
         try:
             response = await self._http.request(method, url, **kwargs)
         except httpx.TimeoutException:
-            raise ApiError(0, None, f"The server at {self._host} did not answer in time.") from None
-        except httpx.HTTPError:
-            raise ApiError(
-                0, None, f"Could not reach the server at {self._host} (check the address, network and certificate)."
-            ) from None
+            failure = ApiError(0, None, f"The server at {self._host} did not answer in time.")
+        except (httpx.HTTPError, httpx.InvalidURL):
+            failure = ApiError(
+                0,
+                None,
+                f"Could not reach the server at {self._host} "
+                "(check the address, network and certificate).",
+            )
+        if failure is not None:
+            # Raised outside the except block so the httpx error (whose
+            # request holds the Authorization header) is not kept as context.
+            raise failure
         try:
             body = response.json()
         except ValueError:
@@ -86,8 +95,9 @@ class ParentApiClient:
     def _error(self, status: int, body: Any) -> ApiError:
         error = body.get("error") if isinstance(body, dict) else None
         if isinstance(error, dict) and isinstance(error.get("message"), str):
-            code = error.get("code") if isinstance(error.get("code"), str) else None
-            return ApiError(status, code, self._scrub(error["message"]))
+            code = error.get("code")
+            code = self._scrub(code) if isinstance(code, str) else None
+            return ApiError(status, code, self._scrub(error["message"])[:MAX_MESSAGE])
         return ApiError(status, None, _GENERIC.get(status, f"The server failed with status {status}."))
 
     def _scrub(self, text: str) -> str:

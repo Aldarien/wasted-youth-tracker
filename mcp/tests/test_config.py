@@ -1,5 +1,6 @@
 import pytest
 
+from tests.conftest import VALID_PEM
 from wyt_mcp.config import Config, ConfigError
 
 ENV = {"WYT_URL": "https://wyt.example.lan", "WYT_TOKEN": "wyt_pat_abc"}
@@ -88,7 +89,7 @@ def test_unreadable_ca_file(tmp_path):
 
 def test_readable_ca_file(tmp_path):
     pem = tmp_path / "ca.pem"
-    pem.write_text("-----BEGIN CERTIFICATE-----\n")
+    pem.write_text(VALID_PEM)
     assert Config.from_env(env(WYT_CA_FILE=str(pem))).ca_file == str(pem)
 
 

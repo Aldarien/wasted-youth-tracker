@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import ipaddress
+import re
+import ssl
 from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 API_PATH = "/api/parent/v1"
+_HOSTNAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$")
 
 
 class ConfigError(Exception):
@@ -33,13 +37,16 @@ class Config:
     def from_env(cls, env: Mapping[str, str]) -> Config:
         url = _required(env, "WYT_URL")
         token = _required(env, "WYT_TOKEN")
+        if not (token.isascii() and token.isprintable()) or " " in token:
+            raise ConfigError("WYT_TOKEN must be printable ASCII without spaces.")
         ca_file = (env.get("WYT_CA_FILE") or "").strip() or None
         if ca_file is not None:
             try:
-                with open(ca_file, "rb"):
-                    pass
+                ssl.create_default_context(cafile=ca_file)
             except OSError:
                 raise ConfigError(f"WYT_CA_FILE is not a readable file: {ca_file}") from None
+            except ssl.SSLError:
+                raise ConfigError(f"WYT_CA_FILE is not a valid PEM certificate: {ca_file}") from None
         return cls(url=_check_url(url), token=token, ca_file=ca_file)
 
 
@@ -59,6 +66,8 @@ def _check_url(url: str) -> str:
         raise ConfigError("WYT_URL is not a valid address.") from None
     if parts.scheme not in ("http", "https") or not host:
         raise ConfigError("WYT_URL must be an address such as https://wyt.example.lan.")
+    if not _valid_host(host):
+        raise ConfigError("WYT_URL has a host name that cannot be used.")
     if parts.scheme == "http" and host not in LOCAL_HOSTS:
         raise ConfigError(
             "WYT_URL must use https://. Plain http:// is accepted only for "
@@ -72,3 +81,11 @@ def _check_url(url: str) -> str:
             "fragment; the client adds /api/parent/v1."
         )
     return f"{parts.scheme}://{parts.netloc}"
+
+
+def _valid_host(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return bool(_HOSTNAME.match(host))
