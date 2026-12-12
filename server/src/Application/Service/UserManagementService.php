@@ -26,7 +26,12 @@ class UserManagementService implements UserManagementServiceInterface
 
     public function addUser(string $id): int
     {
+        $id = $this->validName($id);
         $limitId = $this->transactionManager->run(function () use ($id): int {
+            // The database compares names without regard to letter case, so does this check.
+            if ($this->userRepository->findById($id) !== null) {
+                throw new \InvalidArgumentException('That child already exists.');
+            }
             $totalLimitName = $this->configRepository->getGlobalConfigValue(
                 Defaults::TOTAL_LIMIT_NAME_CONFIG_KEY
             ) ?? Defaults::TOTAL_LIMIT_NAME;
@@ -46,10 +51,7 @@ class UserManagementService implements UserManagementServiceInterface
 
     public function renameUser(string $id, string $newId): void
     {
-        $newId = trim($newId);
-        if ($newId === '' || mb_strlen($newId) > 32 || str_contains($newId, '/')) {
-            throw new \InvalidArgumentException('A name has 1 to 32 characters and no slash.');
-        }
+        $newId = $this->validName($newId);
         if ($newId === $id) {
             return;
         }
@@ -71,6 +73,15 @@ class UserManagementService implements UserManagementServiceInterface
             }
             $this->userRepository->rename($id, $newId);
         });
+    }
+
+    private function validName(string $name): string
+    {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 32 || str_contains($name, '/')) {
+            throw new \InvalidArgumentException('A name has 1 to 32 characters and no slash.');
+        }
+        return $name;
     }
 
     public function removeUser(string $id): void
