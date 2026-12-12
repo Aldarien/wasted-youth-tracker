@@ -1,8 +1,9 @@
 # Wasted Youth Tracker parent API, v1
 
-The API for a parent's own tools, authenticated by access token. Every request is a `GET` that reads
-what the web console shows; nothing can be changed through it. It is separate from the client API the
-PCs use ([`v1.md`](v1.md)).
+The API for a parent's own tools, authenticated by access token. The `GET` requests read what the web
+console shows. [`POST /actions/{name}`](#post-actionsname) runs what the console's buttons and forms
+do, as far as the token's level allows. It is separate from the client API the PCs use
+([`v1.md`](v1.md)).
 
 ## Conventions
 
@@ -70,7 +71,8 @@ Each token has one level, chosen when it is created. Each level includes the one
 | `daily` | also changes that last for today only |
 | `manage` | also changing limits, activities, block lists and settings |
 
-Every request below works with every level.
+Every `GET` below works with every level. Which actions a level may run is in
+[the action table](#actions).
 
 ## Expiry
 
@@ -96,6 +98,8 @@ expires or is revoked. It cannot be extended: create a new one.
 | [`/patterns/preview`](#get-patternspreview) | which window titles a pattern would catch |
 | [`/patterns/check`](#get-patternscheck) | whether a typed pattern can be saved |
 | [`/export/activity.csv`](#get-exportactivitycsv) | the activity history as CSV |
+| [`/actions`](#get-actions) | the actions this token may run, with their fields |
+| [`POST /actions/{name}`](#post-actionsname) | runs one action |
 
 ```sh
 curl -H "Authorization: Bearer $WYT_TOKEN" https://wyt.example.lan/api/parent/v1/overview
@@ -324,8 +328,143 @@ Columns: `child`, `start`, `end` (server time, `YYYY-MM-DD HH:MM:SS`, not epoch 
 a formula starts with an added apostrophe.
 
 **Each export is written to the audit log** (action `ExportActivityCsv`, with the token used), as in
-the console, because it hands out the history in bulk. No other request here adds to the log. Every
-request records when its token was last used; none changes children, limits, activities or settings.
+the console, because it hands out the history in bulk. No other `GET` adds to the log. Every
+request records when its token was last used; no `GET` changes children, limits, activities or
+settings.
+
+## `GET /actions`
+
+The actions this token may run, in the order of the table below, each with its fields. An action the
+token's level never allows is not listed (a `read` token gets an empty list), and neither is any
+action no token may run.
+
+```json
+{"actions": [
+  {"name": "grantMinutes", "level": "daily", "fields": [
+    {"name": "userId", "type": "string", "required": true},
+    {"name": "limitId", "type": "int", "required": true},
+    {"name": "minutes", "type": "int", "required": true}]}
+]}
+```
+
+`level` is the least level that can run the action; some actions need more for some input (see the
+table). `type` is `string`, `int`, `date` (`YYYY-MM-DD`) or `bool`.
+
+## `POST /actions/{name}`
+
+Runs the action of that name, as the console button of the same name does. The body is a JSON
+object of the action's fields and the `Content-Type` is `application/json`:
+
+```sh
+curl -X POST -H "Authorization: Bearer $WYT_TOKEN" -H "Content-Type: application/json" \
+  -d '{"userId": "ana", "limitId": 3, "minutes": 20}' \
+  https://wyt.example.lan/api/parent/v1/actions/grantMinutes
+```
+
+Success is `200` with `{"status": "done"}`. The change is recorded in the audit log with the token
+used. Nothing is returned about what changed: read it back with the `GET` requests.
+
+Input:
+
+- The field names are those of the console forms, unchanged (`overrideDate`, `selectedUser`).
+  Fields that are not the action's are ignored.
+- A whole number is a JSON integer or a numeric string, as a form sends it. A float, a boolean, an
+  array or `null` in its place is refused, never rounded.
+- Every string is trimmed; an empty one counts as absent. A field marked optional below may be left
+  out.
+- The body must be a JSON object (`{}` for an action with no fields). A list, a scalar, invalid JSON
+  or another `Content-Type` is `400 invalid_request`.
+
+Errors, besides the ones under [Errors](#errors):
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | `invalid_request` | the body is not a JSON object; a field is missing or invalid (the message names it); the action refuses the request, with its own sentence |
+| 403 | `forbidden` | the token's level is too low, the action is never run by a token, or a setting key is not one a token may write |
+| 404 | `not_found` | no such action, or a time limit that is not that child's |
+
+### Actions
+
+`level` is the least level of the token. The signed-in parent in the console may run every action;
+the ones marked `never` cannot be run with a token at all.
+
+| Action | level | Fields |
+|--------|-------|--------|
+| `dismissClientError` | daily | `userId` |
+| `acknowledgeAlert` | daily | `alertId` |
+| `acknowledgeAllAlerts` | daily | none |
+| `approveTimeRequest` | daily | `alertId`, `minutes` |
+| `grantMinutes` | daily | `userId`, `limitId`, `minutes` |
+| `unlockOverride` | daily for today, else manage | `userId`, `overrideDate`, `limitId` |
+| `clearOverrides` | daily for today, else manage | `userId`, `overrideDate`, `limitId` |
+| `quickBlock` | daily for now and today, manage for forever | `userId`, `limitId`, `duration` |
+| `saveAlertRules` | manage | `limitReached` (optional bool), `offlineMinutes`, `unclassifiedMinutes` |
+| `addUser` | manage | `userId` |
+| `renameUser` | manage | `userId`, `newName` |
+| `addLimit` | manage | `userId`, `limitName` |
+| `renameLimit` | manage | `userId`, `limitId`, `limitName` |
+| `removeLimit` | manage | `userId`, `limitId` |
+| `setOverrideMinutes` | manage | `userId`, `overrideDate`, `limitId`, `minutes` |
+| `setOverrideSlots` | manage | `userId`, `overrideDate`, `limitId`, `slots` |
+| `setLimitConfig` | manage | `userId`, `limitId`, `configKey`, `configValue` |
+| `clearLimitConfig` | manage | `userId`, `limitId`, `configKey` |
+| `setUserConfig` | manage | `selectedUser`, `configKey`, `configValue` |
+| `clearUserConfig` | manage | `selectedUser`, `configKey` |
+| `setGlobalConfig` | manage | `configKey`, `configValue` |
+| `clearGlobalConfig` | manage | `configKey` |
+| `addClass` | manage | `className` |
+| `renameClass` | manage | `classId`, `className` |
+| `removeClass` | manage | `classId` |
+| `reclassify` | manage | `reclassifyFrom` (date) |
+| `addClassification` | manage | `classId`, `priority`, `regex` |
+| `addSiteRule` | manage | `classId`, `site` |
+| `changeClassification` | manage | `classificationId`, `regex`, `priority` |
+| `removeClassification` | manage | `classificationId` |
+| `addRuleFromTitle` | manage | `className`, `priority`, `title`, `limitId` (optional) |
+| `addRuleFromSuggestion` | manage | `className`, `priority`, `pattern`, `limitId` (optional) |
+| `blockTitle` | manage | `userId`, `title` |
+| `setActivityMinutes` | manage | `userId`, `classId`, `minutes` (optional: empty removes it) |
+| `addMapping` | manage | `classId`, `limitId` |
+| `removeMapping` | manage | `classId`, `limitId` |
+| `addAccessRule` | manage | `accessScope` (optional: empty is everyone), `ruleKind`, `ruleMode`, `ruleMinutes` (optional), `rulePattern` |
+| `removeAccessRule` | manage | `accessScope` (optional), `ruleKey` |
+| `approveUpdate` | manage | `deviceId` |
+| `removeUser` | never | `userId` |
+| `revokeDevice` | never | `deviceId` |
+| `assignAccount` | never | `accountId`, `userId` |
+| `untrackAccount` | never | `accountId` |
+| `unassignAccount` | never | `accountId` |
+| `setRetention` | never | `retentionDays` (optional) |
+| `prune` | never | `datePrune` |
+
+Creating a PC, uninstall codes and managing tokens are not actions: they stay in the console.
+
+Rules a token meets:
+
+- **Today only for `daily`.** `unlockOverride` and `clearOverrides` need `overrideDate` to be today
+  (the server's date); another date needs `manage`. An impossible date (`2026-02-31`) is `400`.
+- **`quickBlock`**: `duration` is `now`, `today` or `forever`, anything else is `400`. `now` and
+  `today` do the same: the limit gets zero minutes for today. `forever` sets the limit's daily
+  minutes to 0 for good, and needs `manage`.
+- **Setting keys.** A token writes only the keys the console forms offer, with a valid value, through
+  `setUserConfig`, `clearUserConfig`, `setGlobalConfig`, `clearGlobalConfig`, `setLimitConfig` and
+  `clearLimitConfig`. Another key, such as `retention.days`, is `403`, the same for every spelling,
+  and nothing is changed. A value that does not fit its key is `400`. The signed-in parent is not
+  held to this.
+
+  | Scope | Keys |
+  |-------|------|
+  | child and everyone | `sample_interval_seconds` (whole number, at least 5); `warn_seconds`, `grace_period_seconds`, `kill_after_seconds`, `offline_grace_period_seconds` (whole numbers, at least 0); `only_allowed_sites`, `only_allowed_apps` (`true`); `time_up_action` (`none`, `lock` or `logoff`); `return_action` (`none`, `lock`, `logoff` or `shutdown`) |
+  | everyone only | `unassigned_daily_minutes` (whole number, at least 0) |
+  | one limit | `minutes_day` (whole number, at least 0); `times` (time windows, as the limits form takes them) |
+
+- **`grantMinutes`** (`userId`, `limitId`, `minutes`): "N more minutes now", for today only.
+  `minutes` is 1 to 240. `limitId` may be any limit of that child, otherwise `404`. The limit must
+  have daily minutes (`400` otherwise, and nothing is changed). It unlocks the limit for today, adds
+  the minutes to today's allowance (to what was already used when that is more), and when the limit
+  has time windows opens one from now for as long as the minutes need.
+- **`approveTimeRequest`** follows the same rules, as it shares them: it also unlocks the limit and
+  is refused (`400`) for a limit with no daily minutes; the alert then stays open.
 
 ## Errors
 
@@ -335,9 +474,10 @@ request records when its token was last used; none changes children, limits, act
 
 | Status | `code` | When |
 |--------|--------|------|
-| 400 | `invalid_request` | a pattern for `/patterns/preview` cannot be used |
+| 400 | `invalid_request` | a pattern for `/patterns/preview` cannot be used; a bad action request (see [`POST /actions/{name}`](#post-actionsname)) |
 | 401 | `unauthorized` | the token is missing, unknown, expired or revoked (the answer does not say which) |
-| 404 | `not_found` | no such address, or no such child |
+| 403 | `forbidden` | the token may not run that action |
+| 404 | `not_found` | no such address, child, action or time limit |
 | 405 | `method_not_allowed` | wrong method; the `Allow` header lists the right ones |
 
 Decide by `code`, not by `message`.
