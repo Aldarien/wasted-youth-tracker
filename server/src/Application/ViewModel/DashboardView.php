@@ -23,4 +23,23 @@ final class DashboardView
         public readonly array $perSite = []
     ) {
     }
+
+    /**
+     * The same view with the three lists of the activity feed taken from elsewhere (the parent API).
+     *
+     * @param array{recentActivity: array<int, array<string, mixed>>, unclassified: array<int, array<string, mixed>>, perSite: array<int, array<string, mixed>>} $feed
+     */
+    public function withFeed(array $feed): self
+    {
+        return new self(
+            $this->setup,
+            $this->userCount,
+            $this->classCount,
+            $this->totalLimitCount,
+            $feed['recentActivity'],
+            $feed['unclassified'],
+            $this->children,
+            $feed['perSite']
+        );
+    }
 }

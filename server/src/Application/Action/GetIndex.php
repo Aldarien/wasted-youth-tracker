@@ -9,6 +9,7 @@ use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
 use Zieren\WYT\Application\ViewModel\ConsoleBlocksPresenter;
+use Zieren\WYT\Application\ViewModel\ConsoleFeedPresenter;
 use Zieren\WYT\Domain\Clock;
 
 class GetIndex
@@ -20,7 +21,8 @@ class GetIndex
         private readonly ?RetentionServiceInterface $retention = null,
         private readonly ?ClientConfigService $clientConfigService = null,
         private readonly ?ParentApi $api = null,
-        private readonly ConsoleBlocksPresenter $presenter = new ConsoleBlocksPresenter()
+        private readonly ConsoleBlocksPresenter $presenter = new ConsoleBlocksPresenter(),
+        private readonly ConsoleFeedPresenter $feedPresenter = new ConsoleFeedPresenter()
     ) {
     }
 
@@ -37,7 +39,10 @@ class GetIndex
     public function variables(): array
     {
         $pageData = $this->adminViewService->getPageData();
-        // The devices, the parent activity and the settings come through the parent API, as an MCP client would read them.
+        // The devices, the parent activity, the settings and the activity feed come through the parent API, as an MCP client would read them.
+        $dashboard = $this->api === null
+            ? $pageData->dashboard
+            : $pageData->dashboard->withFeed($this->feedPresenter->feed($this->api->activity(), $this->clock->now()->getTimezone()));
         $devices = $this->api === null
             ? ['devices' => [], 'unassignedAccounts' => [], 'clientPackage' => null]
             : $this->presenter->devices($this->api->devices());
@@ -45,6 +50,7 @@ class GetIndex
             $pageData->toArray(),
             $this->settings($pageData->users),
             [
+                'dashboard' => $dashboard,
                 'pruneFromDate' => $this->clock->now(),
                 'auditEntries' => $this->api === null ? [] : $this->presenter->audit($this->api->audit()),
             ],
