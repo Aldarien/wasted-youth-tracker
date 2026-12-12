@@ -143,6 +143,15 @@ final class FormCommandFactoryTest extends TestCase
             'int field missing' => [['removeLimit' => '1', 'userId' => 'kevin']],
             'int field not a number' => [['removeLimit' => '1', 'userId' => 'kevin', 'limitId' => 'four']],
             'int field a decimal' => [['removeLimit' => '1', 'userId' => 'kevin', 'limitId' => '4.5']],
+            'quickBlock for a duration the form never sends' => [
+                ['quickBlock' => '1', 'userId' => 'kevin', 'limitId' => '4', 'duration' => 'sometimes'],
+            ],
+            'impossible override date' => [
+                ['unlockOverride' => '1', 'userId' => 'kevin', 'overrideDate' => '2026-02-31', 'limitId' => '4'],
+            ],
+            'override date that is not a date' => [
+                ['clearOverrides' => '1', 'userId' => 'kevin', 'overrideDate' => 'today', 'limitId' => '4'],
+            ],
             'negative override minutes' => [
                 ['setOverrideMinutes' => '1', 'userId' => 'kevin', 'overrideDate' => '2026-03-04', 'limitId' => '4', 'minutes' => '-1'],
             ],
@@ -161,7 +170,7 @@ final class FormCommandFactoryTest extends TestCase
     public function testAMissingFieldIsNamedInTheMessage(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Missing form field: userId');
+        $this->expectExceptionMessage('Missing or invalid field: userId');
 
         (new FormCommandFactory())->create(['addUser' => '1']);
     }

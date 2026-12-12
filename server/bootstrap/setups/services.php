@@ -906,5 +906,6 @@ return [
         get(\Zieren\WYT\Application\Api\LocalParentApi::class),
 
     \Zieren\WYT\Application\Command\FormCommandFactory::class =>
-        create(\Zieren\WYT\Application\Command\FormCommandFactory::class),
+        create(\Zieren\WYT\Application\Command\FormCommandFactory::class)
+            ->constructor(get(\Zieren\WYT\Application\Api\Action\ActionCatalogue::class)),
 ];
