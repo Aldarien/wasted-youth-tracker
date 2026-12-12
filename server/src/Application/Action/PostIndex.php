@@ -5,14 +5,16 @@ namespace Zieren\WYT\Application\Action;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Zieren\WYT\Application\Command\CommandBus;
-use Zieren\WYT\Application\Command\FormCommandFactory;
+use Zieren\WYT\Application\Api\Action\ActionForbidden;
+use Zieren\WYT\Application\Api\Action\Caller;
+use Zieren\WYT\Application\Api\Action\UnknownAction;
+use Zieren\WYT\Application\Api\ParentApi;
+use Zieren\WYT\Application\Command\ConsoleButtons;
 
 class PostIndex
 {
     public function __construct(
-        private readonly CommandBus $commandBus,
-        private readonly FormCommandFactory $commandFactory
+        private readonly ParentApi $api
     ) {
     }
 
@@ -22,10 +24,14 @@ class PostIndex
         $body = is_array($body) ? $body : [];
 
         try {
-            $command = $this->commandFactory->create($body);
-            $this->commandBus->dispatch($command);
+            // Only the console's own buttons: the catalogue holds more (grantMinutes) than this page offers.
+            $this->api->perform(Caller::parent(), ConsoleButtons::firstOf($body), $body);
         } catch (InvalidArgumentException $e) {
             $response->getBody()->write($e->getMessage()); // says why, instead of a bare 400
+            return $response->withStatus(400)->withHeader('Content-Type', 'text/plain; charset=utf-8');
+        } catch (UnknownAction | ActionForbidden) {
+            // RuntimeExceptions, so not caught above: still the 400 of an unknown button, never a 500.
+            $response->getBody()->write('No recognized command in request body');
             return $response->withStatus(400)->withHeader('Content-Type', 'text/plain; charset=utf-8');
         }
 

@@ -15,8 +15,6 @@ use Zieren\WYT\Application\Action\GetReportAction;
 use Zieren\WYT\Application\Action\GetSuggestionsAction;
 use Zieren\WYT\Application\Action\PostAlertsAction;
 use Zieren\WYT\Application\Action\PostIndex;
-use Zieren\WYT\Application\Command\CommandBus;
-use Zieren\WYT\Application\Command\FormCommandFactory;
 use Zieren\WYT\Application\Query\ActivityExport;
 use Zieren\WYT\Application\Query\ActivityExportRequest;
 use Zieren\WYT\Application\Query\ActivityHistoryService;
@@ -94,8 +92,6 @@ class ActionDependenciesTest extends TestCase
         GetReportAction::class => [WeeklyReportQuery::class],
         GetPatternPreviewAction::class => [PatternPreviewQuery::class],
         GetPatternCheckAction::class => [PatternPreviewQuery::class],
-        PostIndex::class => [CommandBus::class, FormCommandFactory::class],
-        PostAlertsAction::class => [CommandBus::class],
         AlertBanner::class => [AlertRepositoryInterface::class],
     ];
 

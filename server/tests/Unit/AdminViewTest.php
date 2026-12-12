@@ -14,7 +14,9 @@ use Zieren\WYT\Application\Command\AddUserCommand;
 use Zieren\WYT\Application\ValueObject\ClassName;
 use Zieren\WYT\Application\Command\Command;
 use Zieren\WYT\Application\Command\CommandBus;
-use Zieren\WYT\Application\Command\FormCommandFactory;
+use Zieren\WYT\Application\Api\Action\ActionCatalogue;
+use Zieren\WYT\Application\Api\Action\Caller;
+use Zieren\WYT\Application\Api\ParentApi;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\ViewModel\AdminPageView;
 use Zieren\WYT\Application\ViewModel\BudgetStatusView;
@@ -97,7 +99,7 @@ class AdminViewTest extends TestCase
                 $this->commands[] = $command;
             }
         };
-        $action = new PostIndex($bus, new FormCommandFactory());
+        $action = new PostIndex($this->apiOver($bus));
 
         $request = (new ServerRequest('POST', '/'))
             ->withParsedBody(['addUser' => 'Add', 'userId' => 'u1']);
@@ -113,7 +115,7 @@ class AdminViewTest extends TestCase
     public function testInvalidPruneDateReturnsBadRequest(): void
     {
         $bus = new CommandBus();
-        $action = new PostIndex($bus, new FormCommandFactory());
+        $action = new PostIndex($this->apiOver($bus));
 
         $request = (new ServerRequest('POST', '/'))
             ->withParsedBody(['prune' => 'DELETE', 'datePrune' => 'invalid']);
@@ -130,7 +132,7 @@ class AdminViewTest extends TestCase
                 $this->commands[] = $command;
             }
         };
-        $action = new PostIndex($bus, new FormCommandFactory());
+        $action = new PostIndex($this->apiOver($bus));
 
         $request = (new ServerRequest('POST', '/'))
             ->withParsedBody(['addClass' => 'Add', 'className' => 'School']);
@@ -145,11 +147,24 @@ class AdminViewTest extends TestCase
     public function testInvalidReclassifyDateReturnsBadRequest(): void
     {
         $bus = new CommandBus();
-        $action = new PostIndex($bus, new FormCommandFactory());
+        $action = new PostIndex($this->apiOver($bus));
 
         $request = (new ServerRequest('POST', '/'))
             ->withParsedBody(['reclassify' => 'Reclassify', 'reclassifyFrom' => 'invalid']);
 
         $this->assertSame(400, $action($request, new Response())->getStatusCode());
+    }
+
+    /** A parent API whose writes are the catalogue's commands handed to this bus (the readers are not needed here). */
+    private function apiOver(CommandBus $bus): ParentApi
+    {
+        $catalogue = new ActionCatalogue();
+        $api = $this->createStub(ParentApi::class);
+        $api->method('perform')->willReturnCallback(
+            static function (Caller $caller, string $action, array $input) use ($catalogue, $bus): void {
+                $bus->dispatch($catalogue->build($action, $input));
+            }
+        );
+        return $api;
     }
 }

@@ -4,15 +4,17 @@ namespace Zieren\WYT\Application\Action;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Zieren\WYT\Application\Api\Action\ActionCatalogue;
-use Zieren\WYT\Application\Command\CommandBus;
+use Zieren\WYT\Application\Api\Action\ActionForbidden;
+use Zieren\WYT\Application\Api\Action\Caller;
+use Zieren\WYT\Application\Api\Action\UnknownAction;
+use Zieren\WYT\Application\Api\ParentApi;
 
 /** POST /alerts: dismiss one or all alerts, approve a time request, or save the alert rules. Redirects back to the list. */
 final class PostAlertsAction
 {
     private const BUTTONS = ['acknowledgeAlert', 'approveTimeRequest', 'acknowledgeAllAlerts', 'saveAlertRules'];
 
-    public function __construct(private readonly CommandBus $commandBus, private readonly ActionCatalogue $catalogue)
+    public function __construct(private readonly ParentApi $api)
     {
     }
 
@@ -33,9 +35,11 @@ final class PostAlertsAction
         // A checkbox is sent only when ticked.
         $body['limitReached'] = isset($body['limitReached']);
         try {
-            $this->commandBus->dispatch($this->catalogue->build($button, $body));
+            $this->api->perform(Caller::parent(), $button, $body);
         } catch (\InvalidArgumentException $e) {
             return $this->bad($response, $e->getMessage());
+        } catch (UnknownAction | ActionForbidden) {
+            return $this->bad($response, 'Unknown action.'); // RuntimeExceptions: still a 400, never a 500
         }
         return $response->withStatus(303)->withHeader('Location', '/alerts');
     }
