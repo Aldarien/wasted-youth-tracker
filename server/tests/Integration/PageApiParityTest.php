@@ -137,6 +137,20 @@ final class PageApiParityTest extends PageTestCase
         }
     }
 
+    public function testThePatternPreviewPageShowsWhatTheApiCounts(): void
+    {
+        $this->richConsole();
+
+        $api = $this->get('/patterns/preview?regex=' . rawurlencode('Level'));
+        $text = self::text($this->page('/patterns/preview?regex=' . rawurlencode('Level')));
+
+        $this->assertGreaterThan(0, $api['matched']);
+        $this->assertStringContainsString('Matches ' . $api['matched'] . ' of ' . $api['total'] . ' window titles from the last ' . $api['days'] . ' days.', $text);
+        foreach ($api['titles'] as $title) {
+            $this->assertStringContainsString($title, $text);
+        }
+    }
+
     public function testThePatternCheckAgreesExceptThatThePageAnswersNothingForAnEmptyOne(): void
     {
         $this->freezeAtNoon();
