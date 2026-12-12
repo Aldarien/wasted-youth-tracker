@@ -833,8 +833,6 @@ return [
 
     \Zieren\WYT\Application\Action\GetIndex::class =>
         \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
-            ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
-            ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
             ->constructorParameter('api', get(\Zieren\WYT\Application\Api\ParentApi::class)),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
