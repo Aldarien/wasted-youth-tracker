@@ -144,3 +144,45 @@ async def test_invalid_input_is_an_error_result_and_sends_nothing(session_for):
     assert result.isError
     assert "minutes" in text_of(result)
     assert seen == []
+
+
+@pytest.mark.parametrize("minutes", [True, "20", 20.0])
+async def test_minutes_must_be_a_real_whole_number(session_for, minutes):
+    handler, seen = fake_api()
+    async with session_for(handler) as session:
+        result = await session.call_tool(
+            "grant_minutes", {"child_id": "ana", "limit_id": 3, "minutes": minutes}
+        )
+    assert result.isError
+    assert seen == []
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("grant_minutes", {"child_id": "ana", "limit_id": True, "minutes": 5}),
+        ("block_now", {"child_id": "ana", "limit_id": "3"}),
+        ("allow_today", {"child_id": "ana", "limit_id": 3.0}),
+        ("undo_todays_changes", {"child_id": "ana", "limit_id": True}),
+        ("answer_time_request", {"alert_id": True, "approve": False}),
+        ("answer_time_request", {"alert_id": 1, "approve": 1}),
+        ("answer_time_request", {"alert_id": 1, "approve": True, "minutes": "5"}),
+        ("child", {"child_id": "ana", "history_page": True}),
+        ("add_access_entry", {"kind": "site", "mode": "except", "pattern": "x", "minutes": 5.0}),
+    ],
+)
+async def test_other_numbers_and_flags_are_strict(session_for, name, args):
+    handler, seen = fake_api()
+    async with session_for(handler) as session:
+        result = await session.call_tool(name, args)
+    assert result.isError
+    assert seen == []
+
+
+async def test_a_plain_whole_number_still_works(session_for):
+    handler, seen = fake_api()
+    async with session_for(handler) as session:
+        result = await session.call_tool(
+            "grant_minutes", {"child_id": "ana", "limit_id": 3, "minutes": 20}
+        )
+    assert not result.isError and len(seen) == 1

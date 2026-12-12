@@ -8,6 +8,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
+from pydantic import StrictBool, StrictInt
 
 from . import tools
 from .client import ApiError, ParentApiClient
@@ -98,7 +99,7 @@ def build_server(client: ParentApiClient) -> FastMCP:
     async def overview() -> dict:
         return await tools.overview(client)
 
-    async def child(child_id: str, history_page: int = 1) -> dict:
+    async def child(child_id: str, history_page: StrictInt = 1) -> dict:
         return await tools.child(client, child_id, history_page)
 
     async def alerts() -> dict:
@@ -116,23 +117,23 @@ def build_server(client: ParentApiClient) -> FastMCP:
     async def run_action(name: str, fields: dict[str, Any] | None = None) -> dict:
         return await tools.run_action(client, name, fields or {})
 
-    async def grant_minutes(child_id: str, limit_id: int, minutes: int) -> dict:
+    async def grant_minutes(child_id: str, limit_id: StrictInt, minutes: StrictInt) -> dict:
         return await tools.grant_minutes(client, child_id, limit_id, minutes)
 
-    async def block_now(child_id: str, limit_id: int, duration: str = "now") -> dict:
+    async def block_now(child_id: str, limit_id: StrictInt, duration: str = "now") -> dict:
         return await tools.block_now(client, child_id, limit_id, duration)
 
-    async def allow_today(child_id: str, limit_id: int) -> dict:
+    async def allow_today(child_id: str, limit_id: StrictInt) -> dict:
         return await tools.allow_today(client, child_id, limit_id)
 
-    async def undo_todays_changes(child_id: str, limit_id: int) -> dict:
+    async def undo_todays_changes(child_id: str, limit_id: StrictInt) -> dict:
         return await tools.undo_todays_changes(client, child_id, limit_id)
 
-    async def answer_time_request(alert_id: int, approve: bool, minutes: int | None = None) -> dict:
+    async def answer_time_request(alert_id: StrictInt, approve: StrictBool, minutes: StrictInt | None = None) -> dict:
         return await tools.answer_time_request(client, alert_id, approve, minutes)
 
     async def add_access_entry(
-        kind: str, mode: str, pattern: str, child_id: str | None = None, minutes: int | None = None
+        kind: str, mode: str, pattern: str, child_id: str | None = None, minutes: StrictInt | None = None
     ) -> dict:
         return await tools.add_access_entry(client, kind, mode, pattern, child_id, minutes)
 

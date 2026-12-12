@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 
@@ -11,6 +12,9 @@ from .server import build_server
 
 
 def main() -> None:
+    # Their INFO lines carry every request URL (child ids, action names).
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     try:
         config = Config.from_env(os.environ)
     except ConfigError as error:
