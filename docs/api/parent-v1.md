@@ -485,5 +485,6 @@ Rules a token meets:
 | 403 | `forbidden` | the token may not run that action |
 | 404 | `not_found` | no such address, child, action or time limit |
 | 405 | `method_not_allowed` | wrong method; the `Allow` header lists the right ones |
+| 500 | `internal_error` | an unexpected server failure; the message is fixed and says nothing about the cause (it is in the server log) |
 
 Decide by `code`, not by `message`.
