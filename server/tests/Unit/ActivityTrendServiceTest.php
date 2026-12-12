@@ -75,42 +75,37 @@ final class ActivityTrendServiceTest extends TestCase
         $this->assertCount(ActivityTrendService::MAX_DAYS, $this->service->dailySeconds('kid', 5000));
     }
 
-    public function testChartHasOneSeriesPerChildAndComparisonRows(): void
+    public function testTrendsHaveOneRowPerChildWithTotalLastWeekAndAverage(): void
     {
         $this->history->add('kid', $this->ts('2026-03-10 10:00'), $this->ts('2026-03-10 12:00'));
         $this->history->add('sis', $this->ts('2026-03-10 10:00'), $this->ts('2026-03-10 11:00'));
 
-        $chart = $this->service->getChart([new User('kid'), new User('sis')], 30);
+        $trends = $this->service->trends([new User('kid'), new User('sis')], 30);
 
-        $this->assertCount(2, $chart->series);
-        $this->assertCount(30, $chart->dates);
-        $this->assertSame(30, count(explode(' ', $chart->series[0]['points'])));
-        $this->assertNotSame($chart->series[0]['color'], $chart->series[1]['color']);
-        $this->assertSame(7200, $chart->series[0]['totalSeconds']);
-        $this->assertSame(7200, $chart->comparison[0]['last7Seconds']);
-        $this->assertSame(240, $chart->comparison[0]['averageSeconds']);
-        $this->assertSame(100.0, $chart->comparison[0]['width']);
-        $this->assertSame(50.0, $chart->comparison[1]['width']);
-        $this->assertSame('0h', $chart->yTicks[0]['label']);
-        $this->assertSame('2h', $chart->yTicks[count($chart->yTicks) - 1]['label']);
+        $this->assertSame(30, $trends['days']);
+        $this->assertSame(['kid', 'sis'], array_column($trends['children'], 'user'));
+        $kid = $trends['children'][0];
+        $this->assertCount(30, $kid['secondsByDate']);
+        $this->assertSame(7200, $kid['secondsByDate']['2026-03-10']);
+        $this->assertSame(7200, $kid['totalSeconds']);
+        $this->assertSame(7200, $kid['last7Seconds']);
+        $this->assertSame(240, $kid['averageSeconds']);
+        $this->assertSame(3600, $trends['children'][1]['totalSeconds']);
     }
 
-    public function testBusiestDayTouchesTheTopOfThePlot(): void
+    public function testTrendsClampTheWindowAndOnlyTheLastWeekCountsForLast7(): void
     {
-        $this->history->add('kid', $this->ts('2026-03-10 09:00'), $this->ts('2026-03-10 11:00'));
+        $this->history->add('kid', $this->ts('2026-03-01 10:00'), $this->ts('2026-03-01 11:00'));
 
-        $chart = $this->service->getChart([new User('kid')], 3);
-        $points = explode(' ', $chart->series[0]['points']);
+        $trends = $this->service->trends([new User('kid')], 5000);
 
-        $this->assertSame($chart->plotRight . ',' . $chart->plotTop, end($points));
+        $this->assertSame(ActivityTrendService::MAX_DAYS, $trends['days']);
+        $this->assertSame(3600, $trends['children'][0]['totalSeconds']);
+        $this->assertSame(0, $trends['children'][0]['last7Seconds']);
     }
 
-    public function testChartWithoutChildrenStillHasAxis(): void
+    public function testTrendsWithoutChildrenAreEmpty(): void
     {
-        $chart = $this->service->getChart([], 30);
-
-        $this->assertSame([], $chart->series);
-        $this->assertCount(30, $chart->dates);
-        $this->assertNotEmpty($chart->xTicks);
+        $this->assertSame(['days' => 30, 'children' => []], $this->service->trends([], 30));
     }
 }
