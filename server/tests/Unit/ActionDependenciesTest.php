@@ -21,12 +21,10 @@ use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Application\Query\DeviceListQuery;
 use Zieren\WYT\Application\Report\WeeklyReportQuery;
 use Zieren\WYT\Application\Service\AdminViewService;
-use Zieren\WYT\Application\Service\AlertEvaluator;
 use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Application\Service\ClientPackageService;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
 use Zieren\WYT\Domain\Audit\AuditLogQuery;
-use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 use Zieren\WYT\Domain\Repository\UserRepositoryInterface;
 use Zieren\WYT\Infrastructure\Http\AlertBanner;
 
@@ -85,13 +83,10 @@ class ActionDependenciesTest extends TestCase
     private const BASELINE = [
         GetIndex::class => [DeviceListQuery::class, AdminViewService::class, ClientConfigService::class, ClientPackageService::class, RetentionServiceInterface::class, AuditLogQuery::class],
         GetChildAction::class => [GetIndex::class, ActivityHistoryService::class, DeviceListQuery::class],
-        GetAlertsAction::class => [AlertEvaluator::class, AlertRepositoryInterface::class],
-        GetAlertsLiveAction::class => [AlertRepositoryInterface::class],
         GetChartsAction::class => [ActivityTrendService::class, UserRepositoryInterface::class],
         // ActivityExport is the value ParentApi::exportActivity returns (the action streams it); not a service.
         GetActivityExportAction::class => [ActivityExport::class],
         GetReportAction::class => [WeeklyReportQuery::class],
-        AlertBanner::class => [AlertRepositoryInterface::class],
     ];
 
     /** The only files that may build a session-parent caller (the web POSTs, which skip the level checks on purpose). */

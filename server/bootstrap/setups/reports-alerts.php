@@ -136,9 +136,7 @@ return [
     \Zieren\WYT\Application\Action\GetAlertsAction::class => static fn (\Psr\Container\ContainerInterface $c) =>
         new \Zieren\WYT\Application\Action\GetAlertsAction(
             $c->get(\Slim\Views\Twig::class),
-            $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
-            $c->get(\Zieren\WYT\Application\Service\AlertEvaluator::class),
-            $c->get('mail.settings') !== null
+            $c->get(\Zieren\WYT\Application\Api\ParentApi::class)
         ),
 
     \Zieren\WYT\Application\Api\Read\AlertsReader::class => static fn (\Psr\Container\ContainerInterface $c) =>

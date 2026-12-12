@@ -49,9 +49,7 @@ return [
         ));
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
         $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
-        $twig->getEnvironment()->addGlobal('alertBanner', new \Zieren\WYT\Infrastructure\Http\AlertBanner(
-            $container->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class)
-        ));
+        $twig->getEnvironment()->addGlobal('alertBanner', $container->get(\Zieren\WYT\Infrastructure\Http\AlertBanner::class));
         return $twig;
     },
 
@@ -914,6 +912,11 @@ return [
                 get(\Zieren\WYT\Domain\Security\PasswordHasherInterface::class),
                 get(\Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class)
             ),
+
+    // One object is the Twig global and the middleware that makes it forget between requests.
+    \Zieren\WYT\Infrastructure\Http\AlertBanner::class =>
+        create(\Zieren\WYT\Infrastructure\Http\AlertBanner::class)
+            ->constructor(get(\Zieren\WYT\Application\Api\ParentApi::class)),
 
     \Zieren\WYT\Application\Api\ParentApi::class =>
         get(\Zieren\WYT\Application\Api\LocalParentApi::class),

@@ -5,7 +5,7 @@
         {% for alert in pendingAlerts|slice(0, 3) %}
             <div class="toast" role="alert" data-alert-id="{{ alert.id }}">
                 <div class="toast-body">
-                    <p class="toast-title">{{ t(alert.type.label) }} <small>{{ alert.createdAt|date('Y-m-d H:i') }}</small></p>
+                    <p class="toast-title">{{ alert_label(alert.type) }} <small>{{ alert.created_at|date('Y-m-d H:i') }}</small></p>
                     <p class="toast-message">{{ alert.message }}</p>
                     <p class="toast-actions"><a class="touch-link" href="/alerts">{{ t('Review alerts') }}</a></p>
                 </div>

@@ -5,7 +5,8 @@ namespace Zieren\WYT\Application\Action;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
-use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
+use Zieren\WYT\Application\Alert\AlertCaps;
+use Zieren\WYT\Application\Api\ParentApi;
 
 /**
  * GET /alerts/live: what the open alerts look like now, for the pages that update themselves
@@ -13,21 +14,18 @@ use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
  */
 final class GetAlertsLiveAction
 {
-    /** As many as the banner and the header count. */
-    private const BANNER_ALERTS = 20;
-
     public function __construct(
         private readonly Twig $view,
-        private readonly AlertRepositoryInterface $alerts
+        private readonly ParentApi $api
     ) {
     }
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $body = json_encode([
-            'count' => count($this->alerts->unacknowledged(self::BANNER_ALERTS)),
+            'count' => count($this->api->openAlerts(AlertCaps::BANNER)),
             'banner' => $this->view->fetch('alerts-toasts.twig'),
-            'list' => $this->view->fetch('alerts-list.twig', ['alerts' => $this->alerts->unacknowledged(200)]),
+            'list' => $this->view->fetch('alerts-list.twig', ['alerts' => $this->api->openAlerts()]),
         ], JSON_THROW_ON_ERROR);
         $response->getBody()->write($body);
         return $response
