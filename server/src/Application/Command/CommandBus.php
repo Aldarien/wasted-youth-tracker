@@ -18,6 +18,17 @@ class CommandBus
         $this->handlers[$commandClass] = $handler;
     }
 
+    /**
+     * Whether a handler is registered for the command class. It exists for wiring checks (every
+     * command the catalogue builds must have one); dispatching does not need it.
+     *
+     * @param class-string<Command> $commandClass
+     */
+    public function hasHandler(string $commandClass): bool
+    {
+        return isset($this->handlers[$commandClass]);
+    }
+
     public function dispatch(Command $command): void
     {
         $commandClass = $command::class;

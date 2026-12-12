@@ -17,6 +17,7 @@ use Zieren\WYT\Application\Command\LoginCommand;
 use Zieren\WYT\Application\Command\SetGlobalConfigCommand;
 use Zieren\WYT\Application\Command\SetOverrideMinutesCommand;
 use Zieren\WYT\Application\Command\SetOverrideSlotsCommand;
+use Zieren\WYT\Application\Command\GrantMinutesCommand;
 use Zieren\WYT\Application\Command\UnlockOverrideCommand;
 use Zieren\WYT\Application\ValueObject\AccessRule;
 use Zieren\WYT\Application\ValueObject\Minutes;
@@ -64,7 +65,7 @@ final class CommandAuditTest extends TestCase
             $this->identity
         );
         foreach ([
-            AddUserCommand::class, UnlockOverrideCommand::class, SetOverrideMinutesCommand::class,
+            AddUserCommand::class, GrantMinutesCommand::class, UnlockOverrideCommand::class, SetOverrideMinutesCommand::class,
             SetOverrideSlotsCommand::class, SetGlobalConfigCommand::class, CreateFirstParentCommand::class,
             LoginCommand::class,
         ] as $class) {
@@ -109,6 +110,15 @@ final class CommandAuditTest extends TestCase
         $this->assertSame('SetOverrideMinutesCommand', $this->recorded[1][1]);
         $this->assertStringContainsString('"minutes":45', $this->recorded[1][3]);
         $this->assertStringContainsString('"slots":"16:00-17:00"', $this->recorded[2][3]);
+    }
+
+    public function testGrantedMinutesNameTheChildTheLimitAndTheMinutes(): void
+    {
+        $this->bus->dispatch(new GrantMinutesCommand('kid', 3, 20));
+
+        $this->assertSame('GrantMinutesCommand', $this->recorded[0][1]);
+        $this->assertSame('kid / limit 3 / 20 minutes', $this->recorded[0][2]);
+        $this->assertStringContainsString('"minutes":20', $this->recorded[0][3]);
     }
 
     public function testAnAddedBlockOrAllowEntrySaysWhatItIs(): void

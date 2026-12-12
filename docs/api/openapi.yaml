@@ -4,12 +4,15 @@ info:
   version: "1.0.0-draft"
   description: >-
     Machine-readable twin of docs/api/v1.md. The signature scheme (canonical string, window,
-    nonce handling) is normative in v1.md; the headers are declared here.
+    nonce handling) is normative in v1.md; the headers are declared here. The two parent API
+    routes at the end (/actions) are served under /api/parent/v1 and are described in
+    docs/api/parent-v1.md, which is normative for them.
 servers:
   - url: /v1
 tags:
   - name: enrollment
   - name: client
+  - name: parent-actions
 paths:
   /enroll:
     post:
@@ -134,7 +137,74 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
+  /actions:
+    servers:
+      - url: /api/parent/v1
+    get:
+      tags: [parent-actions]
+      operationId: listActions
+      summary: The actions this access token may run, with their fields
+      description: >-
+        A read token gets an empty list; an action no token may run is never listed.
+      security:
+        - parentToken: []
+      responses:
+        "200":
+          description: The actions, in catalogue order
+          headers:
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionList" }
+        "401": { $ref: "#/components/responses/ParentError" }
+  /actions/{name}:
+    servers:
+      - url: /api/parent/v1
+    post:
+      tags: [parent-actions]
+      operationId: runAction
+      summary: Run one action, as the console button of that name does
+      description: >-
+        The body is a JSON object of the action's fields (GET /actions lists them); a list, a
+        scalar, invalid JSON or another Content-Type is 400. Whole numbers are JSON integers or
+        numeric strings; a float, boolean, array or null in their place is 400. The change is
+        recorded in the audit log with the token.
+      security:
+        - parentToken: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The action's name, for example grantMinutes.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+            example: { userId: ana, limitId: 3, minutes: 20 }
+      responses:
+        "200":
+          description: Done
+          headers:
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [done] }
+        "400": { $ref: "#/components/responses/ParentError" }
+        "401": { $ref: "#/components/responses/ParentError" }
+        "403": { $ref: "#/components/responses/ParentError" }
+        "404": { $ref: "#/components/responses/ParentError" }
 components:
+  securitySchemes:
+    parentToken:
+      type: http
+      scheme: bearer
+      description: A parent access token (wyt_pat_...), created on the /tokens page of the console.
   parameters:
     Device:
       name: X-WYT-Device
@@ -168,7 +238,53 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    ParentError:
+      description: Error of the parent API. See parent-v1.md, Errors; decide by code, not by message.
+      headers:
+        Cache-Control: { schema: { type: string, enum: [no-store] } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ParentError" }
   schemas:
+    ParentError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [invalid_request, unauthorized, forbidden, not_found, method_not_allowed]
+            message: { type: string }
+    ActionList:
+      type: object
+      required: [actions]
+      properties:
+        actions:
+          type: array
+          items:
+            type: object
+            required: [name, level, fields]
+            properties:
+              name: { type: string }
+              level:
+                type: string
+                enum: [daily, manage]
+                description: The least level that can run the action; some input needs more.
+              fields:
+                type: array
+                items:
+                  type: object
+                  required: [name, type, required]
+                  properties:
+                    name: { type: string }
+                    type: { type: string, enum: [string, int, date, bool] }
+                    required: { type: boolean }
+                    note:
+                      type: string
+                      description: Present only where `required` is not the whole rule, such as a conditional requirement.
     Error:
       type: object
       required: [error]

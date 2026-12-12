@@ -7,6 +7,7 @@ use ReflectionClass;
 use ReflectionParameter;
 use Zieren\WYT\Application\Command\AddAccessRuleCommand;
 use Zieren\WYT\Application\Command\Command;
+use Zieren\WYT\Application\Command\GrantMinutesCommand;
 use Zieren\WYT\Application\Command\QuickBlockCommand;
 use Zieren\WYT\Application\Command\SetOverrideMinutesCommand;
 use Zieren\WYT\Application\Command\SetOverrideSlotsCommand;
@@ -47,6 +48,8 @@ final class CommandAuditFormatter
             $command instanceof SetOverrideSlotsCommand,
             $command instanceof ClearOverridesCommand =>
                 sprintf('%s / limit %s / %s', $properties['userId'], $properties['limitId'], $properties['date']),
+            $command instanceof GrantMinutesCommand =>
+                sprintf('%s / limit %s / %s minutes', $properties['userId'], $properties['limitId'], $properties['minutes']),
             $command instanceof QuickBlockCommand =>
                 sprintf('%s / limit %s', $properties['userId'], $properties['limitId']),
             // An entry for everyone has no child to name.

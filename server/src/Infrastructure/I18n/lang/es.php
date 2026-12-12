@@ -610,6 +610,7 @@ return [
     'Only an enrolled device that is still active has a client to uninstall.' => 'Solo un dispositivo inscrito y todavía activo tiene un programa que desinstalar.',
     'Give between 1 and 240 minutes.' => 'Da entre 1 y 240 minutos.',
     'The time limit of this request no longer exists.' => 'El límite de tiempo de esta solicitud ya no existe.',
+    'That limit has no daily minutes, so more minutes would restrict it. Set its daily minutes first.' => 'Ese límite no tiene minutos diarios, así que más minutos lo restringirían. Fija primero sus minutos diarios.',
     'This request is no longer open.' => 'Esta solicitud ya no está pendiente.',
     'A name has 1 to 32 characters and no slash.' => 'Un nombre tiene entre 1 y 32 caracteres y no lleva barra (/).',
     'The part after the site contains characters that are not allowed.' => 'La parte que va después del sitio tiene caracteres no permitidos.',

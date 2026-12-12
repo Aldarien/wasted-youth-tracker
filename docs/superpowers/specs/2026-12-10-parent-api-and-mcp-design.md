@@ -131,13 +131,25 @@ and **read** is the preselected one. Each level includes the ones above it.
 | Level | May run |
 |---|---|
 | **read** | all reads, no actions |
-| **daily** | today only: `grantMinutes`, `quickBlock` (now or today), `unlockOverride`, `clearOverrides`, `approveTimeRequest`, `acknowledgeAlert`, `dismissClientError` |
-| **manage** | `setOverrideMinutes` and `setOverrideSlots`, the daily actions for any date, `quickBlock` forever, add and rename child, limits and their settings, activities, patterns, mappings, `reclassify`, rules from titles and suggestions, `blockTitle`, block/allow lists, child and global settings, alert rules, `approveUpdate` |
+| **daily** | today only: `grantMinutes`, `quickBlock` (now or today), `unlockOverride`, `clearOverrides`, `approveTimeRequest`, `acknowledgeAlert`, `acknowledgeAllAlerts`, `dismissClientError` |
+| **manage** | `setOverrideMinutes` and `setOverrideSlots`, the daily actions for any date, `quickBlock` forever, add and rename child, limits and their settings, `removeLimit`, activities and their minutes (`setActivityMinutes`), `removeClass`, `removeClassification`, patterns, mappings (`removeMapping` too), `reclassify`, rules from titles and suggestions, `blockTitle`, block/allow lists, child and global settings, alert rules, `approveUpdate` |
 | **never by token** | add device, uninstall code, revoke device, assign / untrack / unassign a Windows account, remove child, prune history, retention, token management |
 
-The setting actions accept any key today. For tokens they accept only the keys the console's
-settings forms offer, never `retention.*` (otherwise a token could shorten retention and have the
-scheduled prune delete history).
+The setting actions accept any key for the signed-in parent. For tokens they accept only the keys
+the console's settings forms offer, each with a valid value, never `retention.*` (otherwise a token
+could shorten retention and have the scheduled prune delete history). The allowlist: per child and
+global `sample_interval_seconds` (at least 5), `warn_seconds`, `grace_period_seconds`,
+`kill_after_seconds`, `offline_grace_period_seconds` (at least 0), `only_allowed_sites`,
+`only_allowed_apps` (`true`), `time_up_action` (`none`, `lock`, `logoff`), `return_action` (`none`,
+`lock`, `logoff`, `shutdown`); global only `unassigned_daily_minutes`; per limit `minutes_day` and
+`times`.
+
+`quickBlock` takes a duration of `now`, `today` or `forever` and nothing else; `now` and `today` are
+daily, `forever` is manage. `unlockOverride` and `clearOverrides` are daily only for today's date
+(the server's), any other date is manage.
+
+Approving a time request and `grantMinutes` share one set of rules: both unlock the limit for today,
+and both refuse a limit that has no daily minutes.
 
 With a **daily** token the worst a planted text can do is change today. The MCP client also asks
 before running a tool unless the parent has allowed it permanently, and every action is in the audit
@@ -153,9 +165,10 @@ log with the token's name.
   now, allow today, undo today's changes, answer a time request, add/remove a block or allow entry
   (the last two need a **manage** token). Everything else the token allows goes through
   `list_actions` and `run_action`.
-- Block now and allow today do what the console buttons do. Allow today lifts a lock; it does not
-  undo a block now. That is "undo today's changes" (`clearOverrides`), which also discards minutes
-  and time windows given today. The tool descriptions say so.
+- Block now and allow today do what the console buttons do. Allow today lifts a lock and also removes
+  a zero-minute block of the day (what block now sets); minutes that give time stay. "Undo today's
+  changes" (`clearOverrides`) also discards minutes and time windows given today. The tool
+  descriptions say so.
 - Text that came from the child's computer is returned inside clearly labelled data fields, and the
   tool descriptions say it is not an instruction.
 - Using it sends the child's activity data to the AI provider. The setup documentation says so.

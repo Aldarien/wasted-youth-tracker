@@ -2,6 +2,11 @@
 
 namespace Zieren\WYT\Application\Api;
 
+use Zieren\WYT\Application\Api\Action\ActionCatalogue;
+use Zieren\WYT\Application\Api\Action\ActionForbidden;
+use Zieren\WYT\Application\Api\Action\Caller;
+use Zieren\WYT\Application\Api\Action\TokenSettings;
+use Zieren\WYT\Application\Api\Action\UnknownAction;
 use Zieren\WYT\Application\Api\Read\ActivitiesReader;
 use Zieren\WYT\Application\Api\Read\ActivityReader;
 use Zieren\WYT\Application\Api\Read\AlertsReader;
@@ -13,11 +18,13 @@ use Zieren\WYT\Application\Api\Read\ReportReader;
 use Zieren\WYT\Application\Api\Read\SettingsReader;
 use Zieren\WYT\Application\Api\Read\SuggestionsReader;
 use Zieren\WYT\Application\Api\Read\TrendsReader;
+use Zieren\WYT\Application\Command\CommandBus;
 use Zieren\WYT\Application\Query\ActivityExport;
 use Zieren\WYT\Application\Query\ActivityExportRequest;
 use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Application\Query\PatternPreviewQuery;
 use Zieren\WYT\Application\ValueObject\WindowTitlePattern;
+use Zieren\WYT\Domain\Clock;
 
 /** The parent API answered from this server's own data. */
 final class LocalParentApi implements ParentApi
@@ -35,8 +42,42 @@ final class LocalParentApi implements ParentApi
         private readonly SuggestionsReader $suggestions,
         private readonly AuditReader $audit,
         private readonly PatternPreviewQuery $patterns,
-        private readonly ActivityExportRequest $exports
+        private readonly ActivityExportRequest $exports,
+        private readonly ActionCatalogue $catalogue,
+        private readonly TokenSettings $tokenSettings,
+        private readonly CommandBus $bus,
+        private readonly Clock $clock
     ) {
+    }
+
+    public function perform(Caller $caller, string $action, array $input): void
+    {
+        $definition = $this->catalogue->find($action) ?? throw new UnknownAction($action);
+        $now = $this->clock->now();
+        // A caller that can never run it, whatever the input, is refused before the input is read.
+        if (!$caller->mayEverRun($definition)) {
+            throw new ActionForbidden($action);
+        }
+        $parsed = $definition->parse($input);
+        if (!$caller->mayRun($definition, $parsed, $now)) {
+            throw new ActionForbidden($action);
+        }
+        $scope = $this->tokenSettings->scopeOf($action);
+        if ($caller->isToken() && $scope !== null) {
+            $this->tokenSettings->check($scope, $parsed['configKey'], $parsed['configValue'] ?? null);
+        }
+        $this->bus->dispatch($definition->command($parsed));
+    }
+
+    public function actions(Caller $caller): array
+    {
+        $listed = [];
+        foreach ($this->catalogue->all() as $definition) {
+            if ($caller->mayEverRun($definition)) {
+                $listed[] = $definition->describe();
+            }
+        }
+        return $listed;
     }
 
     public function overview(): array

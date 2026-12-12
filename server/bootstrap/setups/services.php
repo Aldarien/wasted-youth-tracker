@@ -520,13 +520,18 @@ return [
 
     \Zieren\WYT\Application\Service\ClassificationManagementService::class =>
         create(\Zieren\WYT\Application\Service\ClassificationManagementService::class)
-            ->constructor(get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class)),
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class)
+            ),
 
     \Zieren\WYT\Application\Service\MappingManagementService::class =>
         create(\Zieren\WYT\Application\Service\MappingManagementService::class)
             ->constructor(
                 get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class),
-                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class)
+                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Service\ActivityMinutesService::class =>
@@ -611,6 +616,7 @@ return [
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
+            \Zieren\WYT\Application\Service\MinutesGrantService $minutesGrantService,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger,
@@ -679,6 +685,9 @@ return [
             });
             $bus->register(\Zieren\WYT\Application\Command\UnlockOverrideCommand::class, static function (\Zieren\WYT\Application\Command\UnlockOverrideCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->unlock($command->userId, $command->date, $command->limitId);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\GrantMinutesCommand::class, static function (\Zieren\WYT\Application\Command\GrantMinutesCommand $command) use ($minutesGrantService): void {
+                $minutesGrantService->grant($command->userId, $command->limitId, $command->minutes);
             });
             $bus->register(\Zieren\WYT\Application\Command\ClearOverridesCommand::class, static function (\Zieren\WYT\Application\Command\ClearOverridesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);
@@ -905,6 +914,11 @@ return [
     \Zieren\WYT\Application\Api\ParentApi::class =>
         get(\Zieren\WYT\Application\Api\LocalParentApi::class),
 
+    \Zieren\WYT\Application\Api\Action\ActionCatalogue::class =>
+        create(\Zieren\WYT\Application\Api\Action\ActionCatalogue::class)
+            ->constructor(get(\Zieren\WYT\Domain\Clock::class)),
+
     \Zieren\WYT\Application\Command\FormCommandFactory::class =>
-        create(\Zieren\WYT\Application\Command\FormCommandFactory::class),
+        create(\Zieren\WYT\Application\Command\FormCommandFactory::class)
+            ->constructor(get(\Zieren\WYT\Application\Api\Action\ActionCatalogue::class)),
 ];

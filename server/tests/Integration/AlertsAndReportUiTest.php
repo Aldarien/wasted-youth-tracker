@@ -120,6 +120,38 @@ final class AlertsAndReportUiTest extends WebTestCase
         $this->assertSame(400, $bad->getStatusCode());
     }
 
+    public function testTheLimitReachedBoxKeepsTheRuleOnWhenSent(): void
+    {
+        $this->request($this->app, 'POST', '/alerts', [
+            'saveAlertRules' => '1', 'limitReached' => '1', 'offlineMinutes' => '15', 'unclassifiedMinutes' => '0',
+        ]);
+
+        $page = (string) $this->request($this->app, 'GET', '/alerts')->getBody();
+        $this->assertStringContainsString('name="limitReached" value="1" checked', $page);
+    }
+
+    public function testAcknowledgeAllDismissesEveryAlert(): void
+    {
+        $this->raise('first');
+        $this->raise('second');
+
+        $response = $this->request($this->app, 'POST', '/alerts', ['acknowledgeAllAlerts' => '1']);
+
+        $this->assertSame(303, $response->getStatusCode());
+        $this->assertSame([], $this->alerts()->unacknowledged());
+    }
+
+    public function testBadAlertNumbersAreRefusedAndNothingChanges(): void
+    {
+        $this->raise();
+
+        foreach ([['acknowledgeAlert' => '1', 'alertId' => 'x'], ['acknowledgeAlert' => '1'], ['approveTimeRequest' => '1', 'alertId' => '1', 'minutes' => 'x']] as $body) {
+            $this->assertSame(400, $this->request($this->app, 'POST', '/alerts', $body)->getStatusCode());
+        }
+        $this->assertCount(1, $this->alerts()->unacknowledged());
+        $this->assertSame(400, $this->request($this->app, 'POST', '/alerts', ['nothing' => '1'])->getStatusCode());
+    }
+
     public function testAlertPostRequiresCsrfToken(): void
     {
         $this->assertSame(403, $this->request($this->app, 'POST', '/alerts', ['acknowledgeAllAlerts' => '1'], false)->getStatusCode());

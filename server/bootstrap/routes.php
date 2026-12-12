@@ -99,6 +99,8 @@ return static function (App $app) {
             $api->get('/patterns/preview', \Zieren\WYT\Application\Action\Api\GetPatternPreviewAction::class);
             $api->get('/patterns/check', \Zieren\WYT\Application\Action\Api\GetPatternCheckAction::class);
             $api->get('/export/activity.csv', \Zieren\WYT\Application\Action\Api\GetActivityExportAction::class);
+            $api->get('/actions', \Zieren\WYT\Application\Action\Api\GetActionsAction::class);
+            $api->post('/actions/{name}', \Zieren\WYT\Application\Action\Api\PostActionAction::class);
         })->add(RequireParentToken::class);
     }
 
