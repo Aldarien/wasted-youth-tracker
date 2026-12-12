@@ -693,12 +693,12 @@ return [
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);
             });
             $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $overrideManagementService, $limitManagementService): void {
+                // Forever also zeroes today: a day override (a grant, for one) always wins over minutes_day.
                 if ($command->duration === 'forever') {
                     $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
-                } else {
-                    $today = $clock->now()->format('Y-m-d');
-                    $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
                 }
+                $today = $clock->now()->format('Y-m-d');
+                $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
             });
 
             $bus->register(\Zieren\WYT\Application\Command\SetUserConfigCommand::class, static function (\Zieren\WYT\Application\Command\SetUserConfigCommand $command) use ($configManagementService): void {

@@ -447,8 +447,9 @@ Rules a token meets:
 - **Today only for `daily`.** `unlockOverride` and `clearOverrides` need `overrideDate` to be today
   (the server's date); another date needs `manage`. An impossible date (`2026-02-31`) is `400`.
 - **`quickBlock`**: `duration` is `now`, `today` or `forever`, anything else is `400`. `now` and
-  `today` do the same: the limit gets zero minutes for today. `forever` sets the limit's daily
-  minutes to 0 for good, and needs `manage`.
+  `today` do the same: the limit gets zero minutes for today. `forever` does that and also sets the
+  limit's daily minutes to 0 for good, and needs `manage`. Allowing the day later (`unlockOverride`)
+  removes only today's zero; the daily 0 stays.
 - **Setting keys.** A token writes only the keys the console forms offer, with a valid value, through
   `setUserConfig`, `clearUserConfig`, `setGlobalConfig`, `clearGlobalConfig`, `setLimitConfig` and
   `clearLimitConfig`. Another key, such as `retention.days`, is `403`, the same for every spelling,

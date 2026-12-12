@@ -270,8 +270,8 @@ return [
     'Blocked and allowed' => 'Bloqueado y permitido',
     'Windows accounts' => 'Cuentas de Windows',
     'Technical settings' => 'Configuración técnica',
-    'Sets the Total limit to 0 minutes for today: For now and For today do the same. Forever sets its daily minutes to 0 instead, which a weekday value or a one-off change still replaces.'
-        => 'Pone el límite Total en 0 minutos por hoy: «Por ahora» y «Por hoy» hacen lo mismo. «Indefinidamente» pone en 0 sus minutos diarios, que un valor por día de la semana o un cambio puntual igual reemplazan.',
+    'Sets the Total limit to 0 minutes for today: For now and For today do the same. Forever also sets its daily minutes to 0, so it stays blocked on the following days.'
+        => 'Pone el límite Total en 0 minutos por hoy: «Por ahora» y «Por hoy» hacen lo mismo. «Indefinidamente» además pone en 0 sus minutos diarios, así que sigue bloqueado los días siguientes.',
     'Takes away the Block now of today and lifts the locked setting of the Total limit, so the usual daily minutes apply again. It adds no minutes and opens no time windows. Block now with Forever is not undone: change the daily minutes instead. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.'
         => 'Solo quita el ajuste de bloqueo (locked) del límite Total por hoy. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo hoy, define minutos para hoy en Límites de tiempo: es el total del día, incluido el tiempo ya usado. Los horarios cerrados y los otros límites se siguen aplicando.',
     'Windows used in the last 90 days, newest first' => 'Ventanas usadas en los últimos 90 días, de la más reciente a la más antigua',
