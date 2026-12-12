@@ -38,6 +38,17 @@ final class TokenSettings
 
     private const LIMIT = ['minutes_day' => 0, 'times' => null];
 
+    /** Upper bound of the whole-number keys: a typo and garbage guard, not a security control. */
+    private const MAXIMUM = [
+        'sample_interval_seconds' => 300,
+        'warn_seconds' => 3600,
+        'grace_period_seconds' => 3600,
+        'kill_after_seconds' => 600,
+        'offline_grace_period_seconds' => 3600,
+        'unassigned_daily_minutes' => 1440,
+        'minutes_day' => 1440,
+    ];
+
     /** Keys whose case-insensitive match is refused outright, so a differently cased spelling is no way round. */
     private const NEVER = '/^(retention\.|(block|allow|except)_(site|app)_)/i';
 
@@ -86,11 +97,13 @@ final class TokenSettings
         return $allowed[$key];
     }
 
-    /** A whole decimal number: digits only (no sign, space, decimal point or exponent), at most 9 of them. */
+    /** A whole decimal number: digits only (no sign, space, decimal point or exponent), at most 9 of them,
+     * within the key's minimum and maximum. */
     private function checkWholeNumber(string $key, string $value, int $minimum): void
     {
-        if (preg_match('/^[0-9]{1,9}$/', $value) !== 1 || (int) $value < $minimum) {
-            throw new \InvalidArgumentException("Invalid value for $key: a whole number of at least $minimum.");
+        $maximum = self::MAXIMUM[$key];
+        if (preg_match('/^[0-9]{1,9}$/', $value) !== 1 || (int) $value < $minimum || (int) $value > $maximum) {
+            throw new \InvalidArgumentException("Invalid value for $key: a whole number from $minimum to $maximum.");
         }
     }
 
