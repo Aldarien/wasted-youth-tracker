@@ -3,6 +3,7 @@
 namespace Zieren\WYT\Application\ViewModel;
 
 use Zieren\WYT\Application\Service\ActivityLimit;
+use Zieren\WYT\Domain\Defaults;
 use Zieren\WYT\Domain\Entity\User;
 
 /**
@@ -15,7 +16,7 @@ final class ConsoleActivitiesPresenter
     /**
      * @param array<string, mixed> $answer the answer of ParentApi::activities()
      * @param User[] $users
-     * @return array{activityLimits: array<int, list<array<string, mixed>>>, activityMinutes: array<int, array<string, ?string>>}
+     * @return array{activityLimits: array<int, list<array<string, mixed>>>, activityMinutes: array<int, array<string, ?string>>, activityLocked: array<int, list<int>>}
      */
     public function activities(array $answer, array $users): array
     {
@@ -31,7 +32,7 @@ final class ConsoleActivitiesPresenter
      * @param User[] $users
      * @param array<string, array<int, array<string, mixed>>> $limits child id => limit id => config (name, minutes_day, ...)
      * @param array<int, list<int>> $mappings class id => ids of the limits it counts against
-     * @return array{activityLimits: array<int, list<array<string, mixed>>>, activityMinutes: array<int, array<string, ?string>>}
+     * @return array{activityLimits: array<int, list<array<string, mixed>>>, activityMinutes: array<int, array<string, ?string>>, activityLocked: array<int, list<int>>}
      */
     public function fromRows(array $classNames, array $users, array $limits, array $mappings): array
     {
@@ -56,7 +57,7 @@ final class ConsoleActivitiesPresenter
     /**
      * @param array<int, list<array<string, mixed>>> $rows class id => limits of every child (the API's entries)
      * @param User[] $users
-     * @return array{activityLimits: array<int, list<array<string, mixed>>>, activityMinutes: array<int, array<string, ?string>>}
+     * @return array{activityLimits: array<int, list<array<string, mixed>>>, activityMinutes: array<int, array<string, ?string>>, activityLocked: array<int, list<int>>}
      */
     private function build(array $rows, array $users): array
     {
@@ -66,8 +67,10 @@ final class ConsoleActivitiesPresenter
         }
         $limits = [];
         $minutes = [];
+        $locked = [];
         foreach ($rows as $classId => $entries) {
             $limits[$classId] = [];
+            $locked[$classId] = [];
             foreach ($users as $user) {
                 $minutes[$classId][$user->id] = null;
             }
@@ -79,11 +82,15 @@ final class ConsoleActivitiesPresenter
                     'counted' => $entry['counted'],
                     'isTotal' => $entry['limit_id'] === ($totals[$entry['child']] ?? null),
                 ];
+                // The Total limit always counts everything not sorted into an activity: its switch on the Default activity cannot be turned off.
+                if ($classId === Defaults::DEFAULT_CLASS_ID && $entry['counted'] && $entry['limit_id'] === ($totals[$entry['child']] ?? null)) {
+                    $locked[$classId][] = $entry['limit_id'];
+                }
                 if ($entry['own'] && $entry['minutes_day'] !== null) {
                     $minutes[$classId][$entry['child']] = (string) $entry['minutes_day'];
                 }
             }
         }
-        return ['activityLimits' => $limits, 'activityMinutes' => $minutes];
+        return ['activityLimits' => $limits, 'activityMinutes' => $minutes, 'activityLocked' => $locked];
     }
 }

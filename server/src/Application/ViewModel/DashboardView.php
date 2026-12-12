@@ -25,6 +25,25 @@ final class DashboardView
     }
 
     /**
+     * The same view with the status of each child taken from elsewhere (the parent API).
+     *
+     * @param array<string, ChildStatusView> $children
+     */
+    public function withChildren(array $children): self
+    {
+        return new self(
+            $this->setup,
+            $this->userCount,
+            $this->classCount,
+            $this->totalLimitCount,
+            $this->recentActivity,
+            $this->unclassified,
+            $children,
+            $this->perSite
+        );
+    }
+
+    /**
      * The same view with the three lists of the activity feed taken from elsewhere (the parent API).
      *
      * @param array{recentActivity: array<int, array<string, mixed>>, unclassified: array<int, array<string, mixed>>, perSite: array<int, array<string, mixed>>} $feed

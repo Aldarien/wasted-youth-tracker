@@ -53,6 +53,14 @@ final class ConsoleActivitiesPresenterTest extends TestCase
         $this->assertSame([1 => ['ana' => null, 'ben' => null], 2 => ['ana' => '10', 'ben' => null]], $view['activityMinutes']);
     }
 
+    public function testOnlyTheCountedTotalLimitOfTheDefaultActivityIsLocked(): void
+    {
+        $view = (new ConsoleActivitiesPresenter())->activities(self::answer(), self::users());
+
+        // Class 1 counts ana's Total (limit 1) and ben's Total (limit 3); class 2 counts ana's Total too but is not the Default.
+        $this->assertSame([1 => [1, 3], 2 => []], $view['activityLocked']);
+    }
+
     public function testWithoutTheApiTheRowsGiveTheSameView(): void
     {
         $limits = [

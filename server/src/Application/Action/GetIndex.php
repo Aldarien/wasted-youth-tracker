@@ -12,6 +12,7 @@ use Zieren\WYT\Application\ViewModel\AdminPageView;
 use Zieren\WYT\Application\ViewModel\ConsoleActivitiesPresenter;
 use Zieren\WYT\Application\ViewModel\ConsoleBlocksPresenter;
 use Zieren\WYT\Application\ViewModel\ConsoleFeedPresenter;
+use Zieren\WYT\Application\ViewModel\ConsoleOverviewPresenter;
 use Zieren\WYT\Domain\Clock;
 
 class GetIndex
@@ -25,7 +26,8 @@ class GetIndex
         private readonly ?ParentApi $api = null,
         private readonly ConsoleBlocksPresenter $presenter = new ConsoleBlocksPresenter(),
         private readonly ConsoleFeedPresenter $feedPresenter = new ConsoleFeedPresenter(),
-        private readonly ConsoleActivitiesPresenter $activitiesPresenter = new ConsoleActivitiesPresenter()
+        private readonly ConsoleActivitiesPresenter $activitiesPresenter = new ConsoleActivitiesPresenter(),
+        private readonly ConsoleOverviewPresenter $overviewPresenter = new ConsoleOverviewPresenter()
     ) {
     }
 
@@ -42,10 +44,14 @@ class GetIndex
     public function variables(): array
     {
         $pageData = $this->adminViewService->getPageData();
-        // The devices, the parent activity, the settings and the activity feed come through the parent API, as an MCP client would read them.
+        // The devices, the parent activity, the settings, the activity feed and the overview (cards, attention, setup) come
+        // through the parent API, as an MCP client would read them.
+        $overview = $this->overview($pageData);
         $dashboard = $this->api === null
             ? $pageData->dashboard
-            : $pageData->dashboard->withFeed($this->feedPresenter->feed($this->api->activity(), $this->clock->now()->getTimezone()));
+            : $pageData->dashboard
+                ->withFeed($this->feedPresenter->feed($this->api->activity(), $this->clock->now()->getTimezone()))
+                ->withChildren($overview['children']);
         $devices = $this->api === null
             ? ['devices' => [], 'unassignedAccounts' => [], 'clientPackage' => null]
             : $this->presenter->devices($this->api->devices());
@@ -54,12 +60,34 @@ class GetIndex
             $this->settings($pageData->users),
             $this->activities($pageData),
             [
+                'attention' => $overview['attention'],
+                'wizard' => $overview['wizard'],
                 'dashboard' => $dashboard,
                 'pruneFromDate' => $this->clock->now(),
                 'auditEntries' => $this->api === null ? [] : $this->presenter->audit($this->api->audit()),
             ],
             $devices
         );
+    }
+
+    /**
+     * The cards of Right now, the rows of Needs attention and the Get started wizard.
+     *
+     * @return array{children: array<string, \Zieren\WYT\Application\ViewModel\ChildStatusView>, attention: list<array<string, mixed>>, wizard: array<string, mixed>}
+     */
+    private function overview(AdminPageView $pageData): array
+    {
+        if ($this->api !== null) {
+            $answer = $this->api->overview();
+            return [
+                'children' => $this->overviewPresenter->children($answer, $this->clock->now()->getTimezone()),
+                'attention' => $this->overviewPresenter->attention($answer['attention']),
+                'wizard' => $this->overviewPresenter->wizard($this->api->setup()),
+            ];
+        }
+        // Without the API (what AdminViewTest builds): the view and the limits of AdminViewService, through the same rules.
+        return ['children' => $pageData->dashboard->children]
+            + $this->overviewPresenter->fromRows($pageData->users, $pageData->dashboard, $pageData->limits);
     }
 
     /**
