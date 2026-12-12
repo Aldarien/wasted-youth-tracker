@@ -312,3 +312,13 @@ async def test_run_action_refuses_fields_json_cannot_carry(make_client, fields):
     with pytest.raises(ValueError):
         await tools.run_action(make_client(handler), "grantMinutes", fields)
     assert seen == []
+
+
+async def test_missing_server_date_is_reported_without_a_fake_status(make_client):
+    def handler(request):
+        return httpx.Response(200, json={"children": []})
+
+    with pytest.raises(ApiError) as caught:
+        await tools.allow_today(make_client(handler), "ana", 1)
+    assert caught.value.message == "The server's overview did not include a date."
+    assert caught.value.status == 0

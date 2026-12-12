@@ -8,11 +8,11 @@ from conftest import TOKEN
 from wyt_mcp.server import build_server
 
 TOOLS = {
-    "overview", "child", "alerts", "activity", "report", "list_actions", "run_action",
+    "overview", "child", "alerts", "activity", "report", "settings", "list_actions", "run_action",
     "grant_minutes", "block_now", "allow_today", "undo_todays_changes",
     "answer_time_request", "add_access_entry", "remove_access_entry",
 }
-READ_TOOLS = {"overview", "child", "alerts", "activity", "report", "list_actions"}
+READ_TOOLS = {"overview", "child", "alerts", "activity", "report", "settings", "list_actions"}
 
 
 def fake_api(post_status=200, post_body=None):
@@ -186,3 +186,39 @@ async def test_a_plain_whole_number_still_works(session_for):
             "grant_minutes", {"child_id": "ana", "limit_id": 3, "minutes": 20}
         )
     assert not result.isError and len(seen) == 1
+
+
+async def test_block_now_says_what_forever_does(session_for):
+    text = (await descriptions(session_for))["block_now"]
+    assert "'now' and 'today' do the same" in text
+    assert "for good" in text and "manage" in text
+    assert "not documented to undo" in text
+
+
+async def test_grant_minutes_says_its_preconditions(session_for):
+    text = (await descriptions(session_for))["grant_minutes"]
+    assert "daily minutes" in text
+    assert "unlocks the limit" in text
+    assert "spent" in text
+
+
+async def test_settings_and_remove_access_entry_point_to_each_other(session_for):
+    found = await descriptions(session_for)
+    assert "rule keys" in found["settings"] and "everyone" in found["settings"]
+    assert "settings tool" in found["remove_access_entry"]
+    assert "child tool" in found["remove_access_entry"]
+
+
+async def test_tool_annotations(session_for):
+    handler, _ = fake_api()
+    async with session_for(handler) as session:
+        found = {t.name: t.annotations for t in (await session.list_tools()).tools}
+    for name in READ_TOOLS:
+        assert found[name].readOnlyHint is True, name
+    for name in TOOLS - READ_TOOLS:
+        assert found[name].readOnlyHint is False, name
+    for name in ("grant_minutes", "answer_time_request", "run_action", "add_access_entry"):
+        assert found[name].idempotentHint is False, name
+    for name in ("block_now", "allow_today", "undo_todays_changes", "remove_access_entry"):
+        assert found[name].idempotentHint is True, name
+    assert all(found[n].openWorldHint is False for n in TOOLS)

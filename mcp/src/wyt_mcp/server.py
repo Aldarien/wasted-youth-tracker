@@ -8,6 +8,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import StrictBool, StrictInt
 
 from . import tools
@@ -28,6 +29,10 @@ DESCRIPTIONS = {
     "alerts": "Open alerts (including time requests) and alert rules. " + DATA_NOTE,
     "activity": "Recent, unsorted and per site activity. " + DATA_NOTE,
     "report": "The weekly report. " + DATA_NOTE,
+    "settings": (
+        "The settings that apply to everyone, including the access rules for everyone "
+        "with their rule keys (use a key with remove_access_entry). " + DATA_NOTE
+    ),
     "list_actions": (
         "Names the actions this token may run, with the fields each takes. Call it "
         "before run_action. " + DATA_NOTE
@@ -42,12 +47,16 @@ DESCRIPTIONS = {
         "one fits."
     ),
     "grant_minutes": (
-        "Adds minutes (1 to 240) to today's time on a limit. grantMinutes is "
-        "cumulative and not idempotent: calling it twice adds twice."
+        "Adds minutes (1 to 240) to today's time on a limit. The limit must have daily "
+        "minutes, or the server refuses. It unlocks the limit for today. After Block now "
+        "it leaves the minutes already spent plus these minutes, not an unlimited limit. "
+        "grantMinutes is cumulative and not idempotent: calling it twice adds twice."
     ),
     "block_now": (
         "Block now means zero minutes for today on that limit. duration is 'now' "
-        "(default), 'today' or 'forever'; 'forever' needs a manage token."
+        "(default), 'today' or 'forever'. 'now' and 'today' do the same. 'forever' sets "
+        "the limit's daily minutes to 0 for good and needs a manage token; allow_today "
+        "is not documented to undo it."
     ),
     "allow_today": (
         "Allow today lifts a lock and also removes a zero-minute block of the day; "
@@ -68,9 +77,34 @@ DESCRIPTIONS = {
         "it applies to everyone. Needs a manage token."
     ),
     "remove_access_entry": (
-        "Removes an access entry by its rule_key (from the child or settings data). "
-        "Without child_id it is the entry for everyone. Needs a manage token."
+        "Removes an access entry by its rule_key. For a child's own entry take the key "
+        "from the child tool and pass child_id; for an entry for everyone take it from "
+        "the settings tool and leave child_id out. Needs a manage token."
     ),
+}
+
+
+def _annotations(read_only: bool = False, destructive: bool = False, idempotent: bool = False):
+    return ToolAnnotations(
+        readOnlyHint=read_only,
+        destructiveHint=False if read_only else destructive,
+        idempotentHint=idempotent,
+        openWorldHint=False,
+    )
+
+
+READ_TOOLS = ("overview", "child", "alerts", "activity", "report", "settings", "list_actions")
+# Every tool must be listed: a missing one is a KeyError at start, never a silent read-only.
+ANNOTATIONS = {
+    **{name: _annotations(read_only=True, idempotent=True) for name in READ_TOOLS},
+    "grant_minutes": _annotations(),
+    "block_now": _annotations(destructive=True, idempotent=True),
+    "allow_today": _annotations(idempotent=True),
+    "undo_todays_changes": _annotations(destructive=True, idempotent=True),
+    "answer_time_request": _annotations(),
+    "add_access_entry": _annotations(),
+    "remove_access_entry": _annotations(destructive=True, idempotent=True),
+    "run_action": _annotations(destructive=True),
 }
 
 
@@ -111,6 +145,9 @@ def build_server(client: ParentApiClient) -> FastMCP:
     async def report() -> dict:
         return await tools.report(client)
 
+    async def settings() -> dict:
+        return await tools.settings(client)
+
     async def list_actions() -> dict:
         return await tools.list_actions(client)
 
@@ -141,9 +178,13 @@ def build_server(client: ParentApiClient) -> FastMCP:
         return await tools.remove_access_entry(client, rule_key, child_id)
 
     for fn in (
-        overview, child, alerts, activity, report, list_actions, run_action, grant_minutes,
+        overview, child, alerts, activity, report, settings, list_actions, run_action, grant_minutes,
         block_now, allow_today, undo_todays_changes, answer_time_request, add_access_entry,
         remove_access_entry,
     ):
-        server.tool(name=fn.__name__, description=DESCRIPTIONS[fn.__name__])(_guarded(fn))
+        server.tool(
+            name=fn.__name__,
+            description=DESCRIPTIONS[fn.__name__],
+            annotations=ANNOTATIONS[fn.__name__],
+        )(_guarded(fn))
     return server

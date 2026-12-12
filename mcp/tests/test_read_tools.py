@@ -23,6 +23,7 @@ def fake_api(body=None):
         (tools.alerts, "/api/parent/v1/alerts"),
         (tools.activity, "/api/parent/v1/activity"),
         (tools.report, "/api/parent/v1/report"),
+        (tools.settings, "/api/parent/v1/settings"),
         (tools.list_actions, "/api/parent/v1/actions"),
     ],
 )

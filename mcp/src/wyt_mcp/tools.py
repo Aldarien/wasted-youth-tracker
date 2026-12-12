@@ -52,6 +52,10 @@ async def report(client: ParentApiClient) -> dict:
     return _labelled(await client.get("/report"))
 
 
+async def settings(client: ParentApiClient) -> dict:
+    return _labelled(await client.get("/settings"))
+
+
 async def list_actions(client: ParentApiClient) -> dict:
     return _labelled(await client.get("/actions"))
 
@@ -106,7 +110,7 @@ async def _server_today(client: ParentApiClient) -> str:
     overview_body = await client.get("/overview")
     date = overview_body.get("date") if isinstance(overview_body, dict) else None
     if not isinstance(date, str) or not date:
-        raise ApiError(200, None, "The server's overview did not say today's date.")
+        raise ApiError(0, None, "The server's overview did not include a date.")
     return date
 
 
