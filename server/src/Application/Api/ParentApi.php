@@ -35,7 +35,7 @@ interface ParentApi
     public function alerts(): array;
 
     /**
-     * The open alerts alone, newest first, without the rules: what a banner needs.
+     * The open alerts alone, newest first, without the rules: what a banner needs. It has no HTTP route.
      *
      * @param int|null $limit at most this many; null and anything above the cap give the cap (AlertCaps::OPEN)
      * @return list<array{id: ?int, type: string, message: string, created_at: int}>

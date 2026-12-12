@@ -19,7 +19,8 @@ final class AlertBanner implements MiddlewareInterface
     /** @var list<array{id: ?int, type: string, message: string, created_at: int}>|null */
     private ?array $alerts = null;
 
-    public function __construct(private readonly ParentApi $api)
+    /** @param \Closure(): ParentApi $api builds the API when the banner first needs it, not when Twig is created */
+    public function __construct(private readonly \Closure $api)
     {
     }
 
@@ -36,7 +37,7 @@ final class AlertBanner implements MiddlewareInterface
             return $this->alerts;
         }
         try {
-            return $this->alerts = $this->api->openAlerts(AlertCaps::BANNER);
+            return $this->alerts = ($this->api)()->openAlerts(AlertCaps::BANNER);
         } catch (\Throwable) {
             return $this->alerts = []; // a banner must never take the page down (e.g. before the migration ran)
         }

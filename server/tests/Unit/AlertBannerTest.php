@@ -18,7 +18,7 @@ final class AlertBannerTest extends TestCase
     {
         $api = $this->createMock(ParentApi::class);
         $api->expects($this->once())->method('openAlerts')->with(AlertCaps::BANNER)->willReturn([self::ALERT]);
-        $banner = new AlertBanner($api);
+        $banner = new AlertBanner(static fn (): ParentApi => $api);
 
         $this->assertSame([self::ALERT], $banner->alerts());
         $this->assertSame([self::ALERT], $banner->alerts(), 'the header and the toasts share one fetch');
@@ -28,7 +28,7 @@ final class AlertBannerTest extends TestCase
     {
         $api = $this->createMock(ParentApi::class);
         $api->expects($this->exactly(2))->method('openAlerts')->willReturnOnConsecutiveCalls([self::ALERT], []);
-        $banner = new AlertBanner($api);
+        $banner = new AlertBanner(static fn (): ParentApi => $api);
         $handler = $this->createStub(RequestHandlerInterface::class);
         $handler->method('handle')->willReturn(new Response());
 
@@ -44,9 +44,29 @@ final class AlertBannerTest extends TestCase
     {
         $api = $this->createMock(ParentApi::class);
         $api->expects($this->once())->method('openAlerts')->willThrowException(new \RuntimeException('no table'));
-        $banner = new AlertBanner($api);
+        $banner = new AlertBanner(static fn (): ParentApi => $api);
 
         $this->assertSame([], $banner->alerts());
         $this->assertSame([], $banner->alerts(), 'a failure is not retried within the request');
+    }
+
+    public function testBuildingTheBannerDoesNotReachForTheApi(): void
+    {
+        $asked = 0;
+        $banner = new AlertBanner(static function () use (&$asked): ParentApi {
+            $asked++;
+            throw new \LogicException('not yet');
+        });
+
+        $this->assertSame(0, $asked);
+        $this->assertSame([], $banner->alerts());
+        $this->assertSame(1, $asked);
+    }
+
+    public function testAProviderThatFailsGivesTheSameGuardedEmptyAnswer(): void
+    {
+        $banner = new AlertBanner(static fn (): ParentApi => throw new \RuntimeException('graph broke'));
+
+        $this->assertSame([], $banner->alerts());
     }
 }

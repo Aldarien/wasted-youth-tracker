@@ -915,8 +915,10 @@ return [
 
     // One object is the Twig global and the middleware that makes it forget between requests.
     \Zieren\WYT\Infrastructure\Http\AlertBanner::class =>
-        create(\Zieren\WYT\Infrastructure\Http\AlertBanner::class)
-            ->constructor(get(\Zieren\WYT\Application\Api\ParentApi::class)),
+        static fn (\Psr\Container\ContainerInterface $c) => new \Zieren\WYT\Infrastructure\Http\AlertBanner(
+            // Lazy: Twig is also built for the login page and the report mail, which need no API.
+            static fn (): \Zieren\WYT\Application\Api\ParentApi => $c->get(\Zieren\WYT\Application\Api\ParentApi::class)
+        ),
 
     \Zieren\WYT\Application\Api\ParentApi::class =>
         get(\Zieren\WYT\Application\Api\LocalParentApi::class),
