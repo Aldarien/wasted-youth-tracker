@@ -43,10 +43,10 @@ class Config:
         if ca_file is not None:
             try:
                 ssl.create_default_context(cafile=ca_file)
-            except OSError:
-                raise ConfigError(f"WYT_CA_FILE is not a readable file: {ca_file}") from None
             except ssl.SSLError:
                 raise ConfigError(f"WYT_CA_FILE is not a valid PEM certificate: {ca_file}") from None
+            except OSError:  # after SSLError, its subclass
+                raise ConfigError(f"WYT_CA_FILE is not a readable file: {ca_file}") from None
         return cls(url=_check_url(url), token=token, ca_file=ca_file)
 
 

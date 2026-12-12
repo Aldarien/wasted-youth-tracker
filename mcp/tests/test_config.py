@@ -103,3 +103,10 @@ def test_config_error_does_not_contain_token():
     with pytest.raises(ConfigError) as info:
         Config.from_env(env(WYT_URL="http://wyt.example.lan"))
     assert "wyt_pat_abc" not in str(info.value)
+
+
+def test_garbage_ca_file_is_reported_as_invalid_pem(tmp_path):
+    bad = tmp_path / "bad.pem"
+    bad.write_text("this is not a certificate")
+    with pytest.raises(ConfigError, match="not a valid PEM certificate"):
+        Config.from_env(env(WYT_CA_FILE=str(bad)))
