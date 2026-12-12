@@ -2,6 +2,9 @@
 
 namespace Zieren\WYT\Application\Api;
 
+use Zieren\WYT\Application\Api\Action\ActionForbidden;
+use Zieren\WYT\Application\Api\Action\Caller;
+use Zieren\WYT\Application\Api\Action\UnknownAction;
 use Zieren\WYT\Application\Query\ActivityExport;
 
 /**
@@ -60,4 +63,21 @@ interface ParentApi
      * A null child means every child, null days the default window.
      */
     public function exportActivity(?string $childId, ?int $days, ?int $parentId): ?ActivityExport;
+
+    /**
+     * Runs one of the parent's actions, as the console button of that name would.
+     *
+     * @param array<array-key, mixed> $input the action's fields; unknown ones are ignored
+     * @throws UnknownAction when there is no such action
+     * @throws ActionForbidden when the caller's level does not allow it
+     * @throws \InvalidArgumentException when a field is missing or not valid
+     */
+    public function perform(Caller $caller, string $action, array $input): void;
+
+    /**
+     * The actions the caller may run, with their fields.
+     *
+     * @return list<array{name: string, level: ?string, fields: list<array{name: string, type: string, required: bool}>}>
+     */
+    public function actions(Caller $caller): array;
 }
