@@ -8,6 +8,8 @@ use Zieren\WYT\Application\Api\ParentApi;
 use Zieren\WYT\Application\Service\AdminViewService;
 use Zieren\WYT\Application\Service\ClientConfigService;
 use Zieren\WYT\Application\Service\Contract\RetentionServiceInterface;
+use Zieren\WYT\Application\ViewModel\AdminPageView;
+use Zieren\WYT\Application\ViewModel\ConsoleActivitiesPresenter;
 use Zieren\WYT\Application\ViewModel\ConsoleBlocksPresenter;
 use Zieren\WYT\Application\ViewModel\ConsoleFeedPresenter;
 use Zieren\WYT\Domain\Clock;
@@ -22,7 +24,8 @@ class GetIndex
         private readonly ?ClientConfigService $clientConfigService = null,
         private readonly ?ParentApi $api = null,
         private readonly ConsoleBlocksPresenter $presenter = new ConsoleBlocksPresenter(),
-        private readonly ConsoleFeedPresenter $feedPresenter = new ConsoleFeedPresenter()
+        private readonly ConsoleFeedPresenter $feedPresenter = new ConsoleFeedPresenter(),
+        private readonly ConsoleActivitiesPresenter $activitiesPresenter = new ConsoleActivitiesPresenter()
     ) {
     }
 
@@ -49,6 +52,7 @@ class GetIndex
         return array_merge(
             $pageData->toArray(),
             $this->settings($pageData->users),
+            $this->activities($pageData),
             [
                 'dashboard' => $dashboard,
                 'pruneFromDate' => $this->clock->now(),
@@ -56,6 +60,24 @@ class GetIndex
             ],
             $devices
         );
+    }
+
+    /**
+     * The switches of the Activities tab and the daily minutes of each activity's own limit.
+     *
+     * @return array<string, mixed>
+     */
+    private function activities(AdminPageView $pageData): array
+    {
+        if ($this->api !== null) {
+            return $this->activitiesPresenter->activities($this->api->activities(), $pageData->users);
+        }
+        // Without the API (what AdminViewTest builds): the rows of AdminViewService, through the same ActivityLimit rule.
+        $names = [];
+        foreach ($pageData->classes as $class) {
+            $names[$class->id] = $class->name;
+        }
+        return $this->activitiesPresenter->fromRows($names, $pageData->users, $pageData->limits, $pageData->mappings);
     }
 
     /**

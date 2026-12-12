@@ -469,28 +469,26 @@
                         <div class="counts-against">
                             <span class="counts-title">{{ t('Counts against') }}{{ ui.tip(t("Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.")) }}</span>
                             <div class="count-switches">
-                                {% for mappingUser in users %}
-                                    {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
-                                        {% set counted = mappingLimitId in (mappings[class.id] ?? []) %}
-                                        {% if counted and mappingUser.totalLimitId == mappingLimitId and isDefault %}
+                                {% for mappingEntry in activityLimits[class.id] ?? [] %}
+                                        {% set counted = mappingEntry.counted %}
+                                        {% if counted and mappingEntry.isTotal and isDefault %}
                                             <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
-                                                title="{{ t('The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.', {name: mappingUser.id}) }}">
+                                                title="{{ t('The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.', {name: mappingEntry.child}) }}">
                                                 <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
-                                                <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
+                                                <span class="switch-text">{{ mappingEntry.child }} &middot; {{ mappingEntry.name }}</span>
                                             </span></span>
                                         {% else %}
                                         <form method="post" class="count-switch">{{ csrf_field() }}
                                             <input type="hidden" name="classId" value="{{ class.id }}">
-                                            <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
+                                            <input type="hidden" name="limitId" value="{{ mappingEntry.limitId }}">
                                             <button type="submit" name="{{ counted ? 'removeMapping' : 'addMapping' }}" value="1" role="switch"
                                                 aria-checked="{{ counted ? 'true' : 'false' }}" class="switch-button{{ counted ? ' on' : '' }}"
-                                                title="{{ t(counted ? 'Counts against {limit} of {name}. Click to stop counting.' : 'Does not count against {limit} of {name}. Click to count it.', {limit: mappingLimit.name, name: mappingUser.id}) }}">
+                                                title="{{ t(counted ? 'Counts against {limit} of {name}. Click to stop counting.' : 'Does not count against {limit} of {name}. Click to count it.', {limit: mappingEntry.name, name: mappingEntry.child}) }}">
                                                 <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
-                                                <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
+                                                <span class="switch-text">{{ mappingEntry.child }} &middot; {{ mappingEntry.name }}</span>
                                             </button>
                                         </form>
                                         {% endif %}
-                                    {% endfor %}
                                 {% endfor %}
                             </div>
                         </div>
