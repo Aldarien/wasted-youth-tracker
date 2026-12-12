@@ -16,6 +16,9 @@ interface ParentApi
     /** @return array<string, mixed> today at a glance: every child and what needs attention */
     public function overview(): array;
 
+    /** @return array<string, mixed> how far the first-run setup is: the first child, its Total limit and the daily minutes of that limit */
+    public function setup(): array;
+
     /** @return array<string, mixed>|null one child, null when there is no such child */
     public function child(string $id, int $historyPage): ?array;
 

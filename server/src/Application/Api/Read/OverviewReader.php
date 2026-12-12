@@ -4,6 +4,7 @@ namespace Zieren\WYT\Application\Api\Read;
 
 use Zieren\WYT\Application\Query\DashboardQueryService;
 use Zieren\WYT\Application\Query\DeviceListQuery;
+use Zieren\WYT\Application\Service\OverviewAttention;
 use Zieren\WYT\Application\ViewModel\DashboardView;
 use Zieren\WYT\Domain\Clock;
 use Zieren\WYT\Domain\Entity\User;
@@ -12,8 +13,6 @@ use Zieren\WYT\Domain\Repository\UserRepositoryInterface;
 /** GET /overview: the start page of the console as data. */
 class OverviewReader
 {
-    private const UNCLASSIFIED_IN_ATTENTION = 5;
-
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly DashboardQueryService $dashboard,
@@ -50,31 +49,7 @@ class OverviewReader
      */
     private function attention(array $users, DashboardView $view): array
     {
-        $items = [];
-        foreach ($users as $user) {
-            $status = $view->children[$user->id];
-            if ($status->unackedError !== '') {
-                $items[] = ['type' => 'client_error', 'child' => $user->id, 'message' => $status->unackedError];
-            }
-            foreach ($status->budgets as $budget) {
-                if ($budget->locked) {
-                    $items[] = [
-                        'type' => 'limit_locked',
-                        'child' => $user->id,
-                        'limit_id' => $budget->limitId,
-                        'limit' => $budget->name,
-                    ];
-                }
-            }
-        }
-        foreach (array_slice($view->unclassified, 0, self::UNCLASSIFIED_IN_ATTENTION) as $row) {
-            $items[] = [
-                'type' => 'unclassified',
-                'child' => $row['user'],
-                'app' => $row['app'],
-                'seconds' => $row['seconds'],
-            ];
-        }
+        $items = OverviewAttention::from($users, $view);
         foreach ($this->deviceList->unassignedAccounts($this->deviceList->devices()) as $unassigned) {
             $account = AccountData::from($unassigned);
             $items[] = [

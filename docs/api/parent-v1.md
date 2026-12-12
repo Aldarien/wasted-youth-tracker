@@ -85,6 +85,7 @@ expires or is revoked. It cannot be extended: create a new one.
 |---------|-----------------|
 | [`/token`](#get-token) | what the token in use is |
 | [`/overview`](#get-overview) | every child now, and what needs attention |
+| [`/setup`](#get-setup) | how far the first-run setup is |
 | [`/children/{id}`](#get-childrenid) | one child: limits, settings, accounts, history |
 | [`/activity`](#get-activity) | recent, unsorted and per site activity |
 | [`/activities`](#get-activities) | the activities and their patterns |
@@ -148,6 +149,19 @@ The start page of the console. No parameters.
 `limit_id`, `limit`); then at most **5** `unclassified` entries in all (`child`, `app`, `seconds`),
 the first ones of the `unclassified` list of `/activity`; then every `unassigned_account`
 (`account_id`, `name`, `device`).
+
+## `GET /setup`
+
+How far the first-run setup is, as facts: the console shows its "Get started" steps from them. No parameters.
+
+```json
+{"first_child": {"id": "ana", "total_limit_id": 3, "daily_minutes": null}}
+```
+
+- `first_child`: the first child of the console's list; `null` while no child exists (the first step).
+- `total_limit_id`: that child's Total limit.
+- `daily_minutes`: the daily minutes of that Total limit; `null` until they are set (the second step).
+  `0` counts as set. Only the first child matters: later children do not change the answer.
 
 ## `GET /children/{id}`
 

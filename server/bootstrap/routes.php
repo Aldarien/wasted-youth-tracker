@@ -88,6 +88,7 @@ return static function (App $app) {
         $app->group('/api/parent/v1', static function (RouteCollectorProxy $api) {
             $api->get('/token', \Zieren\WYT\Application\Action\Api\GetTokenAction::class);
             $api->get('/overview', \Zieren\WYT\Application\Action\Api\GetOverviewAction::class);
+            $api->get('/setup', \Zieren\WYT\Application\Action\Api\GetSetupProgressAction::class);
             $api->get('/children/{id}', \Zieren\WYT\Application\Action\Api\GetChildAction::class);
             $api->get('/activity', \Zieren\WYT\Application\Action\Api\GetActivityAction::class);
             $api->get('/activities', \Zieren\WYT\Application\Action\Api\GetActivitiesAction::class);

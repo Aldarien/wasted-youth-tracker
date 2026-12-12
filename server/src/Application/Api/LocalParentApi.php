@@ -16,6 +16,7 @@ use Zieren\WYT\Application\Api\Read\DevicesReader;
 use Zieren\WYT\Application\Api\Read\OverviewReader;
 use Zieren\WYT\Application\Api\Read\ReportReader;
 use Zieren\WYT\Application\Api\Read\SettingsReader;
+use Zieren\WYT\Application\Api\Read\SetupReader;
 use Zieren\WYT\Application\Api\Read\SuggestionsReader;
 use Zieren\WYT\Application\Api\Read\TrendsReader;
 use Zieren\WYT\Application\Command\CommandBus;
@@ -31,6 +32,7 @@ final class LocalParentApi implements ParentApi
 {
     public function __construct(
         private readonly OverviewReader $overview,
+        private readonly SetupReader $setup,
         private readonly ChildReader $children,
         private readonly ActivityReader $activity,
         private readonly ActivitiesReader $activities,
@@ -83,6 +85,11 @@ final class LocalParentApi implements ParentApi
     public function overview(): array
     {
         return $this->overview->read();
+    }
+
+    public function setup(): array
+    {
+        return $this->setup->read();
     }
 
     public function child(string $id, int $historyPage): ?array
