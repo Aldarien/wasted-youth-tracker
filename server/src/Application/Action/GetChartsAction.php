@@ -20,7 +20,7 @@ final class GetChartsAction
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        // The page casts garbage to 0 days (the API reads it as absent): kept, the API clamps to 1..90.
+        // The query value is cast with (int), so garbage becomes 0 (the API would read it as absent); the API then clamps it to 1..90.
         $days = $request->getQueryParams()['days'] ?? null;
         $trends = $this->api->trends($days === null ? null : (int) $days);
 

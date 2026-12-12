@@ -32,30 +32,31 @@
         <header class="panel-header"><strong>{{ t('Dashboard') }}</strong><small>{{ t('Overview of your family screen-time setup') }}</small></header>
         <p class="help-text">{{ t('This is the home screen. You can see which children are set up, peek at recent window titles sent by their PCs, and spot new apps that still need a rule.') }}</p>
 
-        {% set firstChild = wizard.firstChild %}
+        {# An id is text: test for null, a child named "0" is still a child. #}
+        {% set hasChild = wizard.firstChild is not null %}
         {% set totalLimitSet = wizard.totalLimitSet %}
         {% if wizard.needed %}
         <section class="welcome-wizard first-run-wizard">
             <h3>{{ t('Get started') }}</h3>
             <ol class="setup-steps">
-                <li class="{{ firstChild ? 'done' : 'active' }}">
+                <li class="{{ hasChild ? 'done' : 'active' }}">
                     <span>1</span>
                     <strong>{{ t('Add a child') }}</strong>
                     <small>{{ t('Create a short ID for the first PC, e.g. <code>alex</code>.')|raw }}</small>
-                    {% if not firstChild %}
+                    {% if not hasChild %}
                     <form method="post" class="inline-form">{{ csrf_field() }}
                         <input type="text" name="userId" required placeholder="{{ t('Short ID, e.g. alex') }}">
                         <input type="submit" name="addUser" value="{{ t('Add child') }}" onClick="submitWithUiState(this);">
                     </form>
                     {% endif %}
                 </li>
-                <li class="{{ totalLimitSet ? 'done' : (firstChild ? 'active' : '') }}">
+                <li class="{{ totalLimitSet ? 'done' : (hasChild ? 'active' : '') }}">
                     <span>2</span>
                     <strong>{{ t('Set a daily time limit') }}</strong>
                     <small>{{ t('How many minutes is the first child allowed overall each day?') }}</small>
-                    {% if firstChild and not totalLimitSet %}
+                    {% if hasChild and not totalLimitSet %}
                     <form method="post" class="settings-form">{{ csrf_field() }}
-                        <input type="hidden" name="userId" value="{{ firstChild }}">
+                        <input type="hidden" name="userId" value="{{ wizard.firstChild }}">
                         <input type="hidden" name="limitId" value="{{ wizard.totalLimitId }}">
                         <input type="hidden" name="configKey" value="minutes_day">
                         <input type="number" name="configValue" min="0" placeholder="{{ t('Daily minutes, e.g. 120') }}" required>
@@ -466,14 +467,14 @@
                             <span class="counts-title">{{ t('Counts against') }}{{ ui.tip(t("Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.")) }}</span>
                             <div class="count-switches">
                                 {% for mappingEntry in activityLimits[class.id] ?? [] %}
-                                        {% set counted = mappingEntry.counted %}
-                                        {% if mappingEntry.limitId in (activityLocked[class.id] ?? []) %}
-                                            <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
-                                                title="{{ t('The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.', {name: mappingEntry.child}) }}">
-                                                <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
-                                                <span class="switch-text">{{ mappingEntry.child }} &middot; {{ mappingEntry.name }}</span>
-                                            </span></span>
-                                        {% else %}
+                                    {% set counted = mappingEntry.counted %}
+                                    {% if mappingEntry.limitId in (activityLocked[class.id] ?? []) %}
+                                        <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
+                                            title="{{ t('The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.', {name: mappingEntry.child}) }}">
+                                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                                            <span class="switch-text">{{ mappingEntry.child }} &middot; {{ mappingEntry.name }}</span>
+                                        </span></span>
+                                    {% else %}
                                         <form method="post" class="count-switch">{{ csrf_field() }}
                                             <input type="hidden" name="classId" value="{{ class.id }}">
                                             <input type="hidden" name="limitId" value="{{ mappingEntry.limitId }}">
@@ -484,7 +485,7 @@
                                                 <span class="switch-text">{{ mappingEntry.child }} &middot; {{ mappingEntry.name }}</span>
                                             </button>
                                         </form>
-                                        {% endif %}
+                                    {% endif %}
                                 {% endfor %}
                             </div>
                         </div>
