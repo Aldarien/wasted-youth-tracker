@@ -24,6 +24,7 @@ use Zieren\WYT\Application\Command\Command;
 use Zieren\WYT\Application\Command\CreateRuleFromSuggestionCommand;
 use Zieren\WYT\Application\Command\CreateRuleFromTitleCommand;
 use Zieren\WYT\Application\Command\DismissClientErrorCommand;
+use Zieren\WYT\Application\Command\GrantMinutesCommand;
 use Zieren\WYT\Application\Command\MarkDeviceAccountUntrackedCommand;
 use Zieren\WYT\Application\Command\PruneCommand;
 use Zieren\WYT\Application\Command\QuickBlockCommand;
@@ -202,6 +203,13 @@ final class ActionCatalogue
             TokenLevel::Manage,
             [$user, $date, $limit, new Field('slots', FieldType::String)],
             static fn (array $in) => new SetOverrideSlotsCommand($in['userId'], $day($in['overrideDate']), $in['limitId'], new SlotExpression($in['slots']))
+        ));
+        // Today only: the day is the server's, never a field (the service reads the Clock).
+        $this->add(new ActionDefinition(
+            'grantMinutes',
+            TokenLevel::Daily,
+            [$user, $limit, new Field('minutes', FieldType::Int)],
+            static fn (array $in) => new GrantMinutesCommand($in['userId'], $in['limitId'], $in['minutes'])
         ));
         $this->add(new ActionDefinition(
             'unlockOverride',

@@ -173,7 +173,7 @@ final class ParentApiPerformTest extends ParentApiTestCase
         $daily = $this->api->actions(Caller::token(TokenLevel::Daily));
 
         $this->assertSame(
-            ['dismissClientError', 'acknowledgeAlert', 'acknowledgeAllAlerts', 'approveTimeRequest', 'unlockOverride', 'clearOverrides', 'quickBlock'],
+            ['dismissClientError', 'acknowledgeAlert', 'acknowledgeAllAlerts', 'approveTimeRequest', 'grantMinutes', 'unlockOverride', 'clearOverrides', 'quickBlock'],
             array_column($daily, 'name')
         );
         $this->assertSame(

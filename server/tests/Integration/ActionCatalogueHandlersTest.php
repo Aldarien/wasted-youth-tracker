@@ -18,6 +18,7 @@ final class ActionCatalogueHandlersTest extends TestCase
             'dismissClientError' => ['userId' => 'kevin'],
             'acknowledgeAlert' => ['alertId' => 1],
             'acknowledgeAllAlerts' => [],
+            'grantMinutes' => ['userId' => 'kevin', 'limitId' => 1, 'minutes' => 15],
             'approveTimeRequest' => ['alertId' => 1, 'minutes' => 15],
             'saveAlertRules' => ['limitReached' => true, 'offlineMinutes' => 30, 'unclassifiedMinutes' => 30],
             'addUser' => ['userId' => 'kevin'],

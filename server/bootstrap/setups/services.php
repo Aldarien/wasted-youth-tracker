@@ -611,6 +611,7 @@ return [
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
+            \Zieren\WYT\Application\Service\MinutesGrantService $minutesGrantService,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger,
@@ -679,6 +680,9 @@ return [
             });
             $bus->register(\Zieren\WYT\Application\Command\UnlockOverrideCommand::class, static function (\Zieren\WYT\Application\Command\UnlockOverrideCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->unlock($command->userId, $command->date, $command->limitId);
+            });
+            $bus->register(\Zieren\WYT\Application\Command\GrantMinutesCommand::class, static function (\Zieren\WYT\Application\Command\GrantMinutesCommand $command) use ($minutesGrantService): void {
+                $minutesGrantService->grant($command->userId, $command->limitId, $command->minutes);
             });
             $bus->register(\Zieren\WYT\Application\Command\ClearOverridesCommand::class, static function (\Zieren\WYT\Application\Command\ClearOverridesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);

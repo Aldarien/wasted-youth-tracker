@@ -236,6 +236,7 @@ final class ActionCatalogueTest extends TestCase
             'clearLimitConfig' => ['clearLimitConfig', $manage],
             'setOverrideMinutes' => ['setOverrideMinutes', $manage],
             'setOverrideSlots' => ['setOverrideSlots', $manage],
+            'grantMinutes' => ['grantMinutes', TokenLevel::Daily],
             'unlockOverride' => ['unlockOverride', TokenLevel::Daily],
             'clearOverrides' => ['clearOverrides', TokenLevel::Daily],
             'quickBlock' => ['quickBlock', TokenLevel::Daily],
@@ -271,6 +272,25 @@ final class ActionCatalogueTest extends TestCase
     }
 
     /** grantMinutes joins in task 5. */
+    public function testGrantMinutesBuildsItsCommandFromTrimmedFields(): void
+    {
+        $command = (new ActionCatalogue())->build('grantMinutes', ['userId' => ' kevin ', 'limitId' => '4', 'minutes' => 30]);
+
+        $this->assertEquals(new \Zieren\WYT\Application\Command\GrantMinutesCommand('kevin', 4, 30), $command);
+    }
+
+    public function testGrantMinutesRefusesAFloatAndABoolForMinutes(): void
+    {
+        foreach ([1.5, true, null] as $bad) {
+            try {
+                (new ActionCatalogue())->build('grantMinutes', ['userId' => 'kevin', 'limitId' => 4, 'minutes' => $bad]);
+                $this->fail('Expected a refusal for ' . var_export($bad, true));
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testTheCatalogueHoldsExactlyTheConsolesActions(): void
     {
         $expected = [
@@ -282,7 +302,7 @@ final class ActionCatalogueTest extends TestCase
             'changeClassification', 'removeClassification', 'setActivityMinutes', 'addMapping', 'removeMapping',
             'addRuleFromTitle', 'addRuleFromSuggestion', 'blockTitle', 'approveUpdate', 'revokeDevice',
             'assignAccount', 'untrackAccount', 'unassignAccount', 'setRetention', 'prune', 'addAccessRule',
-            'removeAccessRule',
+            'removeAccessRule', 'grantMinutes',
         ];
         $actual = array_keys((new ActionCatalogue())->all());
         sort($expected);
