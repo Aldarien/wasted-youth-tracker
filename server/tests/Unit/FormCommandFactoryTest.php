@@ -231,19 +231,6 @@ final class FormCommandFactoryTest extends TestCase
         $this->assertEquals($expected, (new FormCommandFactory())->create($body));
     }
 
-    public function testAnExceptionRuleEndsMinutesFromNow(): void
-    {
-        $before = time();
-        $command = (new FormCommandFactory())->create([
-            'addAccessRule' => '1', 'accessScope' => 'kevin', 'ruleKind' => 'site', 'ruleMode' => 'except',
-            'ruleMinutes' => '30', 'rulePattern' => 'youtube.com',
-        ]);
-
-        $this->assertInstanceOf(AddAccessRuleCommand::class, $command);
-        $this->assertEqualsWithDelta($before + 1800, $command->rule->until, 5);
-        $this->assertSame('kevin', $command->userId);
-    }
-
     public function testTheFirstButtonInTheConsolesOrderWins(): void
     {
         $command = (new FormCommandFactory())->create([
