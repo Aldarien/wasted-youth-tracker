@@ -4,15 +4,12 @@ namespace Zieren\WYT\Application\ViewModel;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use Zieren\WYT\Application\Service\OverviewAttention;
-use Zieren\WYT\Application\Service\SetupFacts;
-use Zieren\WYT\Domain\Entity\User;
 
 /**
  * The cards of "Right now", the rows of "Needs attention" and the "Get started" wizard of the console from the answers
  * of ParentApi::overview() and setup(). The API gives facts (the last seen time as unix seconds, the child as `child`,
  * the seconds of an app); the templates read the keyed status of the view, minutes and ready rows, so this renames and
- * writes out the time. fromRows (kept for its unit test) gives the same rows from a dashboard view and the limits. Pure: no clock, no database.
+ * writes out the time. Pure: no clock, no database.
  */
 final class ConsoleOverviewPresenter
 {
@@ -86,21 +83,6 @@ final class ConsoleOverviewPresenter
             'firstChild' => $first['id'] ?? null,
             'totalLimitId' => $first['total_limit_id'] ?? null,
             'totalLimitSet' => $set,
-        ];
-    }
-
-    /**
-     * The attention rows and the wizard from a dashboard view and the limits, through the same rules as the API.
-     *
-     * @param User[] $users
-     * @param array<string, array<int, array<string, mixed>>> $limits child id => limit id => config
-     * @return array{attention: list<array<string, mixed>>, wizard: array{needed: bool, firstChild: ?string, totalLimitId: ?int, totalLimitSet: bool}}
-     */
-    public function fromRows(array $users, DashboardView $view, array $limits): array
-    {
-        return [
-            'attention' => $this->attention(OverviewAttention::from($users, $view)),
-            'wizard' => $this->wizard(SetupFacts::of($users, $limits)),
         ];
     }
 }

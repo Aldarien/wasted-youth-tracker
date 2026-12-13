@@ -5,8 +5,6 @@ namespace Zieren\WYT\Tests\Unit;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
 use Zieren\WYT\Application\ViewModel\ConsoleFeedPresenter;
-use Zieren\WYT\Application\ViewModel\DashboardView;
-use Zieren\WYT\Application\ViewModel\SetupProgressView;
 
 /** The feed of the console from the answer of ParentApi::activity(): the keyed rows the templates read, with the time and duration written out. */
 final class ConsoleFeedPresenterTest extends TestCase
@@ -72,20 +70,5 @@ final class ConsoleFeedPresenterTest extends TestCase
             'user' => 'ana', 'site' => 'a.example', 'seconds' => 119, 'lastSeen' => 1800000600, 'devices' => ['PC one'],
             'programs' => [['process' => 'firefox.exe', 'path' => null, 'url' => 'https://a.example/']],
         ], $feed['perSite'][0]);
-    }
-
-    public function testTheDashboardKeepsEverythingButTheFeed(): void
-    {
-        $setup = new SetupProgressView(true, false, false, false);
-        $dashboard = new DashboardView($setup, 2, 3, 1, [['old']], [['old']], [], [['old']]);
-
-        $moved = $dashboard->withFeed(['recentActivity' => [['new']], 'unclassified' => [['new']], 'perSite' => [['new']]]);
-
-        $this->assertSame([['new']], $moved->recentActivity);
-        $this->assertSame([['new']], $moved->unclassified);
-        $this->assertSame([['new']], $moved->perSite);
-        $this->assertSame($setup, $moved->setup);
-        $this->assertSame([2, 3, 1], [$moved->userCount, $moved->classCount, $moved->totalLimitCount]);
-        $this->assertSame([['old']], $dashboard->recentActivity);
     }
 }

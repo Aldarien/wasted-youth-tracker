@@ -7,9 +7,6 @@ use PHPUnit\Framework\TestCase;
 use Zieren\WYT\Application\ViewModel\BudgetStatusView;
 use Zieren\WYT\Application\ViewModel\ChildStatusView;
 use Zieren\WYT\Application\ViewModel\ConsoleOverviewPresenter;
-use Zieren\WYT\Application\ViewModel\DashboardView;
-use Zieren\WYT\Application\ViewModel\SetupProgressView;
-use Zieren\WYT\Domain\Entity\User;
 
 /** The cards, the Needs attention rows and the wizard of '/' from the answers of ParentApi::overview() and setup(). */
 final class ConsoleOverviewPresenterTest extends TestCase
@@ -99,37 +96,6 @@ final class ConsoleOverviewPresenterTest extends TestCase
         $this->assertSame(
             ['needed' => false, 'firstChild' => 'ana', 'totalLimitId' => 3, 'totalLimitSet' => true],
             $presenter->wizard(['first_child' => ['id' => 'ana', 'total_limit_id' => 3, 'daily_minutes' => 0]])
-        );
-    }
-
-    public function testWithoutTheApiTheViewAndTheRowsGiveTheSameAttentionAndWizard(): void
-    {
-        $users = [new User('ana', 1)];
-        $view = new DashboardView(
-            new SetupProgressView(true, false, false, false),
-            1,
-            1,
-            1,
-            [],
-            [['user' => 'ana', 'app' => 'Word', 'seconds' => 400]],
-            ['ana' => new ChildStatusView(null, false, null, null, null, 'Ana broke', [new BudgetStatusView('Games', 0, true, null, 2)])]
-        );
-        $limits = ['ana' => [1 => ['name' => 'Total', 'is_total' => true, 'minutes_day' => '120']]];
-        $presenter = new ConsoleOverviewPresenter();
-
-        $fallback = $presenter->fromRows($users, $view, $limits);
-
-        $this->assertSame(
-            [
-                ['type' => 'client_error', 'child' => 'ana', 'error' => 'Ana broke'],
-                ['type' => 'limit_locked', 'child' => 'ana', 'limit' => 'Games'],
-                ['type' => 'unclassified', 'child' => 'ana', 'app' => 'Word', 'minutes' => 6],
-            ],
-            $fallback['attention']
-        );
-        $this->assertSame(
-            $presenter->wizard(['first_child' => ['id' => 'ana', 'total_limit_id' => 1, 'daily_minutes' => 120]]),
-            $fallback['wizard']
         );
     }
 }

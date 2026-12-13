@@ -2,14 +2,12 @@
 
 namespace Zieren\WYT\Application\ViewModel;
 
-use Zieren\WYT\Application\Service\ActivityLimit;
 use Zieren\WYT\Domain\Defaults;
 use Zieren\WYT\Domain\Entity\User;
 
 /**
  * The switches of the Activities tab: for every activity one entry per limit of every child, on or off, and the daily
- * minutes of the activity's own limit. From the answer of ParentApi::activities(), or (fromRows, kept for its unit test)
- * from the rows of the repositories, through the same ActivityLimit rule. Pure.
+ * minutes of the activity's own limit, from the answer of ParentApi::activities(). Pure.
  */
 final class ConsoleActivitiesPresenter
 {
@@ -23,33 +21,6 @@ final class ConsoleActivitiesPresenter
         $rows = [];
         foreach ($answer['activities'] as $activity) {
             $rows[$activity['id']] = $activity['limits'];
-        }
-        return $this->build($rows, $users);
-    }
-
-    /**
-     * @param array<int, string> $classNames class id => name
-     * @param User[] $users
-     * @param array<string, array<int, array<string, mixed>>> $limits child id => limit id => config (name, minutes_day, ...)
-     * @param array<int, list<int>> $mappings class id => ids of the limits it counts against
-     * @return array{activityLimits: array<int, list<array<string, mixed>>>, activityMinutes: array<int, array<string, ?string>>, activityLocked: array<int, list<int>>}
-     */
-    public function fromRows(array $classNames, array $users, array $limits, array $mappings): array
-    {
-        $rows = [];
-        foreach ($classNames as $classId => $name) {
-            $rows[$classId] = [];
-            foreach ($users as $user) {
-                $userLimits = $limits[$user->id] ?? [];
-                foreach (ActivityLimit::entries($name, $userLimits, $mappings[$classId] ?? []) as $entry) {
-                    $minutes = $userLimits[$entry['limit_id']]['minutes_day'] ?? null;
-                    $rows[$classId][] = $entry + [
-                        'child' => $user->id,
-                        'name' => $userLimits[$entry['limit_id']]['name'],
-                        'minutes_day' => $minutes === null ? null : (int) $minutes,
-                    ];
-                }
-            }
         }
         return $this->build($rows, $users);
     }
