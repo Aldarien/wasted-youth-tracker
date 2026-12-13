@@ -5,7 +5,7 @@ namespace Zieren\WYT\Application\Api\Read;
 use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Domain\Repository\UserRepositoryInterface;
 
-/** GET /trends: the numbers behind the trend chart, without its drawing coordinates. */
+/** GET /trends: the numbers behind the trend chart; the drawing is the page's (TrendChartPresenter). */
 class TrendsReader
 {
     public function __construct(
@@ -17,13 +17,12 @@ class TrendsReader
     /** @return array<string, mixed> */
     public function read(?int $days): array
     {
-        $chart = $this->trends->getChart($this->users->findAll(), $days ?? ActivityTrendService::DEFAULT_DAYS);
-        $secondsByDate = array_column($chart->series, 'secondsByDate', 'user');
+        $trends = $this->trends->trends($this->users->findAll(), $days ?? ActivityTrendService::DEFAULT_DAYS);
 
         $children = [];
-        foreach ($chart->comparison as $row) {
+        foreach ($trends['children'] as $row) {
             $perDay = [];
-            foreach ($secondsByDate[$row['user']] as $date => $seconds) {
+            foreach ($row['secondsByDate'] as $date => $seconds) {
                 $perDay[] = ['date' => $date, 'seconds' => $seconds];
             }
             $children[] = [
@@ -34,6 +33,6 @@ class TrendsReader
                 'per_day' => $perDay,
             ];
         }
-        return ['days' => $chart->days, 'children' => $children];
+        return ['days' => $trends['days'], 'children' => $children];
     }
 }

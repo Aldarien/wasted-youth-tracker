@@ -6,21 +6,21 @@ use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
-use Zieren\WYT\Application\Query\PatternPreviewQuery;
+use Zieren\WYT\Application\Api\ParentApi;
 
 /** GET /patterns/preview: the piece of an activity's box that shows what a pattern would catch. */
 final class GetPatternPreviewAction
 {
     public function __construct(
         private readonly Twig $view,
-        private readonly PatternPreviewQuery $patterns
+        private readonly ParentApi $api
     ) {
     }
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         try {
-            $preview = $this->patterns->preview($request->getQueryParams());
+            $preview = $this->api->patternPreview($request->getQueryParams());
         } catch (InvalidArgumentException $e) {
             $response->getBody()->write($e->getMessage());
             return $response->withStatus(400)->withHeader('Content-Type', 'text/plain; charset=utf-8');

@@ -183,6 +183,31 @@ Each step is merged into `develop` on its own.
 4. MCP server and its documentation. (Built: `mcp/`, setup in `mcp/README.md`.)
 5. Web pages moved onto `ParentApi`, page by page, ending with the architecture test.
 
+Step 5 delivered (parent API step 5 plan, 18 tasks):
+
+- Parts A and B: the API gained what the pages need as raw facts only (forever block, `ParentApi::openAlerts`,
+  `GET /setup`, `activities[].limits` with `counted`), a JSON `internal_error` for unexpected failures, and the
+  architecture test `ActionDependenciesTest` (a page Action may not depend on repositories, query services,
+  application services, the command bus or `Api\Read`; a baseline that may only shrink, a permanent exemption list).
+- Web POSTs perform their button through `ParentApi::perform(Caller::parent(), ...)` over the ordered button
+  whitelist `ConsoleButtons` (an unknown or forged button stays a 400).
+- Pages read through `ParentApi` and map the answers with presenters (formatting, translation and chart drawing stay in
+  Twig and the presenters): `/suggestions`, `/patterns/preview`, `/patterns/check`, the CSV export, `/alerts`,
+  `/alerts/live` and the alert banner, `/charts` (`TrendChartPresenter`), `/report`, `/children/{id}`
+  (`ChildPagePresenter`) and `/` (devices, parent activity, settings, feed, activities, overview and setup).
+- Cleanup: `GetIndex` takes the `ParentApi` as a required argument, `AdminViewService` reads only the children,
+  activities with patterns and limits the console forms are built from, the console builds its dashboard views twice
+  (overview and feed readers) instead of three times (81 instead of 111 queries for `GET /` on the test fixture),
+  `ActivityExport` lives in `Application\Api` and the baseline holds one entry (below).
+
+Deliberate exceptions: login, logout, setup, device add, uninstall codes, tokens, the client download, `/config`,
+`/metrics`, `/ready`, `/rx` and `/v1` stay outside `ParentApi` (one-time secrets, other auth, other clients; the
+permanent exemption list of the architecture test). `AlertBanner` is a lazy middleware of the console routes that builds
+the API only when it first needs it. The alert caps live in one place (`AlertCaps`). `GET /setup` is not an MCP tool.
+Still open: `GetIndex` reads the children (with their Total limit), the activities with patterns and each child's limits
+from `AdminViewService`, because the API does not carry the Total limit id per child; adding it breaks the exact key
+list pinned by `ParentApiOverviewTest`, so it is left for a decision.
+
 Steps 2 and 3 add a second consumer of data the pages still read their own way until step 5. Step 5
 is therefore part of this design and not optional follow-up.
 

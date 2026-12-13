@@ -2,6 +2,7 @@
 
 namespace Zieren\WYT\Application\Query;
 
+use Zieren\WYT\Application\Api\ActivityExport;
 use Zieren\WYT\Application\Audit\TokenIdentity;
 use Zieren\WYT\Domain\Audit\AuditLogger;
 use Zieren\WYT\Domain\Clock;

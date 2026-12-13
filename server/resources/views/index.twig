@@ -32,31 +32,32 @@
         <header class="panel-header"><strong>{{ t('Dashboard') }}</strong><small>{{ t('Overview of your family screen-time setup') }}</small></header>
         <p class="help-text">{{ t('This is the home screen. You can see which children are set up, peek at recent window titles sent by their PCs, and spot new apps that still need a rule.') }}</p>
 
-        {% set firstChild = users ? users|first : null %}
-        {% set totalLimitSet = firstChild and limits[firstChild.id][firstChild.totalLimitId].minutes_day is not null %}
-        {% if not firstChild or not totalLimitSet %}
+        {# An id is text: test for null, a child named "0" is still a child. #}
+        {% set hasChild = wizard.firstChild is not null %}
+        {% set totalLimitSet = wizard.totalLimitSet %}
+        {% if wizard.needed %}
         <section class="welcome-wizard first-run-wizard">
             <h3>{{ t('Get started') }}</h3>
             <ol class="setup-steps">
-                <li class="{{ firstChild ? 'done' : 'active' }}">
+                <li class="{{ hasChild ? 'done' : 'active' }}">
                     <span>1</span>
                     <strong>{{ t('Add a child') }}</strong>
                     <small>{{ t('Create a short ID for the first PC, e.g. <code>alex</code>.')|raw }}</small>
-                    {% if not firstChild %}
+                    {% if not hasChild %}
                     <form method="post" class="inline-form">{{ csrf_field() }}
                         <input type="text" name="userId" required placeholder="{{ t('Short ID, e.g. alex') }}">
                         <input type="submit" name="addUser" value="{{ t('Add child') }}" onClick="submitWithUiState(this);">
                     </form>
                     {% endif %}
                 </li>
-                <li class="{{ totalLimitSet ? 'done' : (firstChild ? 'active' : '') }}">
+                <li class="{{ totalLimitSet ? 'done' : (hasChild ? 'active' : '') }}">
                     <span>2</span>
                     <strong>{{ t('Set a daily time limit') }}</strong>
                     <small>{{ t('How many minutes is the first child allowed overall each day?') }}</small>
-                    {% if firstChild and not totalLimitSet %}
+                    {% if hasChild and not totalLimitSet %}
                     <form method="post" class="settings-form">{{ csrf_field() }}
-                        <input type="hidden" name="userId" value="{{ firstChild.id }}">
-                        <input type="hidden" name="limitId" value="{{ firstChild.totalLimitId }}">
+                        <input type="hidden" name="userId" value="{{ wizard.firstChild }}">
+                        <input type="hidden" name="limitId" value="{{ wizard.totalLimitId }}">
                         <input type="hidden" name="configKey" value="minutes_day">
                         <input type="number" name="configValue" min="0" placeholder="{{ t('Daily minutes, e.g. 120') }}" required>
                         <input type="submit" name="setLimitConfig" value="{{ t('Set daily time limit') }}">
@@ -75,28 +76,24 @@
         <section class="needs-attention">
             <h3>{{ t('Needs attention') }}</h3>
             <ul>
-                {% for user in users %}
-                    {% if dashboard.children[user.id].unackedError %}
-                        <li class="attention-error"><span>{{ t('<strong>{name}</strong> reported an error: <code>{error}</code>', {name: user.id|e, error: dashboard.children[user.id].unackedError|e})|raw }}</span>
+                {% for item in attention %}
+                    {% if item.type == 'client_error' %}
+                        <li class="attention-error"><span>{{ t('<strong>{name}</strong> reported an error: <code>{error}</code>', {name: item.child|e, error: item.error|e})|raw }}</span>
                             <form method="post" class="form-inline">{{ csrf_field() }}
-                                <input type="hidden" name="userId" value="{{ user.id }}">
-                                <button type="submit" class="icon-button" name="dismissClientError" value="1" aria-label="{{ t('Dismiss the error of {name}', {name: user.id}) }}" title="{{ t('Dismiss the error of {name}', {name: user.id}) }}">{{ ui.icon('close') }}</button>
+                                <input type="hidden" name="userId" value="{{ item.child }}">
+                                <button type="submit" class="icon-button" name="dismissClientError" value="1" aria-label="{{ t('Dismiss the error of {name}', {name: item.child}) }}" title="{{ t('Dismiss the error of {name}', {name: item.child}) }}">{{ ui.icon('close') }}</button>
                             </form></li>
+                    {% elseif item.type == 'limit_locked' %}
+                        <li class="attention-locked attention-row" data-dismiss-key="{{ item.child }}|limit {{ item.limit }}">
+                            <span>{{ t('<strong>{name}</strong>\'s <em>{limit}</em> limit is locked.', {name: item.child|e, limit: item.limit|e})|raw }}</span>
+                            <button type="button" class="attention-dismiss icon-button" hidden aria-label="{{ t('Hide the locked {limit} limit of {name} for today', {limit: item.limit, name: item.child}) }}" title="{{ t('Hide the locked {limit} limit of {name} for today', {limit: item.limit, name: item.child}) }}">{{ ui.icon('close') }}</button>
+                        </li>
+                    {% else %}
+                        <li class="attention-rule attention-row" data-dismiss-key="{{ item.child }}|{{ item.app }}">
+                            <span>{{ t('<strong>{name}</strong> spent {minutes} min in <strong>{app}</strong>, which no activity covers yet', {name: item.child|e, minutes: item.minutes|e, app: item.app|e})|raw }}</span>
+                            <button type="button" class="attention-dismiss icon-button" hidden aria-label="{{ t('Hide {app} for today', {app: item.app}) }}" title="{{ t('Hide {app} for today', {app: item.app}) }}">{{ ui.icon('close') }}</button>
+                        </li>
                     {% endif %}
-                    {% for budget in dashboard.children[user.id].budgets %}
-                        {% if budget.locked %}
-                            <li class="attention-locked attention-row" data-dismiss-key="{{ user.id }}|limit {{ budget.name }}">
-                                <span>{{ t('<strong>{name}</strong>\'s <em>{limit}</em> limit is locked.', {name: user.id|e, limit: budget.name|e})|raw }}</span>
-                                <button type="button" class="attention-dismiss icon-button" hidden aria-label="{{ t('Hide the locked {limit} limit of {name} for today', {limit: budget.name, name: user.id}) }}" title="{{ t('Hide the locked {limit} limit of {name} for today', {limit: budget.name, name: user.id}) }}">{{ ui.icon('close') }}</button>
-                            </li>
-                        {% endif %}
-                    {% endfor %}
-                {% endfor %}
-                {% for row in dashboard.unclassified|slice(0, 5) %}
-                    <li class="attention-rule attention-row" data-dismiss-key="{{ row.user }}|{{ row.app }}">
-                        <span>{{ t('<strong>{name}</strong> spent {minutes} min in <strong>{app}</strong>, which no activity covers yet', {name: row.user|e, minutes: row.seconds // 60, app: row.app|e})|raw }}</span>
-                        <button type="button" class="attention-dismiss icon-button" hidden aria-label="{{ t('Hide {app} for today', {app: row.app}) }}" title="{{ t('Hide {app} for today', {app: row.app}) }}">{{ ui.icon('close') }}</button>
-                    </li>
                 {% endfor %}
             </ul>
         </section>
@@ -469,28 +466,26 @@
                         <div class="counts-against">
                             <span class="counts-title">{{ t('Counts against') }}{{ ui.tip(t("Each switch is one time limit of one child. On: time spent in this activity is taken from that limit. Off: it is not.")) }}</span>
                             <div class="count-switches">
-                                {% for mappingUser in users %}
-                                    {% for mappingLimitId, mappingLimit in limits[mappingUser.id] %}
-                                        {% set counted = mappingLimitId in (mappings[class.id] ?? []) %}
-                                        {% if counted and mappingUser.totalLimitId == mappingLimitId and isDefault %}
-                                            <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
-                                                title="{{ t('The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.', {name: mappingUser.id}) }}">
-                                                <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
-                                                <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
-                                            </span></span>
-                                        {% else %}
+                                {% for mappingEntry in activityLimits[class.id] ?? [] %}
+                                    {% set counted = mappingEntry.counted %}
+                                    {% if mappingEntry.limitId in (activityLocked[class.id] ?? []) %}
+                                        <span class="count-switch"><span class="switch-button on locked" role="switch" aria-checked="true" aria-disabled="true"
+                                            title="{{ t('The Total limit of {name} always counts everything not sorted into an activity. It cannot be switched off.', {name: mappingEntry.child}) }}">
+                                            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                                            <span class="switch-text">{{ mappingEntry.child }} &middot; {{ mappingEntry.name }}</span>
+                                        </span></span>
+                                    {% else %}
                                         <form method="post" class="count-switch">{{ csrf_field() }}
                                             <input type="hidden" name="classId" value="{{ class.id }}">
-                                            <input type="hidden" name="limitId" value="{{ mappingLimitId }}">
+                                            <input type="hidden" name="limitId" value="{{ mappingEntry.limitId }}">
                                             <button type="submit" name="{{ counted ? 'removeMapping' : 'addMapping' }}" value="1" role="switch"
                                                 aria-checked="{{ counted ? 'true' : 'false' }}" class="switch-button{{ counted ? ' on' : '' }}"
-                                                title="{{ t(counted ? 'Counts against {limit} of {name}. Click to stop counting.' : 'Does not count against {limit} of {name}. Click to count it.', {limit: mappingLimit.name, name: mappingUser.id}) }}">
+                                                title="{{ t(counted ? 'Counts against {limit} of {name}. Click to stop counting.' : 'Does not count against {limit} of {name}. Click to count it.', {limit: mappingEntry.name, name: mappingEntry.child}) }}">
                                                 <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
-                                                <span class="switch-text">{{ mappingUser.id }} &middot; {{ mappingLimit.name }}</span>
+                                                <span class="switch-text">{{ mappingEntry.child }} &middot; {{ mappingEntry.name }}</span>
                                             </button>
                                         </form>
-                                        {% endif %}
-                                    {% endfor %}
+                                    {% endif %}
                                 {% endfor %}
                             </div>
                         </div>

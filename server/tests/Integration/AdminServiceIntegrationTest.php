@@ -291,6 +291,15 @@ class AdminServiceIntegrationTest extends TestCase
         $service->addUser(str_repeat('y', 33));
     }
 
+    public function testAChildNameOfSixteenAccentedLettersIsStoredWhole(): void
+    {
+        $name = str_repeat('é', 16);
+
+        $this->createUserManagementService()->addUser($name);
+
+        $this->assertSame($name, (new PdoUserRepository($this->connection))->findById($name)?->id);
+    }
+
     public function testABlankChildNameIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -395,6 +404,8 @@ class AdminServiceIntegrationTest extends TestCase
         $totalId = $this->createUserManagementService()->addUser('u1');
         $schoolId = $this->createClassManagementService()->addClass('school');
         $repository = new PdoClassLimitMappingRepository($this->connection);
+        $this->assertContains($totalId, $repository->findLimitIdsByClass($schoolId), 'school starts out using the total');
+        $this->assertContains($totalId, $repository->findLimitIdsByClass(Defaults::DEFAULT_CLASS_ID), 'unsorted use starts out using the total');
         $mappingService->removeMapping($schoolId, $totalId);
         $mappingService->removeMapping(Defaults::DEFAULT_CLASS_ID, $totalId);
 

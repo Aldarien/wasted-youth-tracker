@@ -17,7 +17,30 @@ final class ActivityLimit
     }
 
     /**
-     * The same, whether or not the limit counts the activity.
+     * Every limit of one child, in the order given, with whether it counts the activity and whether it is the
+     * activity's own. The one place that says which is which.
+     *
+     * @param array<int, array<string, mixed>> $userLimits
+     * @param int[] $countedLimitIds
+     * @return list<array{limit_id: int, counted: bool, own: bool}>
+     */
+    public static function entries(string $activityName, array $userLimits, array $countedLimitIds): array
+    {
+        $own = self::own($activityName, $userLimits, $countedLimitIds);
+        $entries = [];
+        foreach (array_keys($userLimits) as $limitId) {
+            $limitId = (int) $limitId;
+            $entries[] = [
+                'limit_id' => $limitId,
+                'counted' => in_array($limitId, $countedLimitIds, true),
+                'own' => $limitId === $own,
+            ];
+        }
+        return $entries;
+    }
+
+    /**
+     * The same as own(), whether or not the limit counts the activity.
      *
      * @param array<int, array<string, mixed>> $userLimits
      */

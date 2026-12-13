@@ -37,7 +37,9 @@ return static function (App $app) {
     $sessionAuth = $app->getContainer()->get(AuthMode::class) === AuthMode::Session;
     // CSRF guards the browser form routes only (added first so the session check runs outside it).
     $csrf = static fn ($route) => $route->add(CsrfMiddleware::class);
-    $adminRoute = static fn ($route) => $sessionAuth ? $route->add(RequireParentSession::class) : $route;
+    // AlertBanner forgets its alerts at the start of each page request (it is the Twig global of the banner).
+    $adminRoute = static fn ($route) => ($sessionAuth ? $route->add(RequireParentSession::class) : $route)
+        ->add(\Zieren\WYT\Infrastructure\Http\AlertBanner::class);
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->get('/children/{id}', \Zieren\WYT\Application\Action\GetChildAction::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
@@ -86,6 +88,7 @@ return static function (App $app) {
         $app->group('/api/parent/v1', static function (RouteCollectorProxy $api) {
             $api->get('/token', \Zieren\WYT\Application\Action\Api\GetTokenAction::class);
             $api->get('/overview', \Zieren\WYT\Application\Action\Api\GetOverviewAction::class);
+            $api->get('/setup', \Zieren\WYT\Application\Action\Api\GetSetupProgressAction::class);
             $api->get('/children/{id}', \Zieren\WYT\Application\Action\Api\GetChildAction::class);
             $api->get('/activity', \Zieren\WYT\Application\Action\Api\GetActivityAction::class);
             $api->get('/activities', \Zieren\WYT\Application\Action\Api\GetActivitiesAction::class);

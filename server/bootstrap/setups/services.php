@@ -49,9 +49,7 @@ return [
         ));
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
         $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
-        $twig->getEnvironment()->addGlobal('alertBanner', new \Zieren\WYT\Infrastructure\Http\AlertBanner(
-            $container->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class)
-        ));
+        $twig->getEnvironment()->addGlobal('alertBanner', $container->get(\Zieren\WYT\Infrastructure\Http\AlertBanner::class));
         return $twig;
     },
 
@@ -451,9 +449,7 @@ return [
                 get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class),
-                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
-                get(\Zieren\WYT\Application\Query\DashboardQueryService::class),
-                get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class)
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Event\EventDispatcher::class =>
@@ -617,6 +613,7 @@ return [
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
             \Zieren\WYT\Application\Service\MinutesGrantService $minutesGrantService,
+            \Zieren\WYT\Domain\Repository\TransactionManagerInterface $transactions,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
             LoggerInterface $logger,
@@ -692,13 +689,16 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\ClearOverridesCommand::class, static function (\Zieren\WYT\Application\Command\ClearOverridesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);
             });
-            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $overrideManagementService, $limitManagementService): void {
-                if ($command->duration === 'forever') {
-                    $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
-                } else {
+            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $transactions, $overrideManagementService, $limitManagementService): void {
+                // Forever also zeroes today: a day override (a grant, for one) always wins over minutes_day.
+                // Both writes are applied or none.
+                $transactions->run(function () use ($command, $clock, $overrideManagementService, $limitManagementService): void {
+                    if ($command->duration === 'forever') {
+                        $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
+                    }
                     $today = $clock->now()->format('Y-m-d');
                     $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
-                }
+                });
             });
 
             $bus->register(\Zieren\WYT\Application\Command\SetUserConfigCommand::class, static function (\Zieren\WYT\Application\Command\SetUserConfigCommand $command) use ($configManagementService): void {
@@ -831,11 +831,7 @@ return [
 
     \Zieren\WYT\Application\Action\GetIndex::class =>
         \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
-            ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
-            ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
-            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class))
-            ->constructorParameter('deviceList', get(\Zieren\WYT\Application\Query\DeviceListQuery::class))
-            ->constructorParameter('clientPackages', get(\Zieren\WYT\Application\Service\ClientPackageService::class)),
+            ->constructorParameter('api', get(\Zieren\WYT\Application\Api\ParentApi::class)),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)
@@ -910,6 +906,13 @@ return [
                 get(\Zieren\WYT\Domain\Security\PasswordHasherInterface::class),
                 get(\Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class)
             ),
+
+    // One object is the Twig global and the middleware that makes it forget between requests.
+    \Zieren\WYT\Infrastructure\Http\AlertBanner::class =>
+        static fn (\Psr\Container\ContainerInterface $c) => new \Zieren\WYT\Infrastructure\Http\AlertBanner(
+            // Lazy: Twig is also built for the login page and the report mail, which need no API.
+            static fn (): \Zieren\WYT\Application\Api\ParentApi => $c->get(\Zieren\WYT\Application\Api\ParentApi::class)
+        ),
 
     \Zieren\WYT\Application\Api\ParentApi::class =>
         get(\Zieren\WYT\Application\Api\LocalParentApi::class),

@@ -26,7 +26,7 @@ class TokenSettingsTest extends TestCase
             yield "$scope sample" => [$scope, 'sample_interval_seconds', '5'];
             foreach (['warn_seconds', 'grace_period_seconds', 'kill_after_seconds', 'offline_grace_period_seconds'] as $key) {
                 yield "$scope $key" => [$scope, $key, '0'];
-                yield "$scope $key big" => [$scope, $key, '3600'];
+                yield "$scope $key big" => [$scope, $key, '600'];
             }
             yield "$scope sites" => [$scope, 'only_allowed_sites', 'true'];
             yield "$scope apps" => [$scope, 'only_allowed_apps', 'true'];
@@ -79,6 +79,34 @@ class TokenSettingsTest extends TestCase
             $this->fail("$key=$value passed");
         } catch (\InvalidArgumentException $e) {
             $this->assertStringContainsString($key, $e->getMessage());
+        }
+    }
+
+    /** @return iterable<string, array{string, string, int}> */
+    public static function maximums(): iterable
+    {
+        foreach (['user', 'global'] as $scope) {
+            yield "$scope sample" => [$scope, 'sample_interval_seconds', 300];
+            yield "$scope warn" => [$scope, 'warn_seconds', 3600];
+            yield "$scope grace" => [$scope, 'grace_period_seconds', 3600];
+            yield "$scope kill" => [$scope, 'kill_after_seconds', 600];
+            yield "$scope offline" => [$scope, 'offline_grace_period_seconds', 3600];
+        }
+        yield 'global unassigned' => ['global', 'unassigned_daily_minutes', 1440];
+        yield 'limit minutes' => ['limit', 'minutes_day', 1440];
+    }
+
+    #[DataProvider('maximums')]
+    public function testTheMaximumPassesAndOneAboveIsRefusedNamingTheKey(string $scope, string $key, int $max): void
+    {
+        $this->settings->check($scope, $key, (string) $max);
+
+        try {
+            $this->settings->check($scope, $key, (string) ($max + 1));
+            $this->fail("$key=" . ($max + 1) . ' passed');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString($key, $e->getMessage());
+            $this->assertStringContainsString((string) $max, $e->getMessage());
         }
     }
 

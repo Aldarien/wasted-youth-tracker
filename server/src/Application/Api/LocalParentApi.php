@@ -16,10 +16,10 @@ use Zieren\WYT\Application\Api\Read\DevicesReader;
 use Zieren\WYT\Application\Api\Read\OverviewReader;
 use Zieren\WYT\Application\Api\Read\ReportReader;
 use Zieren\WYT\Application\Api\Read\SettingsReader;
+use Zieren\WYT\Application\Api\Read\SetupReader;
 use Zieren\WYT\Application\Api\Read\SuggestionsReader;
 use Zieren\WYT\Application\Api\Read\TrendsReader;
 use Zieren\WYT\Application\Command\CommandBus;
-use Zieren\WYT\Application\Query\ActivityExport;
 use Zieren\WYT\Application\Query\ActivityExportRequest;
 use Zieren\WYT\Application\Query\ActivityTrendService;
 use Zieren\WYT\Application\Query\PatternPreviewQuery;
@@ -31,6 +31,7 @@ final class LocalParentApi implements ParentApi
 {
     public function __construct(
         private readonly OverviewReader $overview,
+        private readonly SetupReader $setup,
         private readonly ChildReader $children,
         private readonly ActivityReader $activity,
         private readonly ActivitiesReader $activities,
@@ -85,6 +86,11 @@ final class LocalParentApi implements ParentApi
         return $this->overview->read();
     }
 
+    public function setup(): array
+    {
+        return $this->setup->read();
+    }
+
     public function child(string $id, int $historyPage): ?array
     {
         return $this->children->read($id, $historyPage);
@@ -113,6 +119,11 @@ final class LocalParentApi implements ParentApi
     public function alerts(): array
     {
         return $this->alerts->read();
+    }
+
+    public function openAlerts(?int $limit = null): array
+    {
+        return $this->alerts->open($limit);
     }
 
     public function trends(?int $days): array

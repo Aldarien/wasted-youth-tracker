@@ -136,15 +136,14 @@ return [
     \Zieren\WYT\Application\Action\GetAlertsAction::class => static fn (\Psr\Container\ContainerInterface $c) =>
         new \Zieren\WYT\Application\Action\GetAlertsAction(
             $c->get(\Slim\Views\Twig::class),
-            $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
-            $c->get(\Zieren\WYT\Application\Service\AlertEvaluator::class),
-            $c->get('mail.settings') !== null
+            $c->get(\Zieren\WYT\Application\Api\ParentApi::class)
         ),
 
     \Zieren\WYT\Application\Api\Read\AlertsReader::class => static fn (\Psr\Container\ContainerInterface $c) =>
         new \Zieren\WYT\Application\Api\Read\AlertsReader(
             $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
             $c->get(\Zieren\WYT\Application\Service\AlertEvaluator::class),
-            $c->get('mail.settings') !== null
+            // Lazy: an invalid mail setting throws, and every page builds the parent API (and so this reader).
+            static fn (): bool => $c->get('mail.settings') !== null
         ),
 ];

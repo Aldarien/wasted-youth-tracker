@@ -3,6 +3,7 @@
 namespace Zieren\WYT\Application\Service;
 
 use InvalidArgumentException;
+use Zieren\WYT\Application\Alert\AlertCaps;
 use Zieren\WYT\Domain\Alert\Alert;
 use Zieren\WYT\Domain\Alert\AlertType;
 use Zieren\WYT\Domain\Clock;
@@ -84,7 +85,7 @@ class TimeRequestService
 
     private function openRequest(int $alertId): Alert
     {
-        foreach ($this->alerts->unacknowledged(200) as $alert) {
+        foreach ($this->alerts->unacknowledged(AlertCaps::OPEN) as $alert) {
             if ($alert->id === $alertId && $alert->type === AlertType::TimeRequest) {
                 return $alert;
             }

@@ -56,6 +56,33 @@ final class ParentApiPerformTest extends ParentApiTestCase
         $this->assertCount(3, $this->connection->query('SELECT id FROM audit_log'));
     }
 
+    public function testForeverAlsoZeroesTodayAndUnlockKeepsTheDailyZero(): void
+    {
+        $this->addChild('kevin');
+        $limitId = $this->service(LimitManagementServiceInterface::class)->addLimit('kevin', 'Games');
+        $manage = Caller::token(TokenLevel::Manage);
+        $today = $this->noon->format('Y-m-d');
+        $overrideMinutes = fn (): mixed => $this->connection->query(
+            'SELECT minutes FROM overrides WHERE user = %s AND limit_id = %i AND date = %s',
+            'kevin',
+            $limitId,
+            $today,
+        )[0]['minutes'];
+
+        $this->service(LimitManagementServiceInterface::class)->setLimitConfig('kevin', $limitId, 'minutes_day', '30');
+        $this->api->perform($manage, 'grantMinutes', ['userId' => 'kevin', 'limitId' => $limitId, 'minutes' => 15]);
+        $this->assertSame(45, (int) $overrideMinutes()); // 30 daily + 15 granted
+
+        $this->api->perform($manage, 'quickBlock', ['userId' => 'kevin', 'limitId' => $limitId, 'duration' => 'forever']);
+
+        $this->assertSame(0, (int) $overrideMinutes());
+        $this->assertSame('0', $this->service(ConfigRepositoryInterface::class)->getLimitConfig($limitId)['minutes_day']);
+
+        $this->api->perform($manage, 'unlockOverride', ['userId' => 'kevin', 'overrideDate' => $today, 'limitId' => $limitId]);
+        $this->assertNull($overrideMinutes(), "today's zero is removed");
+        $this->assertSame('0',$this->service(ConfigRepositoryInterface::class)->getLimitConfig($limitId)['minutes_day']);
+    }
+
     public function testADailyCallerUnlocksOnlyTodayAndAnImpossibleDateIsRefused(): void
     {
         $this->addChild('kevin');

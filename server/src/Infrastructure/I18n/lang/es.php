@@ -270,8 +270,8 @@ return [
     'Blocked and allowed' => 'Bloqueado y permitido',
     'Windows accounts' => 'Cuentas de Windows',
     'Technical settings' => 'Configuración técnica',
-    'Sets the Total limit to 0 minutes for today: For now and For today do the same. Forever sets its daily minutes to 0 instead, which a weekday value or a one-off change still replaces.'
-        => 'Pone el límite Total en 0 minutos por hoy: «Por ahora» y «Por hoy» hacen lo mismo. «Indefinidamente» pone en 0 sus minutos diarios, que un valor por día de la semana o un cambio puntual igual reemplazan.',
+    'Sets the Total limit to 0 minutes for today: For now and For today do the same. Forever also sets its daily minutes to 0, so it stays blocked on the following days.'
+        => 'Pone el límite Total en 0 minutos por hoy: «Por ahora» y «Por hoy» hacen lo mismo. «Indefinidamente» además pone en 0 sus minutos diarios, así que sigue bloqueado los días siguientes.',
     'Takes away the Block now of today and lifts the locked setting of the Total limit, so the usual daily minutes apply again. It adds no minutes and opens no time windows. Block now with Forever is not undone: change the daily minutes instead. To give time today, set minutes for today under Time limits: that is the total for the day, time already used included. Closed time windows and other limits still apply.'
         => 'Solo quita el ajuste de bloqueo (locked) del límite Total por hoy. No agrega minutos, no abre horarios y no deshace «Bloquear ahora». Para dar tiempo hoy, define minutos para hoy en Límites de tiempo: es el total del día, incluido el tiempo ya usado. Los horarios cerrados y los otros límites se siguen aplicando.',
     'Windows used in the last 90 days, newest first' => 'Ventanas usadas en los últimos 90 días, de la más reciente a la más antigua',
@@ -612,7 +612,7 @@ return [
     'The time limit of this request no longer exists.' => 'El límite de tiempo de esta solicitud ya no existe.',
     'That limit has no daily minutes, so more minutes would restrict it. Set its daily minutes first.' => 'Ese límite no tiene minutos diarios, así que más minutos lo restringirían. Fija primero sus minutos diarios.',
     'This request is no longer open.' => 'Esta solicitud ya no está pendiente.',
-    'A name has 1 to 32 characters and no slash.' => 'Un nombre tiene entre 1 y 32 caracteres y no lleva barra (/).',
+    'A name has 1 to 32 characters and no slash. Accented letters count twice and emoji four times.' => 'Un nombre tiene entre 1 y 32 caracteres y no lleva barra (/). Las letras con tilde cuentan doble y los emoji cuádruple.',
     'The part after the site contains characters that are not allowed.' => 'La parte que va después del sitio tiene caracteres no permitidos.',
     'Enter the program file name, like spotify.exe.' => 'Escribe el nombre del archivo del programa, como spotify.exe.',
     'Budget name cannot be empty.' => 'El nombre del límite no puede estar vacío.',

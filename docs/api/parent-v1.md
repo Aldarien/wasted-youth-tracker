@@ -85,6 +85,7 @@ expires or is revoked. It cannot be extended: create a new one.
 |---------|-----------------|
 | [`/token`](#get-token) | what the token in use is |
 | [`/overview`](#get-overview) | every child now, and what needs attention |
+| [`/setup`](#get-setup) | how far the first-run setup is |
 | [`/children/{id}`](#get-childrenid) | one child: limits, settings, accounts, history |
 | [`/activity`](#get-activity) | recent, unsorted and per site activity |
 | [`/activities`](#get-activities) | the activities and their patterns |
@@ -149,6 +150,21 @@ The start page of the console. No parameters.
 the first ones of the `unclassified` list of `/activity`; then every `unassigned_account`
 (`account_id`, `name`, `device`).
 
+## `GET /setup`
+
+How far the first-run setup is, as facts: the console shows its "Get started" steps from them. No parameters.
+
+```json
+{"first_child": {"id": "ana", "total_limit_id": 3, "daily_minutes": null}}
+```
+
+- `first_child`: the first child of the console's list; `null` while no child exists (the first step).
+- `total_limit_id`: that child's Total limit; `null` when the child has none (`daily_minutes` is then `null` too).
+- `daily_minutes`: the daily minutes of that Total limit; `null` until they are set (the second step).
+  `0` counts as set. Only the first child matters: later children do not change the answer.
+
+This is deliberately not a tool of the MCP server: it only drives the console's first-run steps.
+
 ## `GET /children/{id}`
 
 One child. URL-encode the id (`/children/Ana%20Mar%C3%ADa`); it must match exactly, capitals
@@ -194,11 +210,12 @@ No parameters. `activities`, sorted by name, each with:
   subdomains). A listed site wins over any title pattern; among title patterns the higher `priority`
   wins. `usable` is `false` for a saved pattern the server cannot run. The Default activity's
   catch-all pattern `()` is included.
-- `limits`: the limits the activity counts against,
-  `[{"limit_id", "child", "name", "minutes_day", "own"}]`. `minutes_day` is the limit's daily minutes
-  (`null` when none are set). `own` is `true` for the limit that is this activity's own for that
-  child: the lowest-numbered limit that is not the Total, has the activity's name and counts the
-  activity.
+- `limits`: every limit of every child, in child order and then limit order,
+  `[{"limit_id", "child", "name", "minutes_day", "counted", "own"}]`. `counted` is `true` when the
+  activity counts against that limit (time spent in it is taken from the limit) and `false` when it does
+  not. `minutes_day` is the limit's daily minutes (`null` when none are set). `own` is `true` for the
+  limit that is this activity's own for that child: the lowest-numbered limit that is not the Total, has
+  the activity's name and counts the activity.
 
 ## `GET /settings`
 
@@ -447,8 +464,9 @@ Rules a token meets:
 - **Today only for `daily`.** `unlockOverride` and `clearOverrides` need `overrideDate` to be today
   (the server's date); another date needs `manage`. An impossible date (`2026-02-31`) is `400`.
 - **`quickBlock`**: `duration` is `now`, `today` or `forever`, anything else is `400`. `now` and
-  `today` do the same: the limit gets zero minutes for today. `forever` sets the limit's daily
-  minutes to 0 for good, and needs `manage`.
+  `today` do the same: the limit gets zero minutes for today. `forever` does that and also sets the
+  limit's daily minutes to 0 for good, and needs `manage`. Allowing the day later (`unlockOverride`)
+  removes only today's zero; the daily 0 stays.
 - **Setting keys.** A token writes only the keys the console forms offer, with a valid value, through
   `setUserConfig`, `clearUserConfig`, `setGlobalConfig`, `clearGlobalConfig`, `setLimitConfig` and
   `clearLimitConfig`. Another key, such as `retention.days`, is `403`, the same for every spelling,
@@ -457,9 +475,9 @@ Rules a token meets:
 
   | Scope | Keys |
   |-------|------|
-  | child and everyone | `sample_interval_seconds` (whole number, at least 5); `warn_seconds`, `grace_period_seconds`, `kill_after_seconds`, `offline_grace_period_seconds` (whole numbers, at least 0); `only_allowed_sites`, `only_allowed_apps` (`true`); `time_up_action` (`none`, `lock` or `logoff`); `return_action` (`none`, `lock`, `logoff` or `shutdown`) |
-  | everyone only | `unassigned_daily_minutes` (whole number, at least 0) |
-  | one limit | `minutes_day` (whole number, at least 0); `times` (time windows, as the limits form takes them) |
+  | child and everyone | `sample_interval_seconds` (whole number, 5 to 300); `warn_seconds`, `grace_period_seconds`, `offline_grace_period_seconds` (whole numbers, 0 to 3600); `kill_after_seconds` (whole number, 0 to 600); `only_allowed_sites`, `only_allowed_apps` (`true`); `time_up_action` (`none`, `lock` or `logoff`); `return_action` (`none`, `lock`, `logoff` or `shutdown`) |
+  | everyone only | `unassigned_daily_minutes` (whole number, 0 to 1440) |
+  | one limit | `minutes_day` (whole number, 0 to 1440); `times` (time windows, as the limits form takes them) |
 
 - **`grantMinutes`** (`userId`, `limitId`, `minutes`): "N more minutes now", for today only.
   `minutes` is 1 to 240. `limitId` may be any limit of that child, otherwise `404`. The limit must
@@ -484,5 +502,6 @@ Rules a token meets:
 | 403 | `forbidden` | the token may not run that action |
 | 404 | `not_found` | no such address, child, action or time limit |
 | 405 | `method_not_allowed` | wrong method; the `Allow` header lists the right ones |
+| 500 | `internal_error` | an unexpected server failure; the message is fixed and says nothing about the cause (it is in the server log) |
 
 Decide by `code`, not by `message`.

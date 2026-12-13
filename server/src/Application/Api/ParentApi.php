@@ -5,7 +5,6 @@ namespace Zieren\WYT\Application\Api;
 use Zieren\WYT\Application\Api\Action\ActionForbidden;
 use Zieren\WYT\Application\Api\Action\Caller;
 use Zieren\WYT\Application\Api\Action\UnknownAction;
-use Zieren\WYT\Application\Query\ActivityExport;
 
 /**
  * What a parent can ask of the server through the API. The answers are plain data, ready to be
@@ -16,13 +15,16 @@ interface ParentApi
     /** @return array<string, mixed> today at a glance: every child and what needs attention */
     public function overview(): array;
 
+    /** @return array<string, mixed> how far the first-run setup is: the first child, its Total limit and the daily minutes of that limit */
+    public function setup(): array;
+
     /** @return array<string, mixed>|null one child, null when there is no such child */
     public function child(string $id, int $historyPage): ?array;
 
     /** @return array<string, mixed> recent, not yet sorted and per site activity */
     public function activity(): array;
 
-    /** @return array<string, mixed> the activities, their patterns and the limits they count against */
+    /** @return array<string, mixed> the activities, their patterns and every limit with whether they count against it */
     public function activities(): array;
 
     /** @return array<string, mixed> the settings that apply to everyone */
@@ -33,6 +35,14 @@ interface ParentApi
 
     /** @return array<string, mixed> open alerts and the rules that raise them */
     public function alerts(): array;
+
+    /**
+     * The open alerts alone, newest first, without the rules: what a banner needs. It has no HTTP route.
+     *
+     * @param int|null $limit at most this many; null and anything above the cap give the cap (AlertCaps::OPEN)
+     * @return list<array{id: ?int, type: string, message: string, created_at: int}>
+     */
+    public function openAlerts(?int $limit = null): array;
 
     /** @return array<string, mixed> time per child and day; null days means the default window */
     public function trends(?int $days): array;

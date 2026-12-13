@@ -191,8 +191,10 @@ async def test_a_plain_whole_number_still_works(session_for):
 async def test_block_now_says_what_forever_does(session_for):
     text = (await descriptions(session_for))["block_now"]
     assert "'now' and 'today' do the same" in text
-    assert "for good" in text and "manage" in text
-    assert "not documented to undo" in text
+    assert "also zeroes today" in text and "manage" in text
+    assert "for good" in text
+    assert "not documented to undo" not in text
+    assert "allow_today removes only today's zero" in text
 
 
 async def test_grant_minutes_says_its_preconditions(session_for):

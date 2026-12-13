@@ -256,7 +256,7 @@ components:
           properties:
             code:
               type: string
-              enum: [invalid_request, unauthorized, forbidden, not_found, method_not_allowed]
+              enum: [invalid_request, unauthorized, forbidden, not_found, method_not_allowed, internal_error]
             message: { type: string }
     ActionList:
       type: object

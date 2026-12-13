@@ -102,8 +102,7 @@ class DashboardQueryService
                 // setTimestamp keeps the app's zone; createFromFormat('U') would give UTC.
                 $rowStart = $to->setTimestamp((int) $row[0]);
                 $durationSeconds = $row[1] - $row[0];
-                $durationMinutes = (int) round($durationSeconds / 60);
-                $duration = $durationMinutes < 1 ? 'less than 1 min' : $durationMinutes . ' min';
+                $duration = ActivityHistoryService::durationLabel($durationSeconds);
                 $recentActivity[] = [
                     'user' => $user->id,
                     'from' => $row[0],

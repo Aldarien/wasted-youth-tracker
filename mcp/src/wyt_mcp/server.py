@@ -54,9 +54,9 @@ DESCRIPTIONS = {
     ),
     "block_now": (
         "Block now means zero minutes for today on that limit. duration is 'now' "
-        "(default), 'today' or 'forever'. 'now' and 'today' do the same. 'forever' sets "
-        "the limit's daily minutes to 0 for good and needs a manage token; allow_today "
-        "is not documented to undo it."
+        "(default), 'today' or 'forever'. 'now' and 'today' do the same. 'forever' also zeroes "
+        "today and sets the limit's daily minutes to 0 for good; it needs a manage token. "
+        "allow_today removes only today's zero: the forever block stays."
     ),
     "allow_today": (
         "Allow today lifts a lock and also removes a zero-minute block of the day; "
