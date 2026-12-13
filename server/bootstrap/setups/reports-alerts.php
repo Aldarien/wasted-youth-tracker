@@ -143,6 +143,7 @@ return [
         new \Zieren\WYT\Application\Api\Read\AlertsReader(
             $c->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class),
             $c->get(\Zieren\WYT\Application\Service\AlertEvaluator::class),
-            $c->get('mail.settings') !== null
+            // Lazy: an invalid mail setting throws, and every page builds the parent API (and so this reader).
+            static fn (): bool => $c->get('mail.settings') !== null
         ),
 ];

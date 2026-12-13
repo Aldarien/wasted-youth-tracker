@@ -10,10 +10,11 @@ use Zieren\WYT\Domain\Repository\AlertRepositoryInterface;
 /** GET /alerts: open alerts and the rules that raise them. */
 class AlertsReader
 {
+    /** @param \Closure(): bool $emailConfigured asked only by read(), so it may throw on an invalid mail setting */
     public function __construct(
         private readonly AlertRepositoryInterface $alerts,
         private readonly AlertEvaluator $evaluator,
-        private readonly bool $emailConfigured
+        private readonly \Closure $emailConfigured
     ) {
     }
 
@@ -29,7 +30,7 @@ class AlertsReader
                 'offline_minutes' => $rules->offlineMinutes,
                 'unclassified_minutes' => $rules->unclassifiedMinutes,
             ],
-            'email_configured' => $this->emailConfigured,
+            'email_configured' => ($this->emailConfigured)(),
         ];
     }
 
