@@ -21,11 +21,13 @@ use Zieren\WYT\Infrastructure\Http\AlertBanner;
  *
  * Known limits of the scanner: class names inside string literals are invisible (a container->get('Zieren\...')),
  * unqualified names in AlertBanner's own namespace (Infrastructure\Http) are not checked, a `use ... as Alias` of
- * Caller hides Caller::parent(), and grouped use statements are refused rather than parsed.
+ * Caller hides Caller::parent(), and grouped use statements are refused rather than parsed. Only the page Actions
+ * and AlertBanner are scanned: what an injected presenter (ViewModel) or other helper depends on is not.
  */
 class ActionDependenciesTest extends TestCase
 {
     private const ACTION_NAMESPACE = 'Zieren\WYT\Application\Action';
+    private const COMMAND_NAMESPACE = 'Zieren\WYT\Application\Command\\';
     private const API_READ = 'Zieren\WYT\Application\Api\Read\\';
 
     /** Prefix of a forbidden dependency => rule name. A page Action next to the page is covered by siblingRule(). */
@@ -38,6 +40,7 @@ class ActionDependenciesTest extends TestCase
         'Zieren\WYT\Application\Command\FormCommandFactory' => 'form command factory',
         'Zieren\WYT\Infrastructure\Persistence\\' => 'persistence',
         'Zieren\WYT\Domain\Audit\\' => 'audit',
+        'Zieren\WYT\Domain\Service\\' => 'domain service',
         self::API_READ => 'api reader (pages go through ParentApi)',
     ];
 
@@ -159,6 +162,13 @@ class ActionDependenciesTest extends TestCase
             array_values(array_filter($names, static fn(string $name): bool => self::ruleOf($name) !== null)),
         );
         $this->assertNull(self::ruleOf('Psr\Http\Message\ResponseInterface'));
+    }
+
+    public function testWriteHandlersAndDomainServicesAreForbidden(): void
+    {
+        $this->assertSame('command handler', self::ruleOf('Zieren\WYT\Application\Command\LoginHandler'));
+        $this->assertSame('domain service', self::ruleOf('Zieren\WYT\Domain\Service\SlotParser'));
+        $this->assertNull(self::ruleOf('Zieren\WYT\Application\Command\ConsoleButtons'));
     }
 
     public function testScannerFlagsAConstructorTypeInTheSameNamespace(): void
@@ -356,6 +366,9 @@ class ActionDependenciesTest extends TestCase
             if (str_starts_with($dependency, $prefix)) {
                 return $rule;
             }
+        }
+        if (str_starts_with($dependency, self::COMMAND_NAMESPACE) && str_ends_with($dependency, 'Handler')) {
+            return 'command handler';
         }
         $inActionNamespace = str_starts_with($dependency, self::ACTION_NAMESPACE . '\\');
         return $inActionNamespace && !str_contains(substr($dependency, strlen(self::ACTION_NAMESPACE) + 1), '\\') ? 'page action' : null;
