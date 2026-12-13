@@ -159,7 +159,7 @@ How far the first-run setup is, as facts: the console shows its "Get started" st
 ```
 
 - `first_child`: the first child of the console's list; `null` while no child exists (the first step).
-- `total_limit_id`: that child's Total limit.
+- `total_limit_id`: that child's Total limit; `null` when the child has none (`daily_minutes` is then `null` too).
 - `daily_minutes`: the daily minutes of that Total limit; `null` until they are set (the second step).
   `0` counts as set. Only the first child matters: later children do not change the answer.
 
