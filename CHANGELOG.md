@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Changed: a token now also refuses more than 1440 minutes in `setActivityMinutes` and `setOverrideMinutes` (a day), as it does for `minutes_day`. The signed-in parent is not held to it.
 - Changed: the console pages (overview, a child, alerts, charts, the weekly report, suggestions, the CSV export, pattern checks) and their buttons now read and act through the same code as the parent API, so a page and the API cannot say different things; the pages look the same. The overview loads with about a quarter fewer database queries.
 - Fixed: the "Get started" steps took a child named `0` for no child at all.
 - Added: the parent API `GET /setup` says how far the first-run setup is (the first child, its Total limit and that limit's daily minutes), the facts the console's "Get started" steps show.
