@@ -151,6 +151,36 @@ class TokenSettingsTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function minuteActions(): iterable
+    {
+        yield 'activity minutes' => ['setActivityMinutes'];
+        yield 'override minutes' => ['setOverrideMinutes'];
+    }
+
+    #[DataProvider('minuteActions')]
+    public function testAMinuteActionHoldsAtMostADayAndOneAboveIsRefusedNamingTheField(string $action): void
+    {
+        $this->settings->checkMinutes($action, 0);
+        $this->settings->checkMinutes($action, 1440);
+
+        try {
+            $this->settings->checkMinutes($action, 1441);
+            $this->fail("$action accepted 1441");
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('minutes', $e->getMessage());
+            $this->assertStringContainsString('1440', $e->getMessage());
+        }
+    }
+
+    public function testNoMinutesAndAnActionWithoutAMinuteCeilingAreNotChecked(): void
+    {
+        $this->settings->checkMinutes('setActivityMinutes', null);
+        $this->settings->checkMinutes('quickBlock', 99999);
+
+        $this->addToAssertionCount(1);
+    }
+
     public function testClearingAnAllowedKeyNeedsNoValue(): void
     {
         $this->settings->check('user', 'warn_seconds', null);
