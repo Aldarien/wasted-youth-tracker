@@ -25,7 +25,9 @@ interface ActivityQueryRepositoryInterface
     public function queryTitleSequence(string $userId, DateTimeImmutable $from, DateTimeImmutable $to): array;
 
     /**
-     * @return array<int, array{0: int, 1: string, 2: string}>
+     * Rows of [seconds, title, last seen as local time text, last seen as Unix seconds].
+     *
+     * @return array<int, array{0: int, 1: string, 2: string, 3: int}>
      */
     public function queryTopUnclassified(
         string $userId,

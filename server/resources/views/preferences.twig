@@ -1,5 +1,5 @@
-{# Language and theme, as plain links so they work without script and on the sign-in page. #}
-<nav class="preferences" aria-label="{{ t('Language and theme') }}">
-    <span>{% for code, name in ui_languages() %}<a href="?set_lang={{ code }}" lang="{{ code }}"{{ ui_language() == code ? ' aria-current="true"' : '' }}>{{ name }}</a>{% endfor %}</span>
-    <span>{% for value, label in {auto: t('Auto'), light: t('Light'), dark: t('Dark')} %}<a href="?set_theme={{ value }}"{{ ui_theme() == value ? ' aria-current="true"' : '' }}>{{ label }}</a>{% endfor %}</span>
+{% import 'macros.twig' as ui %}
+{# The theme, as plain links so it works without script and on the sign-in page. #}
+<nav class="preferences" aria-label="{{ t('Theme') }}">
+    {% for value, label in {auto: t('Auto'), light: t('Light'), dark: t('Dark')} %}<a href="?set_theme={{ value }}" aria-label="{{ label }}" title="{{ label }}"{{ ui_theme() == value ? ' aria-current="true"' : '' }}>{{ ui.icon(value) }}</a>{% endfor %}
 </nav>

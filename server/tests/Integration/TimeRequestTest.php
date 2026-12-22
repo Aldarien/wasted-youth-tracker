@@ -109,6 +109,8 @@ final class TimeRequestTest extends WebTestCase
         $this->ask();
         $alert = $this->alerts->unacknowledged()[0];
         [, , $limitId] = explode(':', $alert->conditionKey);
+        // More minutes only make sense for a limit that has daily minutes (otherwise they would restrict it).
+        $this->container->get(ConfigRepositoryInterface::class)->setLimitConfig((int) $limitId, 'minutes_day', '30');
 
         $this->bus->dispatch(new ApproveTimeRequestCommand((int) $alert->id, 30));
 

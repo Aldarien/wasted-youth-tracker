@@ -7,13 +7,15 @@ use Zieren\WYT\Domain\Service\TitleMatcher;
 
 final class WindowTitlePattern
 {
+    public const EMPTY_REASON = 'Title pattern cannot be empty.';
+
     public readonly string $value;
 
     public function __construct(string $value)
     {
         $trimmed = trim($value);
         if ($trimmed === '') {
-            throw new InvalidArgumentException('Title pattern cannot be empty.');
+            throw new InvalidArgumentException(self::EMPTY_REASON);
         }
         TitleMatcher::assertValid($trimmed);
         $this->value = $trimmed;

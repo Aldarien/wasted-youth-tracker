@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.2.0
+
+- Changed: a token now also refuses more than 1440 minutes in `setActivityMinutes` and `setOverrideMinutes` (a day), as it does for `minutes_day`. The signed-in parent is not held to it.
+- Changed: the console pages (overview, a child, alerts, charts, the weekly report, suggestions, the CSV export, pattern checks) and their buttons now read and act through the same code as the parent API, so a page and the API cannot say different things; the pages look the same. The overview loads with about a quarter fewer database queries.
+- Fixed: the "Get started" steps took a child named `0` for no child at all.
+- Added: the parent API `GET /setup` says how far the first-run setup is (the first child, its Total limit and that limit's daily minutes), the facts the console's "Get started" steps show.
+- Fixed: an unexpected failure in the parent API now answers `500` with the JSON error `internal_error` (a fixed message, never cached) instead of a plain-text page; the cause is logged.
+- Added: an MCP server (`mcp/`, a Docker image) that lets an AI assistant such as Claude Code or Claude Desktop read what the console shows and do everyday parent tasks through the parent API, within the token's level. It sends the child's activity data to the AI provider; setup is in `mcp/README.md`.
+- Changed: adding a child now rejects names with `/`, longer than 32 characters, or already taken (letter case does not make a name new). An activity or limit that does not exist is refused when linking (instead of an error page), and so is linking an activity to a limit it already counts against.
+- Added: the parent API can run the console's actions with an access token, within its level (`POST /actions/{name}`, and `GET /actions` to list what a token may run; `docs/api/parent-v1.md`), and gives "N more minutes now" (`grantMinutes`: today only, 1 to 240 minutes, any limit of that child that has daily minutes). A token writes only the settings the console forms offer, never `retention.*`. Each action is recorded in the audit log with the token.
+- Changed: approving a time request now also unlocks the limit for today and is refused for a limit with no daily minutes, as `grantMinutes` is. The console forms are stricter: an impossible date (`2026-02-31`) is refused, and **Block now** accepts only now, today or forever.
+- Changed: **Allow today** and **Unlock** now also take away a zero-minute block of that day (what **Block now** sets); minutes that give time stay. A **Block now** with Forever is not undone.
+- Changed: a token now refuses setting values above a ceiling, as a typo guard (not a security control): `sample_interval_seconds` 300, `warn_seconds`, `grace_period_seconds` and `offline_grace_period_seconds` 3600, `kill_after_seconds` 600, `unassigned_daily_minutes` and `minutes_day` 1440. The console forms are unchanged.
+- Fixed: a child name is limited to 32 bytes, not 32 characters (an accented letter takes 2, an emoji 4), as the database column holds; a longer name is refused instead of failing with a server error. Two simultaneous requests adding or renaming to the same name now get "That child already exists." instead of an error page.
+- Fixed: **Block now** with Forever now also zeroes today. Before, minutes given for today (a grant or an approved request) kept the limit open until midnight.
+- Changed: the parent API `GET /activities` now lists every limit of every child in `activities[].limits`, each with `counted` (`true` when the activity counts against it); before it listed only the limits the activity counted. Clients that need the old list keep the entries with `counted: true`.
+- Added: daily minutes per child on each activity card. Renaming an activity now also renames its own limits. The parent API activities read gains `minutes_day` and `own`.
+- Fixed: Cancel in the confirm dialog of **Block now**, **Allow today** and **Block this window** still submitted the form. Cancel now submits nothing.
+- Fixed: the limits form said that empty daily minutes meant unlimited. Without time windows such a
+  limit gives no time; with them only the windows restrict the day. Existing limits work as before.
+- A new child's Total limit now really starts with the global `total_limit_minutes_day` value when that
+  is a whole number above 0. With the default of 0 no daily minutes are stored, which gives the same
+  time and still lets you set time windows alone. Existing children are not changed.
+- Fixed: the audit log names the entry added to a block or allow list (mode, kind, pattern and end
+  time) instead of the word "AccessRule".
+- Fixed: the tooltips of **Allow today** and **Unlock** promised time. They only lift a limit's `locked`
+  setting: they add no minutes, open no time windows and do not undo **Block now**.
+- The parent API no longer has the `unlimited` field of a limit: no limit can be unlimited.
+- New optional `ca.conf` drop-in so the alert and report jobs trust your own certificate authority
+  (an ntfy or mail server with a private certificate); see the Quadlet README.
+- A failed ntfy notification now logs the reason (name lookup, refused connection, certificate),
+  without the topic address or the token.
+- `wyt-fetch-client` now removes the installers of older versions from the client folder once the
+  latest release has been fetched. Update `fetch-client.py` on the server with `wyt-deploy`.
+- Parent access tokens: with `AUTH_MODE=session`, a new Access tokens page creates and revokes tokens
+  for the parent API (`docs/api/parent-v1.md`).
+- The parent API can read what the console shows: today at a glance, each child, recent activity,
+  activities and patterns, settings, PCs and accounts, alerts, trends, the weekly report, suggestions,
+  the audit log, a pattern preview and check, and the CSV export (noted in the audit log, as in the
+  console). Nothing can be changed through it.
+- The text above the Parent activity list now says it holds changes made here or with an access token.
+- Updating changes the database (a new `parent_tokens` table and a column in the audit log); the
+  migration (`php bin/migrate.php`) runs on deploy.
+- Fixed: unknown addresses and wrong methods now answer 404 or 405 instead of 500, with JSON errors
+  under `/v1/` and `/api/parent/`.
+
 ## 0.1.21
 
 - Window-title patterns are now matched by the app instead of the database: accented letters and ñ

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
+    <head>
+        <title>Wasted Youth Tracker - {{ t('Access tokens') }}</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
+        <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    </head>
+    <body>
+        {% include 'app-header.twig' with {title: t('Access tokens'), subtitle: '', current: 'tokens'} %}
+        {% set levelLabels = {read: t('Read'), daily: t('Daily'), manage: t('Manage')} %}
+        <main id="main-content">
+            <section class="welcome-panel">
+                <div>
+                    <h2>{{ t('Access tokens') }}</h2>
+                    {% if tokens %}
+                        <table class="config-table">
+                            <tr><th>{{ t('Name') }}</th><th>{{ t('Level') }}</th><th>{{ t('Parent') }}</th><th>{{ t('Created') }}</th><th>{{ t('Expires') }}</th><th>{{ t('Last used') }}</th><th>{{ t('State') }}</th><th></th></tr>
+                            {% for token in tokens %}
+                                {% set usable = token.isUsable(now) %}
+                                <tr>
+                                    <td class="wrap-cell">{{ token.name }}</td>
+                                    <td>{{ levelLabels[token.level.value] }}</td>
+                                    <td>{{ token.parentName }}</td>
+                                    <td>{{ token.createdAt|date('Y-m-d H:i') }}</td>
+                                    <td>{{ token.expiresAt|date('Y-m-d H:i') }}</td>
+                                    <td>{{ token.lastUsedAt ? token.lastUsedAt|date('Y-m-d H:i') : t('never') }}</td>
+                                    <td>{{ usable ? t('active') : (token.revokedAt ? t('revoked') : t('expired')) }}</td>
+                                    <td>{% if usable %}<form method="post" action="/tokens/{{ token.id }}/revoke">{{ csrf_field() }}<input type="submit" class="row-button" value="{{ t('Revoke') }}" onclick="return confirm('{{ t('Revoke {name}? Anything using this token stops working at once.', {name: token.name})|e('js') }}')"></form>{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </table>
+                    {% else %}
+                        <p class="empty-state">{{ t('No access tokens yet.') }}</p>
+                    {% endif %}
+
+                    <h2>{{ t('New token') }}</h2>
+                    <ul class="help-text">
+                        <li><strong>{{ levelLabels.read }}</strong> — {{ t('See everything, change nothing') }}</li>
+                        <li><strong>{{ levelLabels.daily }}</strong> — {{ t('Give minutes, block, allow and answer time requests, for today only') }}</li>
+                        <li><strong>{{ levelLabels.manage }}</strong> — {{ t('Also change limits, activities, block lists and settings') }}</li>
+                    </ul>
+                    <form method="post" action="/tokens" class="settings-form">{{ csrf_field() }}
+                        <p><label>{{ t('Name') }} <input type="text" name="tokenName" maxlength="{{ maxNameLength }}" required></label></p>
+                        <p><label>{{ t('Level') }}
+                            <select name="tokenLevel">
+                                {% for value, label in levelLabels %}<option value="{{ value }}"{{ value == 'read' ? ' selected' : '' }}>{{ label }}</option>{% endfor %}
+                            </select></label></p>
+                        <p><label>{{ t('Valid for') }}
+                            <select name="tokenDays">
+                                {% for days in lifetimes %}<option value="{{ days }}"{{ days == defaultDays ? ' selected' : '' }}>{{ t('{n} days', {n: days}) }}</option>{% endfor %}
+                            </select></label></p>
+                        <p><input type="submit" value="{{ t('Create token') }}"></p>
+                    </form>
+                </div>
+            </section>
+        </main>
+        {% include 'app-footer.twig' %}
+    </body>
+</html>

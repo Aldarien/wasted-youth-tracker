@@ -2,7 +2,10 @@
 
 namespace Zieren\WYT\Tests\Integration;
 
+use Zieren\WYT\Domain\Entity\ParentToken;
+use Zieren\WYT\Domain\Security\TokenLevel;
 use Zieren\WYT\Infrastructure\Persistence\PdoAuditLog;
+use Zieren\WYT\Infrastructure\Persistence\PdoParentTokenRepository;
 
 final class PdoAuditLogTest extends WebTestCase
 {
@@ -48,6 +51,29 @@ final class PdoAuditLogTest extends WebTestCase
         $this->assertCount(1, $entries);
         $this->assertNull($entries[0]->parentName);
         $this->assertSame((int) $parent->id, $entries[0]->parentId);
+    }
+
+    public function testNamesTheTokenThatActed(): void
+    {
+        $parent = $this->createParent('mum');
+        $token = (new PdoParentTokenRepository($this->connection))->add(
+            new ParentToken(null, (int) $parent->id, 'laptop', TokenLevel::Daily, str_repeat('a', 64), 1, 9000)
+        );
+        $log = new PdoAuditLog($this->connection);
+
+        $log->record((int) $parent->id, 'AddUserCommand', 'kid', '', 1, $token->id);
+
+        $this->assertSame('laptop', $log->latest(1)[0]->tokenName);
+    }
+
+    public function testUpgradesAnAuditTableWithoutTheTokenColumn(): void
+    {
+        $this->connection->rawQuery('ALTER TABLE audit_log DROP COLUMN token_id');
+
+        $this->initializer->initialize();
+        (new PdoAuditLog($this->connection))->record(null, 'X', '', '', 1);
+
+        $this->assertNull((new PdoAuditLog($this->connection))->latest(1)[0]->tokenName);
     }
 
     public function testInitializerIsRepeatableOnAnExistingDatabase(): void

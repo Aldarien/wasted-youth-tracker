@@ -5,12 +5,15 @@ namespace Zieren\WYT\Application\Audit;
 use DateTimeInterface;
 use ReflectionClass;
 use ReflectionParameter;
+use Zieren\WYT\Application\Command\AddAccessRuleCommand;
 use Zieren\WYT\Application\Command\Command;
+use Zieren\WYT\Application\Command\GrantMinutesCommand;
 use Zieren\WYT\Application\Command\QuickBlockCommand;
 use Zieren\WYT\Application\Command\SetOverrideMinutesCommand;
 use Zieren\WYT\Application\Command\SetOverrideSlotsCommand;
 use Zieren\WYT\Application\Command\ClearOverridesCommand;
 use Zieren\WYT\Application\Command\UnlockOverrideCommand;
+use Zieren\WYT\Application\ValueObject\AccessRule;
 
 /**
  * Turns a command into audit text: action (class short name), a subject and a JSON detail made of
@@ -45,8 +48,12 @@ final class CommandAuditFormatter
             $command instanceof SetOverrideSlotsCommand,
             $command instanceof ClearOverridesCommand =>
                 sprintf('%s / limit %s / %s', $properties['userId'], $properties['limitId'], $properties['date']),
+            $command instanceof GrantMinutesCommand =>
+                sprintf('%s / limit %s / %s minutes', $properties['userId'], $properties['limitId'], $properties['minutes']),
             $command instanceof QuickBlockCommand =>
                 sprintf('%s / limit %s', $properties['userId'], $properties['limitId']),
+            // An entry for everyone has no child to name.
+            $command instanceof AddAccessRuleCommand => $command->userId ?? $command->rule->pattern,
             default => $this->firstScalar($properties),
         };
         return [
@@ -114,6 +121,10 @@ final class CommandAuditFormatter
         }
         if (is_array($value)) {
             return array_map(fn (mixed $item): mixed => $this->plain($item), $value);
+        }
+        if ($value instanceof AccessRule) {
+            $rule = ['mode' => $value->mode, 'kind' => $value->kind, 'pattern' => $value->pattern];
+            return $value->until === null ? $rule : $rule + ['until' => date('c', $value->until)];
         }
         if (is_object($value)) {
             // Value objects (Minutes, SlotExpression, ...) expose a single public $value.

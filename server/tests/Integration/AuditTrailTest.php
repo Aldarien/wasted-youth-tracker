@@ -2,6 +2,11 @@
 
 namespace Zieren\WYT\Tests\Integration;
 
+use Zieren\WYT\Application\Audit\TokenIdentity;
+use Zieren\WYT\Domain\Entity\ParentToken;
+use Zieren\WYT\Domain\Security\TokenLevel;
+use Zieren\WYT\Infrastructure\Persistence\PdoParentTokenRepository;
+
 final class AuditTrailTest extends WebTestCase
 {
     public function testAdminPostIsRecordedWithTheSignedInParent(): void
@@ -65,6 +70,25 @@ final class AuditTrailTest extends WebTestCase
         $this->assertStringContainsString('Parent activity', $html);
         $this->assertStringContainsString('AddUserCommand', $html);
         $this->assertStringContainsString('<td>mum</td>', $html);
+    }
+
+    public function testATokensChangeIsListedAsItsParentViaTheToken(): void
+    {
+        $signedIn = $this->createParent('mum');
+        $owner = $this->createParent('dad');
+        $token = (new PdoParentTokenRepository($this->connection))->add(
+            new ParentToken(null, (int) $owner->id, '<laptop>', TokenLevel::Daily, str_repeat('a', 64), 1, 9000)
+        );
+        $app = $this->buildApp('session');
+        $this->session->login((int) $signedIn->id);
+        $container = $app->getContainer();
+        $this->assertInstanceOf(\DI\Container::class, $container);
+        $container->get(TokenIdentity::class)->set($token);
+
+        $this->request($app, 'POST', '/', ['addUser' => '1', 'userId' => 'kid']);
+        $html = (string) $this->request($app, 'GET', '/')->getBody();
+
+        $this->assertStringContainsString('<td>dad (via &lt;laptop&gt;)</td>', $html);
     }
 
     public function testActivityListIsCappedAtFifty(): void

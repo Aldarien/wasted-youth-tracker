@@ -4,53 +4,41 @@ namespace Zieren\WYT\Application\Action;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Zieren\WYT\Application\Query\ActivityExportService;
-use Zieren\WYT\Application\Query\ActivityTrendService;
-use Zieren\WYT\Domain\Audit\AuditLogger;
-use Zieren\WYT\Domain\Clock;
-use Zieren\WYT\Domain\Repository\UserRepositoryInterface;
+use Zieren\WYT\Application\Api\ParentApi;
+use Zieren\WYT\Application\Api\ActivityExport;
 use Zieren\WYT\Infrastructure\Http\GeneratorStream;
 use Zieren\WYT\Infrastructure\Http\RequireParentSession;
 
-/** P4-3.4: streams the activity history as CSV. Reads are audited because the export is bulk data. */
+/** P4-3.4: streams the activity history as CSV. */
 final class GetActivityExportAction
 {
-    public function __construct(
-        private readonly UserRepositoryInterface $users,
-        private readonly ActivityExportService $export,
-        private readonly ActivityTrendService $trends,
-        private readonly AuditLogger $audit,
-        private readonly Clock $clock
-    ) {
+    public function __construct(private readonly ParentApi $api)
+    {
     }
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $query = $request->getQueryParams();
-        $days = $this->trends->clampDays((int) ($query['days'] ?? ActivityTrendService::DEFAULT_DAYS));
-        $ids = array_map(static fn ($u): string => $u->id, $this->users->findAll());
-        $requested = $query['user'] ?? '';
-        if (is_string($requested) && $requested !== '') {
-            if (!in_array($requested, $ids, true)) {
-                return $response->withStatus(404);
-            }
-            $ids = [$requested];
-        }
-
+        $child = $query['user'] ?? null;
         $parentId = $request->getAttribute(RequireParentSession::PARENT_ID_ATTRIBUTE);
-        $now = $this->clock->now();
-        $this->audit->record(
-            is_int($parentId) ? $parentId : null,
-            'ExportActivityCsv',
-            count($ids) === 1 ? $ids[0] : 'all children',
-            (string) json_encode(['days' => $days, 'children' => $ids]),
-            $now->getTimestamp()
+        // The page casts `days` itself ("abc" and "0" are 1 day) where the API reads garbage as absent; the
+        // value is parsed here and handed over, only a missing one is left to the API's default.
+        $export = $this->api->exportActivity(
+            is_string($child) ? $child : null,
+            isset($query['days']) ? (int) $query['days'] : null,
+            is_int($parentId) ? $parentId : null
         );
 
+        return $export === null ? $response->withStatus(404) : self::download($response, $export);
+    }
+
+    /** The export as a file download, also the way the parent API sends it. */
+    public static function download(ResponseInterface $response, ActivityExport $export): ResponseInterface
+    {
         return $response
-            ->withBody(new GeneratorStream($this->export->lines($ids, $days)))
+            ->withBody(new GeneratorStream($export->lines))
             ->withHeader('Content-Type', 'text/csv; charset=utf-8')
-            ->withHeader('Content-Disposition', 'attachment; filename="activity-' . $now->format('Y-m-d') . '.csv"')
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $export->fileName . '"')
             ->withHeader('Cache-Control', 'no-store');
     }
 }

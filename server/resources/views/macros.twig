@@ -4,3 +4,16 @@
    `id` names the popup and must be unique on the page. The popup shares the class of the
    "Sort or block" one, which also holds off the live refresh while it is open. #}
 {% macro program(process, path, url, id) %}{% if process %}{% if path or url %}<button type="button" class="program" popovertarget="{{ id }}">{{ process }}</button><span id="{{ id }}" popover class="sort-popover where-popover"><strong>{{ process }}</strong>{% if path %}<small>{{ t('Program path') }}</small><span class="where">{{ path }}</span>{% endif %}{% if url %}<small>{{ t('Page address') }}</small><span class="where">{{ url }}</span>{% endif %}</span>{% else %}<span class="program">{{ process }}</span>{% endif %}{% endif %}{% endmacro %}
+{# A line icon. Decorative: the button or link that holds it carries the name. #}
+{% macro icon(name) %}{% set paths = {
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    save: '<path d="M4 12.5l5 5L20 6.5"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/>',
+    signout: '<path d="M9 4H4v16h5M16 8l4 4-4 4M20 12H9"/>',
+    auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 000-16z" fill="currentColor"/>',
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    dark: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
+    language: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'
+} %}<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{ paths[name]|raw }}</svg>{% endmacro %}

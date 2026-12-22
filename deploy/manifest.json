@@ -33,6 +33,8 @@
     {"src": "deploy/quadlet/smtp.conf.example", "dest": "${UNITS}/wyt-alerts.container.d/smtp.conf", "group": "email", "policy": "create-only", "optional": true},
     {"src": "deploy/quadlet/smtp.conf.example", "dest": "${UNITS}/wyt-report.container.d/smtp.conf", "group": "email", "policy": "create-only", "optional": true},
     {"src": "deploy/quadlet/ntfy.conf.example", "dest": "${UNITS}/wyt-alerts.container.d/ntfy.conf", "group": "ntfy", "policy": "create-only", "optional": true},
-    {"src": "deploy/quadlet/ntfy.conf.example", "dest": "${UNITS}/wyt-report.container.d/ntfy.conf", "group": "ntfy", "policy": "create-only", "optional": true}
+    {"src": "deploy/quadlet/ntfy.conf.example", "dest": "${UNITS}/wyt-report.container.d/ntfy.conf", "group": "ntfy", "policy": "create-only", "optional": true},
+    {"src": "deploy/quadlet/ca.conf.example", "dest": "${UNITS}/wyt-alerts.container.d/ca.conf", "group": "ca", "policy": "create-only", "optional": true},
+    {"src": "deploy/quadlet/ca.conf.example", "dest": "${UNITS}/wyt-report.container.d/ca.conf", "group": "ca", "policy": "create-only", "optional": true}
   ]
 }

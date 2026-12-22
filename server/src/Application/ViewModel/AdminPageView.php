@@ -6,26 +6,20 @@ use Zieren\WYT\Domain\Entity\ActivityClass;
 use Zieren\WYT\Domain\Entity\Classification;
 use Zieren\WYT\Domain\Entity\User;
 
+/** What the forms of the console are built from: the children, the activities with their patterns and each child's limits. */
 final class AdminPageView
 {
     /**
      * @param User[] $users
      * @param ActivityClass[] $classes
      * @param array<int, list<Classification>> $classifications
-     * @param array<string, string> $globalConfig
-     * @param array<string, array<string, string>> $userConfig
      * @param array<string, array<int, array<string, mixed>>> $limits
-     * @param array<int, list<int>> $mappings class id => ids of the limits it counts against
      */
     public function __construct(
         public readonly array $users,
         public readonly array $classes,
         public readonly array $classifications,
-        public readonly array $globalConfig,
-        public readonly array $userConfig,
-        public readonly array $limits,
-        public readonly DashboardView $dashboard,
-        public readonly array $mappings = []
+        public readonly array $limits
     ) {
     }
 
@@ -38,11 +32,7 @@ final class AdminPageView
             'users' => $this->users,
             'classes' => $this->classes,
             'classifications' => $this->classifications,
-            'globalConfig' => $this->globalConfig,
-            'userConfig' => $this->userConfig,
             'limits' => $this->limits,
-            'dashboard' => $this->dashboard,
-            'mappings' => $this->mappings,
         ];
     }
 }

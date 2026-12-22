@@ -46,6 +46,11 @@ class OverrideManagementService implements OverrideManagementServiceInterface
     public function unlock(string $userId, string $date, int $limitId): array
     {
         $this->assertLimitBelongsToUser($userId, $limitId);
+        // Zero minutes for the day is what Block now leaves behind: allowing the day takes it away.
+        $existing = $this->overrideRepository->findByUserForDate($userId, $date)[$limitId] ?? [];
+        if (($existing['minutes'] ?? null) === 0) {
+            $this->overrideRepository->clearMinutes($userId, $date, $limitId);
+        }
         $this->overrideRepository->setUnlock($userId, $date, $limitId);
         return $this->overlapQuery->findOverlappingLimitNames($limitId, $date);
     }

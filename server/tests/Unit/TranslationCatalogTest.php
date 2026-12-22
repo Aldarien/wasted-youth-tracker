@@ -39,6 +39,8 @@ final class TranslationCatalogTest extends TestCase
         'Password must be between 12 and 256 characters.',
         // A refusal sent by a middleware (PreferencesMiddleware)
         'Invalid or missing CSRF token. Reload the page and try again.',
+        // Refusals of the access token form (translated by PreferencesMiddleware)
+        'Give the token a name.', 'Use a shorter name.', 'Choose 30, 90 or 365 days.', 'Choose a level.',
     ];
 
     /** @return array<string, string> */

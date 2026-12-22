@@ -264,6 +264,120 @@ class AdminServiceIntegrationTest extends TestCase
         $service->removeClassification(Defaults::DEFAULT_CLASSIFICATION_ID);
     }
 
+    public function testAChildWithAValidNameIsAdded(): void
+    {
+        $service = $this->createUserManagementService();
+
+        $service->addUser(' Ana ');
+
+        $this->assertNotNull((new PdoUserRepository($this->connection))->findById('Ana'));
+    }
+
+    public function testAChildNameWithASlashIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('A name has 1 to 32 characters and no slash.');
+
+        $this->createUserManagementService()->addUser('a/b');
+    }
+
+    public function testAChildNameOf33CharactersIsRefusedAndOf32Accepted(): void
+    {
+        $service = $this->createUserManagementService();
+        $service->addUser(str_repeat('x', 32));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('A name has 1 to 32 characters and no slash.');
+        $service->addUser(str_repeat('y', 33));
+    }
+
+    public function testAChildNameOfSixteenAccentedLettersIsStoredWhole(): void
+    {
+        $name = str_repeat('é', 16);
+
+        $this->createUserManagementService()->addUser($name);
+
+        $this->assertSame($name, (new PdoUserRepository($this->connection))->findById($name)?->id);
+    }
+
+    public function testABlankChildNameIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->createUserManagementService()->addUser('   ');
+    }
+
+    public function testAChildThatAlreadyExistsIsRefused(): void
+    {
+        $service = $this->createUserManagementService();
+        $service->addUser('ana');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('That child already exists.');
+        $service->addUser('ana');
+    }
+
+    public function testTheLetterCaseDoesNotMakeAChildNew(): void
+    {
+        $service = $this->createUserManagementService();
+        $service->addUser('Ana');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('That child already exists.');
+        $service->addUser('ana');
+    }
+
+    public function testAMappingToAnUnknownActivityIsRefused(): void
+    {
+        $limitId = $this->createUserManagementService()->addUser('u1');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown activity.');
+        $this->createMappingManagementService()->addMapping(9999, $limitId);
+    }
+
+    public function testAMappingToAnUnknownLimitIsRefused(): void
+    {
+        $classId = $this->createClassManagementService()->addClass('game');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown limit.');
+        $this->createMappingManagementService()->addMapping($classId, 9999);
+    }
+
+    public function testAMappingThatExistsIsRefused(): void
+    {
+        $this->createUserManagementService()->addUser('u1');
+        $limitId = $this->createLimitManagementService()->addLimit('u1', 'Games');
+        $classId = $this->createClassManagementService()->addClass('game');
+        $mappingService = $this->createMappingManagementService();
+        $mappingService->addMapping($classId, $limitId);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('That activity already counts against that limit.');
+        $mappingService->addMapping($classId, $limitId);
+    }
+
+    public function testAPatternForAnUnknownActivityIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown activity.');
+
+        $this->createClassificationManagementService()->addClassification(9999, 1, 'foo');
+    }
+
+    public function testEnsuringAMappingIsQuietWhenItExists(): void
+    {
+        $totalId = $this->createUserManagementService()->addUser('u1');
+        $classId = $this->createClassManagementService()->addClass('game');
+        $mappingService = $this->createMappingManagementService();
+
+        $mappingService->ensureMapping($classId, $totalId);
+        $mappingService->ensureMapping($classId, $totalId);
+
+        $this->assertContains($totalId, (new PdoClassLimitMappingRepository($this->connection))->findLimitIdsByClass($classId));
+    }
+
     public function testMappingLifecycle(): void
     {
         $limitService = $this->createLimitManagementService();
@@ -290,9 +404,8 @@ class AdminServiceIntegrationTest extends TestCase
         $totalId = $this->createUserManagementService()->addUser('u1');
         $schoolId = $this->createClassManagementService()->addClass('school');
         $repository = new PdoClassLimitMappingRepository($this->connection);
-        $mappingService->addMapping($schoolId, $totalId);
-        $mappingService->addMapping(Defaults::DEFAULT_CLASS_ID, $totalId);
-
+        $this->assertContains($totalId, $repository->findLimitIdsByClass($schoolId), 'school starts out using the total');
+        $this->assertContains($totalId, $repository->findLimitIdsByClass(Defaults::DEFAULT_CLASS_ID), 'unsorted use starts out using the total');
         $mappingService->removeMapping($schoolId, $totalId);
         $mappingService->removeMapping(Defaults::DEFAULT_CLASS_ID, $totalId);
 
@@ -381,6 +494,41 @@ class AdminServiceIntegrationTest extends TestCase
         $overrideService->clearOverrides('u1', $date, $limitId);
         $overrides = (new PdoOverrideRepository($this->connection))->findByUserForDate('u1', $date);
         $this->assertArrayNotHasKey($limitId, $overrides);
+    }
+
+    public function testUnlockingADayUndoesAZeroMinutesBlockButKeepsOtherOverrides(): void
+    {
+        $limitService = $this->createLimitManagementService();
+        $overrideService = $this->createOverrideManagementService();
+        $this->createUserManagementService()->addUser('u1');
+        $limitId = $limitService->addLimit('u1', 'Games');
+        $date = $this->clock->now()->format('Y-m-d');
+        $repository = new PdoOverrideRepository($this->connection);
+
+        $overrideService->setMinutes('u1', $date, $limitId, 0);
+        $overrideService->setSlots('u1', $date, $limitId, '10:00-12:00');
+        $overrideService->unlock('u1', $date, $limitId);
+
+        $override = $repository->findByUserForDate('u1', $date)[$limitId];
+        $this->assertArrayNotHasKey('minutes', $override);
+        $this->assertTrue($override['unlocked']);
+        $this->assertSame('10:00-12:00', $override['slots']);
+    }
+
+    public function testUnlockingADayKeepsMinutesThatGiveTime(): void
+    {
+        $limitService = $this->createLimitManagementService();
+        $overrideService = $this->createOverrideManagementService();
+        $this->createUserManagementService()->addUser('u1');
+        $limitId = $limitService->addLimit('u1', 'Games');
+        $date = $this->clock->now()->format('Y-m-d');
+
+        $overrideService->setMinutes('u1', $date, $limitId, 45);
+        $overrideService->unlock('u1', $date, $limitId);
+
+        $override = (new PdoOverrideRepository($this->connection))->findByUserForDate('u1', $date)[$limitId];
+        $this->assertSame(45, $override['minutes']);
+        $this->assertTrue($override['unlocked']);
     }
 
     public function testLimitMutationsRequireTheOwningUser(): void
@@ -493,7 +641,8 @@ class AdminServiceIntegrationTest extends TestCase
     private function createClassificationManagementService(): ClassificationManagementService
     {
         return new ClassificationManagementService(
-            new PdoClassificationRepository($this->connection)
+            new PdoClassificationRepository($this->connection),
+            new PdoClassRepository($this->connection)
         );
     }
 
@@ -501,7 +650,9 @@ class AdminServiceIntegrationTest extends TestCase
     {
         return new MappingManagementService(
             new PdoClassLimitMappingRepository($this->connection),
-            new PdoUserRepository($this->connection)
+            new PdoUserRepository($this->connection),
+            new PdoClassRepository($this->connection),
+            new PdoLimitRepository($this->connection)
         );
     }
 

@@ -91,7 +91,8 @@ class DashboardQueryService
                 $nowClass,
                 $nowSite,
                 $this->getUnackedError($user),
-                $budgets
+                $budgets,
+                $rows ? (int) $rows[0][1] : null
             );
 
             $todayStartTs = $todayStart->getTimestamp();
@@ -101,8 +102,7 @@ class DashboardQueryService
                 // setTimestamp keeps the app's zone; createFromFormat('U') would give UTC.
                 $rowStart = $to->setTimestamp((int) $row[0]);
                 $durationSeconds = $row[1] - $row[0];
-                $durationMinutes = (int) round($durationSeconds / 60);
-                $duration = $durationMinutes < 1 ? 'less than 1 min' : $durationMinutes . ' min';
+                $duration = ActivityHistoryService::durationLabel($durationSeconds);
                 $recentActivity[] = [
                     'user' => $user->id,
                     'from' => $row[0],
@@ -157,13 +157,14 @@ class DashboardQueryService
             foreach ($this->activityRepository->queryTopUnclassified($user->id, $from, $to, false, 50) as $row) {
                 $app = RuleSuggestionService::keyFor((string) $row[1]) ?? (string) $row[1];
                 $id = mb_strtolower($app);
-                $apps[$id] ??= ['user' => $user->id, 'app' => $app, 'seconds' => 0, 'title' => (string) $row[1], 'titles' => [], 'lastSeen' => $row[2], 'devices' => [], 'programs' => []];
+                $apps[$id] ??= ['user' => $user->id, 'app' => $app, 'seconds' => 0, 'title' => (string) $row[1], 'titles' => [], 'lastSeen' => $row[2], 'lastSeenAt' => $row[3], 'devices' => [], 'programs' => []];
                 $apps[$id]['seconds'] += $row[0];
                 $apps[$id]['titles'][] = (string) $row[1];
                 foreach ($rowsByTitle[$row[1]] ?? [] as $seen) {
                     self::addSource($apps[$id], $seen);
                 }
                 $apps[$id]['lastSeen'] = max($apps[$id]['lastSeen'], $row[2]);
+                $apps[$id]['lastSeenAt'] = max($apps[$id]['lastSeenAt'], $row[3]);
             }
             uasort($apps, static fn (array $a, array $b): int => $b['seconds'] <=> $a['seconds']);
             foreach (array_slice($apps, 0, 5) as $app) {
@@ -250,8 +251,6 @@ class DashboardQueryService
             $timeSpentByLimitAndDate[$limit->id] ?? []
         );
 
-        $noLimit = !$timeLeft->isLocked() && $timeLeft->totalSeconds() === PHP_INT_MAX;
-
         // Outside the allowed windows there is no time left until the next one opens.
         $opensAt = !$timeLeft->isLocked() && $timeLeft->currentSlotRange() === null
             ? ($timeLeft->nextSlotRange()['from'] ?? null)
@@ -259,10 +258,10 @@ class DashboardQueryService
 
         return new BudgetStatusView(
             $limit->name,
-            $noLimit ? 0 : $timeLeft->currentSeconds(),
+            $timeLeft->currentSeconds(),
             $timeLeft->isLocked(),
-            $noLimit,
-            $opensAt
+            $opensAt,
+            $limit->id
         );
     }
 }

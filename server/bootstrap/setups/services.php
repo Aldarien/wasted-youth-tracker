@@ -49,9 +49,7 @@ return [
         ));
         // {{ csrf_field() }} emits the hidden CSRF input; required inside every POST form.
         $twig->addExtension(new \Zieren\WYT\Infrastructure\Http\CsrfTwigExtension($csrf));
-        $twig->getEnvironment()->addGlobal('alertBanner', new \Zieren\WYT\Infrastructure\Http\AlertBanner(
-            $container->get(\Zieren\WYT\Domain\Repository\AlertRepositoryInterface::class)
-        ));
+        $twig->getEnvironment()->addGlobal('alertBanner', $container->get(\Zieren\WYT\Infrastructure\Http\AlertBanner::class));
         return $twig;
     },
 
@@ -451,9 +449,7 @@ return [
                 get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
                 get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class),
-                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
-                get(\Zieren\WYT\Application\Query\DashboardQueryService::class),
-                get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class)
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class)
             ),
 
     \Zieren\WYT\Application\Event\EventDispatcher::class =>
@@ -463,7 +459,8 @@ return [
         \DI\factory(static function (
             \Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface $classLimitMappingRepository,
             \Zieren\WYT\Domain\Repository\ConfigRepositoryInterface $configRepository,
-            \Zieren\WYT\Domain\Repository\UserRepositoryInterface $userRepository
+            \Zieren\WYT\Domain\Repository\UserRepositoryInterface $userRepository,
+            \Zieren\WYT\Domain\Repository\LimitRepositoryInterface $limitRepository
         ): \Zieren\WYT\Infrastructure\Event\InMemoryEventDispatcher {
             $dispatcher = new \Zieren\WYT\Infrastructure\Event\InMemoryEventDispatcher();
             $dispatcher->listen(
@@ -477,6 +474,15 @@ return [
             $dispatcher->listen(
                 \Zieren\WYT\Domain\Event\ClassCreated::class,
                 new \Zieren\WYT\Application\Event\MapNewClassToTotalLimits($userRepository, $classLimitMappingRepository)
+            );
+            $dispatcher->listen(
+                \Zieren\WYT\Domain\Event\ClassRenamed::class,
+                new \Zieren\WYT\Application\Event\RenameActivityLimits(
+                    $userRepository,
+                    $configRepository,
+                    $classLimitMappingRepository,
+                    $limitRepository
+                )
             );
             return $dispatcher;
         }),
@@ -510,13 +516,30 @@ return [
 
     \Zieren\WYT\Application\Service\ClassificationManagementService::class =>
         create(\Zieren\WYT\Application\Service\ClassificationManagementService::class)
-            ->constructor(get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class)),
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class)
+            ),
 
     \Zieren\WYT\Application\Service\MappingManagementService::class =>
         create(\Zieren\WYT\Application\Service\MappingManagementService::class)
             ->constructor(
                 get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class),
-                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class)
+                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\LimitRepositoryInterface::class)
+            ),
+
+    \Zieren\WYT\Application\Service\ActivityMinutesService::class =>
+        create(\Zieren\WYT\Application\Service\ActivityMinutesService::class)
+            ->constructor(
+                get(\Zieren\WYT\Domain\Repository\UserRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ConfigRepositoryInterface::class),
+                get(\Zieren\WYT\Domain\Repository\ClassLimitMappingRepositoryInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface::class),
+                get(\Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface::class),
+                get(\Zieren\WYT\Domain\Repository\TransactionManagerInterface::class)
             ),
 
     \Zieren\WYT\Application\Service\OverrideManagementService::class =>
@@ -572,6 +595,7 @@ return [
             \Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface $limitManagementService,
             \Zieren\WYT\Application\Service\Contract\MappingManagementServiceInterface $mappingManagementService,
             \Zieren\WYT\Application\Service\Contract\OverrideManagementServiceInterface $overrideManagementService,
+            \Zieren\WYT\Application\Service\ActivityMinutesService $activityMinutesService,
             \Zieren\WYT\Application\Service\Contract\ConfigManagementServiceInterface $configManagementService,
             \Zieren\WYT\Application\Service\Contract\UserManagementServiceInterface $userManagementService,
             \Zieren\WYT\Application\Service\Contract\RuleFromActivityServiceInterface $ruleFromActivityService,
@@ -584,12 +608,16 @@ return [
             \Zieren\WYT\Application\Command\ApproveClientUpdateHandler $approveClientUpdateHandler,
             \Zieren\WYT\Application\Command\IssueUninstallCodeHandler $issueUninstallCodeHandler,
             \Zieren\WYT\Application\Command\DeviceAccountHandler $deviceAccountHandler,
+            \Zieren\WYT\Application\Command\ParentTokenHandler $parentTokenHandler,
             \Zieren\WYT\Application\Service\AlertEvaluator $alertEvaluator,
             \Zieren\WYT\Application\Service\AlertCommandHandler $alertCommandHandler,
             \Zieren\WYT\Application\Service\TimeRequestService $timeRequestService,
+            \Zieren\WYT\Application\Service\MinutesGrantService $minutesGrantService,
+            \Zieren\WYT\Domain\Repository\TransactionManagerInterface $transactions,
             \Zieren\WYT\Domain\Audit\AuditLogger $auditLogger,
             \Zieren\WYT\Application\Service\Contract\ParentSessionInterface $parentSession,
-            LoggerInterface $logger
+            LoggerInterface $logger,
+            \Zieren\WYT\Application\Audit\TokenIdentity $tokenIdentity
         ): \Zieren\WYT\Application\Command\CommandBus {
             $bus = new \Zieren\WYT\Application\Command\CommandBus();
 
@@ -642,6 +670,10 @@ return [
                 $mappingManagementService->removeMapping($command->classId, $command->limitId);
             });
 
+            $bus->register(\Zieren\WYT\Application\Command\SetActivityMinutesCommand::class, static function (\Zieren\WYT\Application\Command\SetActivityMinutesCommand $command) use ($activityMinutesService): void {
+                $activityMinutesService->set($command->userId, $command->classId, $command->minutes?->value);
+            });
+
             $bus->register(\Zieren\WYT\Application\Command\SetOverrideMinutesCommand::class, static function (\Zieren\WYT\Application\Command\SetOverrideMinutesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->setMinutes($command->userId, $command->date, $command->limitId, $command->minutes->value);
             });
@@ -651,16 +683,22 @@ return [
             $bus->register(\Zieren\WYT\Application\Command\UnlockOverrideCommand::class, static function (\Zieren\WYT\Application\Command\UnlockOverrideCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->unlock($command->userId, $command->date, $command->limitId);
             });
+            $bus->register(\Zieren\WYT\Application\Command\GrantMinutesCommand::class, static function (\Zieren\WYT\Application\Command\GrantMinutesCommand $command) use ($minutesGrantService): void {
+                $minutesGrantService->grant($command->userId, $command->limitId, $command->minutes);
+            });
             $bus->register(\Zieren\WYT\Application\Command\ClearOverridesCommand::class, static function (\Zieren\WYT\Application\Command\ClearOverridesCommand $command) use ($overrideManagementService): void {
                 $overrideManagementService->clearOverrides($command->userId, $command->date, $command->limitId);
             });
-            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $overrideManagementService, $limitManagementService): void {
-                if ($command->duration === 'forever') {
-                    $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
-                } else {
+            $bus->register(\Zieren\WYT\Application\Command\QuickBlockCommand::class, static function (\Zieren\WYT\Application\Command\QuickBlockCommand $command) use ($clock, $transactions, $overrideManagementService, $limitManagementService): void {
+                // Forever also zeroes today: a day override (a grant, for one) always wins over minutes_day.
+                // Both writes are applied or none.
+                $transactions->run(function () use ($command, $clock, $overrideManagementService, $limitManagementService): void {
+                    if ($command->duration === 'forever') {
+                        $limitManagementService->setLimitConfig($command->userId, $command->limitId, 'minutes_day', '0');
+                    }
                     $today = $clock->now()->format('Y-m-d');
                     $overrideManagementService->setMinutes($command->userId, $today, $command->limitId, 0);
-                }
+                });
             });
 
             $bus->register(\Zieren\WYT\Application\Command\SetUserConfigCommand::class, static function (\Zieren\WYT\Application\Command\SetUserConfigCommand $command) use ($configManagementService): void {
@@ -754,6 +792,9 @@ return [
                 $deviceAccountHandler->unassign(...)
             );
 
+            $bus->register(\Zieren\WYT\Application\Command\CreateParentTokenCommand::class, $parentTokenHandler->create(...));
+            $bus->register(\Zieren\WYT\Application\Command\RevokeParentTokenCommand::class, $parentTokenHandler->revoke(...));
+
             $bus->register(\Zieren\WYT\Application\Command\EvaluateAlertsCommand::class, $alertEvaluator(...));
             $bus->register(\Zieren\WYT\Application\Command\AcknowledgeAlertCommand::class, $alertCommandHandler->acknowledge(...));
             $bus->register(\Zieren\WYT\Application\Command\SetAlertRulesCommand::class, $alertCommandHandler->setRules(...));
@@ -768,7 +809,8 @@ return [
                 new \Zieren\WYT\Application\Audit\CommandAuditFormatter(),
                 $parentSession,
                 $clock,
-                $logger
+                $logger,
+                $tokenIdentity
             );
         }),
 
@@ -789,19 +831,7 @@ return [
 
     \Zieren\WYT\Application\Action\GetIndex::class =>
         \DI\autowire(\Zieren\WYT\Application\Action\GetIndex::class)
-            ->constructorParameter('retention', get(\Zieren\WYT\Application\Service\Contract\RetentionServiceInterface::class))
-            ->constructorParameter('clientConfigService', get(\Zieren\WYT\Application\Service\ClientConfigService::class))
-            ->constructorParameter('auditLog', get(\Zieren\WYT\Domain\Audit\AuditLogQuery::class))
-            ->constructorParameter('devices', get(\Zieren\WYT\Domain\Repository\DeviceRepositoryInterface::class))
-            ->constructorParameter(
-                'uninstallCodes',
-                get(\Zieren\WYT\Domain\Repository\UninstallCodeRepositoryInterface::class)
-            )
-            ->constructorParameter(
-                'deviceAccounts',
-                get(\Zieren\WYT\Domain\Repository\DeviceAccountRepositoryInterface::class)
-            )
-            ->constructorParameter('clientPackages', get(\Zieren\WYT\Application\Service\ClientPackageService::class)),
+            ->constructorParameter('api', get(\Zieren\WYT\Application\Api\ParentApi::class)),
 
     \Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoAuditLog::class)
@@ -813,6 +843,10 @@ return [
 
     \Zieren\WYT\Domain\Repository\ParentRepositoryInterface::class =>
         create(\Zieren\WYT\Infrastructure\Persistence\PdoParentRepository::class)
+            ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
+
+    \Zieren\WYT\Domain\Repository\ParentTokenRepositoryInterface::class =>
+        create(\Zieren\WYT\Infrastructure\Persistence\PdoParentTokenRepository::class)
             ->constructor(get(\Zieren\WYT\Infrastructure\Persistence\Connection::class)),
 
     \Zieren\WYT\Domain\Repository\LoginAttemptRepositoryInterface::class =>
@@ -873,6 +907,21 @@ return [
                 get(\Zieren\WYT\Application\Service\Contract\ParentSessionInterface::class)
             ),
 
+    // One object is the Twig global and the middleware that makes it forget between requests.
+    \Zieren\WYT\Infrastructure\Http\AlertBanner::class =>
+        static fn (\Psr\Container\ContainerInterface $c) => new \Zieren\WYT\Infrastructure\Http\AlertBanner(
+            // Lazy: Twig is also built for the login page and the report mail, which need no API.
+            static fn (): \Zieren\WYT\Application\Api\ParentApi => $c->get(\Zieren\WYT\Application\Api\ParentApi::class)
+        ),
+
+    \Zieren\WYT\Application\Api\ParentApi::class =>
+        get(\Zieren\WYT\Application\Api\LocalParentApi::class),
+
+    \Zieren\WYT\Application\Api\Action\ActionCatalogue::class =>
+        create(\Zieren\WYT\Application\Api\Action\ActionCatalogue::class)
+            ->constructor(get(\Zieren\WYT\Domain\Clock::class)),
+
     \Zieren\WYT\Application\Command\FormCommandFactory::class =>
-        create(\Zieren\WYT\Application\Command\FormCommandFactory::class),
+        create(\Zieren\WYT\Application\Command\FormCommandFactory::class)
+            ->constructor(get(\Zieren\WYT\Application\Api\Action\ActionCatalogue::class)),
 ];

@@ -104,6 +104,36 @@ check(r.returncode == 0 and os.path.isfile(os.path.join(dest, SETUP)) and os.pat
       "the setup launcher is installed next to the msi " + r.stderr)
 with open(os.path.join(dest, SETUP), "rb") as f:
     check(f.read() == SETUP_BODY, "the setup launcher is intact")
+# installers older than the release are removed; newer ones and other files stay
+OLD = ["wasted-youth-tracker-0.0.10.msi", "wasted-youth-tracker-0.0.9-setup.exe"]
+KEPT = ["wasted-youth-tracker-0.1.1.msi", "wasted-youth-tracker-0.10.0-setup.exe",
+        "wasted-youth-tracker.msi", "other-0.0.1.msi", "notes.txt"]
+
+
+def put(names):
+    for n in names:
+        with open(os.path.join(dest, n), "wb") as f:
+            f.write(b"x")
+
+
+def there(names):
+    return [n for n in names if os.path.exists(os.path.join(dest, n))]
+
+
+put(OLD + KEPT)
+os.remove(os.path.join(dest, NAME))
+state["sha"] = "0" * 64
+r = run()
+check(r.returncode == 1 and there(OLD) == OLD, "a failed fetch removes nothing")
+state["sha"] = GOOD
+r = run()
+check(r.returncode == 0 and not there(OLD), "older installers are removed " + r.stdout + r.stderr)
+check(there(KEPT + [NAME, SETUP]) == KEPT + [NAME, SETUP], "the release's files, newer ones and other files stay")
+check([x for x in r.stdout.splitlines() if "removed" in x]
+      == ["fetch-client: removed older installers: " + ", ".join(sorted(OLD))], "one line says what was removed " + r.stdout)
+put(OLD)
+r = run()
+check("already up to date" in r.stdout and not there(OLD), "also removed when there is nothing to download")
 state["assets"] = [{"id": 1, "name": NAME}, {"id": 2, "name": NAME + ".sha256"}, {"id": 3, "name": SETUP}]
 r = run()
 check(r.returncode == 1 and "has no " + SETUP + ".sha256" in r.stderr, "a setup launcher without a checksum file is refused")

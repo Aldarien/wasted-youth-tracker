@@ -2,3 +2,9 @@
 
 client-rs/target/
 client-rs/ci-results/
+
+# mcp/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+mcp/build/

@@ -26,7 +26,12 @@ class UserManagementService implements UserManagementServiceInterface
 
     public function addUser(string $id): int
     {
-        $limitId = $this->transactionManager->run(function () use ($id): int {
+        $id = $this->validName($id);
+        $limitId = $this->runUniquely(function () use ($id): int {
+            // The database compares names without regard to letter case (ASCII only), so does this check.
+            if ($this->userRepository->findById($id) !== null) {
+                throw new \InvalidArgumentException('That child already exists.');
+            }
             $totalLimitName = $this->configRepository->getGlobalConfigValue(
                 Defaults::TOTAL_LIMIT_NAME_CONFIG_KEY
             ) ?? Defaults::TOTAL_LIMIT_NAME;
@@ -46,14 +51,11 @@ class UserManagementService implements UserManagementServiceInterface
 
     public function renameUser(string $id, string $newId): void
     {
-        $newId = trim($newId);
-        if ($newId === '' || mb_strlen($newId) > 32 || str_contains($newId, '/')) {
-            throw new \InvalidArgumentException('A name has 1 to 32 characters and no slash.');
-        }
+        $newId = $this->validName($newId);
         if ($newId === $id) {
             return;
         }
-        $this->transactionManager->run(function () use ($id, $newId): void {
+        $this->runUniquely(function () use ($id, $newId): void {
             if ($this->userRepository->findById($id) === null) {
                 throw new \InvalidArgumentException("Unknown child: $id");
             }
@@ -71,6 +73,35 @@ class UserManagementService implements UserManagementServiceInterface
             }
             $this->userRepository->rename($id, $newId);
         });
+    }
+
+    /**
+     * The checks before a write leave a gap: two requests can both pass them. The primary key then refuses the
+     * second write (error 1062) and the transaction manager rolls back and rethrows it as it came.
+     */
+    private function runUniquely(callable $operation): mixed
+    {
+        try {
+            return $this->transactionManager->run($operation);
+        } catch (\PDOException $exception) {
+            if (($exception->errorInfo[1] ?? null) === 1062) {
+                throw new \InvalidArgumentException('That child already exists.', 0, $exception);
+            }
+            throw $exception;
+        }
+    }
+
+    private function validName(string $name): string
+    {
+        $name = trim($name);
+        // users.id is VARCHAR(32) in a latin1 table on a latin1 connection: it holds 32 bytes, and UTF-8 is
+        // stored as raw bytes. So the length is in bytes (an accented letter is 2, an emoji 4).
+        if ($name === '' || strlen($name) > 32 || str_contains($name, '/')) {
+            throw new \InvalidArgumentException(
+                'A name has 1 to 32 characters and no slash. Accented letters count twice and emoji four times.'
+            );
+        }
+        return $name;
     }
 
     public function removeUser(string $id): void

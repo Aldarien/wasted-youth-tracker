@@ -8,6 +8,7 @@ use Zieren\WYT\Application\Service\Contract\ClassManagementServiceInterface;
 use Zieren\WYT\Domain\Defaults;
 use Zieren\WYT\Domain\Entity\ActivityClass;
 use Zieren\WYT\Domain\Event\ClassCreated;
+use Zieren\WYT\Domain\Event\ClassRenamed;
 use Zieren\WYT\Domain\Exception\CannotModifyDefaultClassException;
 use Zieren\WYT\Domain\Repository\ClassRepositoryInterface;
 use Zieren\WYT\Domain\Repository\TransactionManagerInterface;
@@ -39,7 +40,13 @@ class ClassManagementService implements ClassManagementServiceInterface
                 'Cannot rename default class "' . Defaults::DEFAULT_CLASS_NAME . '"'
             );
         }
-        $this->classRepository->rename($classId, $name);
+        $this->transactionManager->run(function () use ($classId, $name): void {
+            $oldName = $this->classRepository->findById($classId)?->name;
+            $this->classRepository->rename($classId, $name);
+            if ($oldName !== null) {
+                $this->eventDispatcher->dispatch(new ClassRenamed($classId, $oldName, $name));
+            }
+        });
     }
 
     public function removeClass(int $classId): void

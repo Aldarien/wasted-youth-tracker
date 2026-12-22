@@ -81,7 +81,7 @@ final class ActivitiesUiTest extends WebTestCase
         $html = (string) $this->request($app, 'GET', '/')->getBody();
 
         $card = $this->card($html, 'Games');
-        $this->assertStringContainsString('popovertarget="activity-' . $games . '">Edit</button>', $card);
+        $this->assertStringContainsString('popovertarget="activity-' . $games . '" aria-label="Edit" title="Edit">', $card);
         $this->assertStringContainsString('1 pattern &middot; 1 site', $card);
         $start = strpos($card, 'id="activity-' . $games . '" popover');
         $this->assertNotFalse($start);

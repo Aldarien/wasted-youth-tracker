@@ -66,7 +66,7 @@ final class AccountMappingUiTest extends WebTestCase
         $device = (int) $this->device->id;
         $account = (int) $this->account->id;
         $this->assertStringContainsString('<details class="device-accounts" id="accounts-' . $device . '">', $page);
-        $this->assertStringContainsString('popovertarget="account-' . $account . '">Edit</button>', $page);
+        $this->assertStringContainsString('popovertarget="account-' . $account . '" aria-label="Edit" title="Edit">', $page);
         $this->assertMatchesRegularExpression(
             '~<div id="account-' . $account . '" popover class="sort-popover account-popover">'
             . '(?:(?!</div>).)*name="assignAccount"~s',

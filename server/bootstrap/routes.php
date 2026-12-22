@@ -20,6 +20,7 @@ use Zieren\WYT\Infrastructure\Config\AuthMode;
 use Zieren\WYT\Infrastructure\Http\DeviceAuthMiddleware;
 use Zieren\WYT\Infrastructure\Http\CsrfMiddleware;
 use Zieren\WYT\Infrastructure\Http\RequireParentSession;
+use Zieren\WYT\Infrastructure\Http\RequireParentToken;
 
 return static function (App $app) {
     $app->get('/health', static function ($request, $response) {
@@ -36,7 +37,9 @@ return static function (App $app) {
     $sessionAuth = $app->getContainer()->get(AuthMode::class) === AuthMode::Session;
     // CSRF guards the browser form routes only (added first so the session check runs outside it).
     $csrf = static fn ($route) => $route->add(CsrfMiddleware::class);
-    $adminRoute = static fn ($route) => $sessionAuth ? $route->add(RequireParentSession::class) : $route;
+    // AlertBanner forgets its alerts at the start of each page request (it is the Twig global of the banner).
+    $adminRoute = static fn ($route) => ($sessionAuth ? $route->add(RequireParentSession::class) : $route)
+        ->add(\Zieren\WYT\Infrastructure\Http\AlertBanner::class);
     $adminRoute($csrf($app->get('/', GetIndex::class)));
     $adminRoute($csrf($app->get('/children/{id}', \Zieren\WYT\Application\Action\GetChildAction::class)));
     $adminRoute($csrf($app->post('/', PostIndex::class)));
@@ -70,6 +73,38 @@ return static function (App $app) {
         $csrf($app->post('/logout', PostLogoutAction::class));
         $csrf($app->get('/setup', GetSetupAction::class));
         $csrf($app->post('/setup', PostSetupAction::class));
+        // Access tokens for the parent API (they belong to a parent login).
+        $adminRoute($csrf($app->get('/tokens', \Zieren\WYT\Application\Action\GetTokensAction::class)));
+        $adminRoute($csrf($app->post('/tokens', \Zieren\WYT\Application\Action\PostTokensAction::class . ':create')));
+        $adminRoute($csrf($app->post(
+            '/tokens/{id}/revoke',
+            \Zieren\WYT\Application\Action\PostTokensAction::class . ':revoke'
+        )));
+    }
+
+    // Parent API, authenticated by access token only (no session, no CSRF). Tokens belong to a
+    // parent login, so the API exists only with AUTH_MODE=session.
+    if ($sessionAuth) {
+        $app->group('/api/parent/v1', static function (RouteCollectorProxy $api) {
+            $api->get('/token', \Zieren\WYT\Application\Action\Api\GetTokenAction::class);
+            $api->get('/overview', \Zieren\WYT\Application\Action\Api\GetOverviewAction::class);
+            $api->get('/setup', \Zieren\WYT\Application\Action\Api\GetSetupProgressAction::class);
+            $api->get('/children/{id}', \Zieren\WYT\Application\Action\Api\GetChildAction::class);
+            $api->get('/activity', \Zieren\WYT\Application\Action\Api\GetActivityAction::class);
+            $api->get('/activities', \Zieren\WYT\Application\Action\Api\GetActivitiesAction::class);
+            $api->get('/settings', \Zieren\WYT\Application\Action\Api\GetSettingsAction::class);
+            $api->get('/devices', \Zieren\WYT\Application\Action\Api\GetDevicesAction::class);
+            $api->get('/alerts', \Zieren\WYT\Application\Action\Api\GetAlertsAction::class);
+            $api->get('/trends', \Zieren\WYT\Application\Action\Api\GetTrendsAction::class);
+            $api->get('/report', \Zieren\WYT\Application\Action\Api\GetReportAction::class);
+            $api->get('/suggestions', \Zieren\WYT\Application\Action\Api\GetSuggestionsAction::class);
+            $api->get('/audit', \Zieren\WYT\Application\Action\Api\GetAuditAction::class);
+            $api->get('/patterns/preview', \Zieren\WYT\Application\Action\Api\GetPatternPreviewAction::class);
+            $api->get('/patterns/check', \Zieren\WYT\Application\Action\Api\GetPatternCheckAction::class);
+            $api->get('/export/activity.csv', \Zieren\WYT\Application\Action\Api\GetActivityExportAction::class);
+            $api->get('/actions', \Zieren\WYT\Application\Action\Api\GetActionsAction::class);
+            $api->post('/actions/{name}', \Zieren\WYT\Application\Action\Api\PostActionAction::class);
+        })->add(RequireParentToken::class);
     }
 
     // Client API v1, see docs/api/v1.md. /enroll authenticates itself (token + proof of

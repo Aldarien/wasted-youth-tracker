@@ -1,0 +1,10 @@
+{% import 'macros.twig' as ui %}
+{# The language, at the foot of every page. A <details> of plain links: a dropdown without script. #}
+<footer class="app-footer">
+    <details class="language-menu">
+        <summary aria-label="{{ t('Language') }}: {{ ui_languages()[ui_language()] }}">{{ ui.icon('language') }}<span>{{ ui_languages()[ui_language()] }}</span></summary>
+        <ul>
+            {% for code, name in ui_languages() %}<li><a href="?set_lang={{ code }}" lang="{{ code }}"{{ ui_language() == code ? ' aria-current="true"' : '' }}>{{ name }}</a></li>{% endfor %}
+        </ul>
+    </details>
+</footer>

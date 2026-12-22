@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Downloads the newest Windows client installer (the MSI and, when the release has one, the setup .exe) from a private GitHub repository's latest release into
-CLIENT_MSI_DIR, so the app's download page can offer it (deploy/quadlet/README.md).
+CLIENT_MSI_DIR, so the app's download page can offer it (deploy/quadlet/README.md). Once the release
+is in place, installers of older versions in that folder are removed.
 
 Needs a fine-grained token with read access to "Contents" of that one repository, in the file
 GITHUB_TOKEN_FILE (a Podman secret). The token is only ever sent to the GitHub API, never to the
@@ -107,6 +108,28 @@ def main():
              % (release.get("tag_name"), len(setups)))
     for name in msis + setups:
         install(release, assets, name, token)
+    # Only after every file of the release is in place: a failed fetch keeps what was there.
+    remove_older(version_of(msis[0]))
+
+
+def version_of(name):
+    return tuple(int(n) for n in re.search(r"-(\d+)\.(\d+)\.(\d+)(?:-setup\.exe|\.msi)$", name).groups())
+
+
+def remove_older(version):
+    """The app only ever offers the highest version, so older installers just take up space."""
+    removed = []
+    for name in sorted(os.listdir(DEST)):
+        path = os.path.join(DEST, name)
+        if not (NAME.match(name) or SETUP.match(name)) or version_of(name) >= version or not os.path.isfile(path):
+            continue
+        try:
+            os.remove(path)
+            removed.append(name)
+        except OSError as e:
+            print("fetch-client: cannot remove %s: %s" % (name, e.strerror), file=sys.stderr)
+    if removed:
+        print("fetch-client: removed older installers: " + ", ".join(removed))
 
 
 def install(release, assets, name, token):

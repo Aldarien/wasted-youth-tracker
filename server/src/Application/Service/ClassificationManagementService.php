@@ -9,16 +9,21 @@ use Zieren\WYT\Domain\Entity\Classification;
 use Zieren\WYT\Domain\Exception\CannotModifyDefaultClassificationException;
 use Zieren\WYT\Domain\Exception\ClassificationNotFoundException;
 use Zieren\WYT\Domain\Repository\ClassificationRepositoryInterface;
+use Zieren\WYT\Domain\Repository\ClassRepositoryInterface;
 
 class ClassificationManagementService implements ClassificationManagementServiceInterface
 {
     public function __construct(
-        private readonly ClassificationRepositoryInterface $classificationRepository
+        private readonly ClassificationRepositoryInterface $classificationRepository,
+        private readonly ClassRepositoryInterface $classRepository
     ) {
     }
 
     public function addClassification(int $classId, int $priority, string $regex): int
     {
+        if ($this->classRepository->findById($classId) === null) {
+            throw new InvalidArgumentException('Unknown activity.');
+        }
         return $this->classificationRepository->save(new Classification(0, $classId, $priority, $regex));
     }
 

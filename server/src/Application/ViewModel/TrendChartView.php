@@ -10,7 +10,7 @@ final class TrendChartView
 {
     /**
      * @param list<string> $dates oldest first, Y-m-d
-     * @param list<array{user: string, color: string, points: string, totalSeconds: int, secondsByDate: array<string, int>}> $series
+     * @param list<array{user: string, color: string, points: string, totalSeconds: int}> $series
      * @param list<array{y: float, label: string}> $yTicks
      * @param list<array{x: float, label: string}> $xTicks
      * @param list<array{user: string, color: string, totalSeconds: int, last7Seconds: int, averageSeconds: int, width: float}> $comparison

@@ -1,0 +1,21 @@
+name: MCP CI
+
+on:
+  push:
+    paths:
+      - 'mcp/**'
+      - 'docs/api/parent-v1.md'
+      - '.github/workflows/mcp.yml'
+  pull_request:
+    paths:
+      - 'mcp/**'
+      - 'docs/api/parent-v1.md'
+      - '.github/workflows/mcp.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash mcp/scripts/test.sh
+      - run: docker build mcp

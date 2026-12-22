@@ -45,14 +45,43 @@ final class NtfyPushSender implements PushSender
             'ignore_errors' => true,
             'follow_location' => 0,
         ]]);
-        $response = @file_get_contents($s->url, false, $context);
+        // PHP says why (name lookup, refused, certificate) only in warnings: collect them.
+        $warnings = [];
+        set_error_handler(static function (int $level, string $warning) use (&$warnings): bool {
+            $warnings[] = $warning;
+            return true;
+        });
+        try {
+            $response = file_get_contents($s->url, false, $context);
+        } finally {
+            restore_error_handler();
+        }
         if ($response === false) {
-            throw new PushSendException('ntfy request failed (server unreachable, timed out or TLS error).');
+            throw new PushSendException('ntfy request failed (server unreachable, timed out or TLS error)'
+                . self::reason($warnings, [$s->url, $s->token, $s->password]) . '.');
         }
         $status = self::statusCode($http_response_header);
         if ($status < 200 || $status >= 300) {
             throw new PushSendException('ntfy answered HTTP ' . $status . '.');
         }
+    }
+
+    /**
+     * The warnings as one line, without the topic URL or any secret.
+     *
+     * @param list<string> $warnings
+     * @param list<string> $secrets
+     */
+    private static function reason(array $warnings, array $secrets): string
+    {
+        $parts = [];
+        foreach ($warnings as $warning) {
+            $warning = (string) preg_replace('/^file_get_contents\(.*?\): /', '', $warning);
+            $warning = str_replace(array_values(array_filter($secrets)), '[hidden]', $warning);
+            $parts[] = trim((string) preg_replace('/\s+/', ' ', $warning));
+        }
+        $parts = array_unique($parts);
+        return $parts === [] ? '' : ': ' . substr(implode('; ', $parts), 0, 500);
     }
 
     /** One line, and RFC 2047 encoded when it is not plain ASCII (ntfy decodes that). */

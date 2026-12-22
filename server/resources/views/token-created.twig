@@ -1,0 +1,27 @@
+{% import 'macros.twig' as ui %}
+<!DOCTYPE html>
+<html lang="{{ ui_language() }}" data-theme="{{ ui_theme() }}">
+    <head>
+        <title>Wasted Youth Tracker - {{ t('Token created') }}</title>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <meta name="robots" content="noindex"/>
+        <link rel="stylesheet" href="/assets/css/wasted.css?v={{ assetVersion }}">
+        <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+    </head>
+    <body>
+        {% include 'app-header.twig' with {title: t('Token created'), subtitle: tokenName, current: 'tokens'} %}
+        <main id="main-content">
+            <section class="welcome-panel">
+                <div>
+                    <h2>{{ t('Access token') }}</h2>
+                    <p>{{ t('<strong>Copy it now. It is shown only once</strong> and cannot be recovered; if you lose it, revoke it and create another.')|raw }}</p>
+                    <p><code id="access-token" class="token-code">{{ secret }}</code> <button type="button" class="copy-button icon-button" aria-label="{{ t('Copy') }}" title="{{ t('Copy') }}" data-copy-target="access-token" data-copied="{{ t('Copied') }}" data-copy-failed="{{ t('Select and copy by hand') }}" hidden>{{ ui.icon('copy') }}</button></p>
+                    <p><a href="/tokens">{{ t('Back to the access tokens') }}</a></p>
+                </div>
+            </section>
+        </main>
+        {% include 'app-footer.twig' %}
+        <script src="/assets/js/copy.js?v={{ assetVersion }}"></script>
+    </body>
+</html>

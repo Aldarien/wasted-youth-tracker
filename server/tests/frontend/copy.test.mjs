@@ -15,7 +15,10 @@ function load() {
 function page(text) {
   const button = {
     hidden: true,
-    textContent: 'Copy',
+    innerHTML: '<svg></svg>',
+    // As in a browser: writing text replaces whatever markup the button had.
+    get textContent() { return this.innerHTML.replace(/<[^>]*>/g, ''); },
+    set textContent(value) { this.innerHTML = value; },
     handlers: {},
     attributes: { 'data-copy-target': 'token' },
     getAttribute(name) { return this.attributes[name] ?? null; },
@@ -68,6 +71,20 @@ test('the feedback is taken from the button, so it can be translated', async () 
   button.handlers.click();
   await new Promise((r) => setImmediate(r));
   assert.equal(button.textContent, 'Copiado');
+});
+
+test('the icon comes back after the feedback', async () => {
+  const { button, doc } = page('x');
+  let restore = null;
+  const context = { setTimeout: (fn) => { restore = fn; } };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  context.setupCopyButtons(doc, { clipboard: { writeText: async () => {} } });
+  button.handlers.click();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(button.innerHTML, 'Copied');
+  restore();
+  assert.equal(button.innerHTML, '<svg></svg>');
 });
 
 test('a button whose target is missing stays hidden', () => {

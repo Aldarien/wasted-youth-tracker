@@ -36,7 +36,7 @@ class RuleFromActivityService implements RuleFromActivityServiceInterface
         $classId = $this->classManagementService->addClass($className);
         $this->classificationManagementService->addClassification($classId, $priority, $regex);
         if ($limitId !== null) {
-            $this->mappingManagementService->addMapping($classId, $limitId);
+            $this->mappingManagementService->ensureMapping($classId, $limitId);
         }
         return $classId;
     }
@@ -51,7 +51,7 @@ class RuleFromActivityService implements RuleFromActivityServiceInterface
         );
         $limitId = $this->getOrCreateLimit($userId, 'Blocked');
         $this->limitManagementService->setLimitConfig($userId, $limitId, 'minutes_day', '0');
-        $this->mappingManagementService->addMapping($classId, $limitId);
+        $this->mappingManagementService->ensureMapping($classId, $limitId);
         return $classId;
     }
 

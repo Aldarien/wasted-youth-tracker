@@ -1,5 +1,5 @@
 {% import 'macros.twig' as ui %}
-{# One block and allow list. Expects `scope` (see GetIndex::accessScopes). #}
+{# One block and allow list. Expects `scope` (built by ConsoleBlocksPresenter::settings and ChildPagePresenter). #}
             <section class="access-scope" aria-labelledby="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">
                 <h3 id="access-{{ scope.id == "" ? "everyone" : scope.id|e("html_attr") }}">{{ scope.id == '' ? t('Everyone') : scope.label }}</h3>
                 {% if scope.id == '' %}<p class="help-text">{{ t('These apply to every child, in addition to the child\'s own entries.')|raw }}</p>{% endif %}
@@ -29,8 +29,8 @@
                             <select name="configValue" aria-label="{{ act.label }}">
                                 {% for value, text in act.options %}<option value="{{ value }}"{{ act.now == value ? ' selected' : '' }}>{{ text }}</option>{% endfor %}
                             </select>
-                            <input type="submit" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="{{ t('Save') }}"
-                                onclick="return submitWithUiState(this);">
+                            <button type="submit" class="icon-button" name="{{ scope.id == '' ? 'setGlobalConfig' : 'setUserConfig' }}" value="1" aria-label="{{ t('Save') }}" title="{{ t('Save') }}"
+                                onclick="return submitWithUiState(this);">{{ ui.icon('save') }}</button>
                         </form>
                     {% endfor %}
                 </div>
@@ -50,8 +50,8 @@
                                     <form method="post" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="accessScope" value="{{ scope.id }}">
                                         <input type="hidden" name="ruleKey" value="{{ entry.key }}">
-                                        <input type="submit" name="removeAccessRule" value="{{ t('Remove') }}"
-                                            aria-label="{{ t('Remove {name}', {name: entry.pattern}) }}" onclick="return submitWithUiState(this);">
+                                        <button type="submit" class="icon-button danger" name="removeAccessRule"
+                                            onclick="return submitWithUiState(this);" value="1" aria-label="{{ t('Remove {name}', {name: entry.pattern}) }}" title="{{ t('Remove {name}', {name: entry.pattern}) }}">{{ ui.icon('trash') }}</button>
                                     </form>
                                 </td>
                             </tr>

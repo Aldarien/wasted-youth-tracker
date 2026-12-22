@@ -1,3 +1,4 @@
+{% import 'macros.twig' as ui %}
 {# The header of every signed-in page. Expects `title`, optional `subtitle` (plain text, both already translated) and `current`. #}
 {% set openAlerts = alertBanner is defined and alertBanner.alerts ? alertBanner.alerts|length : 0 %}
         <header class="app-header">
@@ -19,9 +20,10 @@
                         <a href="/report"{{ current == 'report' ? ' aria-current="page"' : '' }}>{{ t('Weekly report') }}</a>
                         <a href="/charts"{{ current == 'charts' ? ' aria-current="page"' : '' }}>{{ t('Charts & export') }}</a>
                         <a href="/suggestions"{{ current == 'suggestions' ? ' aria-current="page"' : '' }}>{{ t('Rule suggestions') }}</a>
+                        {% if authMode == 'session' %}<a href="/tokens"{{ current == 'tokens' ? ' aria-current="page"' : '' }}>{{ t('Access tokens') }}</a>{% endif %}
                     </nav>
                     <span class="status-pill"><span></span>{{ t('System online') }}</span>
-                    {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit">{{ t('Sign out') }}</button></form>{% endif %}
+                    {% if authMode == 'session' %}<form method="post" action="/logout">{{ csrf_field() }}<button type="submit" class="icon-button" aria-label="{{ t('Sign out') }}" title="{{ t('Sign out') }}">{{ ui.icon('signout') }}</button></form>{% endif %}
                 </div>
                 {% include 'preferences.twig' %}
             </div>

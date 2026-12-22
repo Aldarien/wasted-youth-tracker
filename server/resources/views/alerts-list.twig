@@ -1,14 +1,15 @@
+{% import 'macros.twig' as ui %}
 {# The open alerts of /alerts. Expects `alerts`. What /alerts/live sends and the page shows. #}
                     {% if alerts %}
                         <table class="config-table">
                             <tr><th>{{ t('When') }}</th><th>{{ t('Alert') }}</th><th>{{ t('Details') }}</th><th></th></tr>
                             {% for alert in alerts %}
                                 <tr>
-                                    <td>{{ alert.createdAt|date('Y-m-d H:i') }}</td>
-                                    <td>{{ t(alert.type.label) }}</td>
+                                    <td>{{ alert.created_at|date('Y-m-d H:i') }}</td>
+                                    <td>{{ alert_label(alert.type) }}</td>
                                     <td>{{ alert.message }}</td>
                                     <td>
-                                        {% if alert.type.value == 'time_request' %}
+                                        {% if alert.type == 'time_request' %}
                                             {% for minutes in [15, 30, 60] %}
                                                 <form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
                                                     <input type="hidden" name="alertId" value="{{ alert.id }}">
@@ -18,7 +19,7 @@
                                         {% endif %}
                                         <form method="post" action="/alerts" class="form-inline">{{ csrf_field() }}
                                         <input type="hidden" name="alertId" value="{{ alert.id }}">
-                                        <input type="submit" name="acknowledgeAlert" value="{{ alert.type.value == 'time_request' ? t('Say no') : t('Dismiss') }}"></form></td>
+                                        {% if alert.type == 'time_request' %}<input type="submit" name="acknowledgeAlert" value="{{ t('Say no') }}">{% else %}<button type="submit" class="icon-button" name="acknowledgeAlert" value="1" aria-label="{{ t('Dismiss') }}" title="{{ t('Dismiss') }}">{{ ui.icon('close') }}</button>{% endif %}</form></td>
                                 </tr>
                             {% endfor %}
                         </table>

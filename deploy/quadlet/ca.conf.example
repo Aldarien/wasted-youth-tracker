@@ -1,0 +1,9 @@
+# Drop-in that makes a unit trust your own certificate authority, for an ntfy or mail server whose
+# certificate it signed (README.md, "A private certificate authority"). Public certificates stay
+# trusted. Put the authority's ROOT certificate (PEM) in ~/.config/wyt/internal-ca.pem BEFORE
+# installing this: the unit does not start without that file. Install for wyt-alerts and wyt-report:
+#   d=~/.config/containers/systemd/wyt-alerts.container.d; mkdir -p "$d"; cp ca.conf.example "$d/ca.conf"
+#   same for wyt-report.container.d; then: systemctl --user daemon-reload
+[Container]
+Volume=%E/wyt/internal-ca.pem:/etc/wyt/internal-ca.pem:ro,z
+Environment=SSL_CERT_FILE=/etc/wyt/internal-ca.pem

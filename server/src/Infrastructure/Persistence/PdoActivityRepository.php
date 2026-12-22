@@ -281,6 +281,7 @@ class PdoActivityRepository implements
                 (int) $row['sum_s'],
                 $row['title'],
                 date('Y-m-d H:i:s', (int) $row['ts_last_seen']),
+                (int) $row['ts_last_seen'],
             ];
         }
         return $result;
