@@ -63,9 +63,12 @@ final class LocalParentApi implements ParentApi
         if (!$caller->mayRun($definition, $parsed, $now)) {
             throw new ActionForbidden($action);
         }
-        $scope = $this->tokenSettings->scopeOf($action);
-        if ($caller->isToken() && $scope !== null) {
-            $this->tokenSettings->check($scope, $parsed['configKey'], $parsed['configValue'] ?? null);
+        if ($caller->isToken()) {
+            $scope = $this->tokenSettings->scopeOf($action);
+            if ($scope !== null) {
+                $this->tokenSettings->check($scope, $parsed['configKey'], $parsed['configValue'] ?? null);
+            }
+            $this->tokenSettings->checkMinutes($action, $parsed['minutes'] ?? null);
         }
         $this->bus->dispatch($definition->command($parsed));
     }

@@ -10,6 +10,7 @@ use Zieren\WYT\Application\Audit\TokenIdentity;
 use Zieren\WYT\Application\Service\Contract\LimitManagementServiceInterface;
 use Zieren\WYT\Application\Service\ParentTokenService;
 use Zieren\WYT\Domain\Repository\ConfigRepositoryInterface;
+use Zieren\WYT\Domain\Repository\OverrideRepositoryInterface;
 use Zieren\WYT\Domain\Security\TokenLevel;
 
 final class ParentApiPerformTest extends ParentApiTestCase
@@ -313,6 +314,37 @@ final class ParentApiPerformTest extends ParentApiTestCase
 
         $this->assertSame('dark', $config->getGlobalConfigValue('theme'));
         $this->assertSame('30', $config->getGlobalConfigValue('retention.days'));
+    }
+
+    public function testAManageTokenCannotWriteMoreThanADayOfActivityOrOverrideMinutes(): void
+    {
+        $manage = Caller::token(TokenLevel::Manage);
+        $today = $this->noon->format('Y-m-d');
+        $attempts = [
+            'setActivityMinutes' => ['userId' => 'kevin', 'classId' => 1, 'minutes' => 100000],
+            'setOverrideMinutes' => ['userId' => 'kevin', 'overrideDate' => $today, 'limitId' => 1, 'minutes' => 1441],
+        ];
+
+        foreach ($attempts as $action => $input) {
+            try {
+                $this->api->perform($manage, $action, $input);
+                $this->fail("$action accepted more than a day");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('minutes', $e->getMessage());
+            }
+        }
+    }
+
+    public function testTheSignedInParentIsNotHeldToADayOfOverrideMinutes(): void
+    {
+        $this->addChild('kevin');
+        $limitId = $this->service(LimitManagementServiceInterface::class)->addLimit('kevin', 'Games');
+        $today = $this->noon->format('Y-m-d');
+
+        $this->api->perform(Caller::parent(), 'setOverrideMinutes', ['userId' => 'kevin', 'overrideDate' => $today, 'limitId' => $limitId, 'minutes' => 5000]);
+
+        $overrides = $this->service(OverrideRepositoryInterface::class)->findByUserForDate('kevin', $today);
+        $this->assertSame(5000, $overrides[$limitId]['minutes']);
     }
 
     public function testADailyTokenRunsNoSettingAction(): void

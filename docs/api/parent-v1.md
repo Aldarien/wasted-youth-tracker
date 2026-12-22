@@ -424,7 +424,7 @@ the ones marked `never` cannot be run with a token at all.
 | `addLimit` | manage | `userId`, `limitName` |
 | `renameLimit` | manage | `userId`, `limitId`, `limitName` |
 | `removeLimit` | manage | `userId`, `limitId` |
-| `setOverrideMinutes` | manage | `userId`, `overrideDate`, `limitId`, `minutes` |
+| `setOverrideMinutes` | manage | `userId`, `overrideDate`, `limitId`, `minutes` (a token: 0 to 1440) |
 | `setOverrideSlots` | manage | `userId`, `overrideDate`, `limitId`, `slots` |
 | `setLimitConfig` | manage | `userId`, `limitId`, `configKey`, `configValue` |
 | `clearLimitConfig` | manage | `userId`, `limitId`, `configKey` |
@@ -443,7 +443,7 @@ the ones marked `never` cannot be run with a token at all.
 | `addRuleFromTitle` | manage | `className`, `priority`, `title`, `limitId` (optional) |
 | `addRuleFromSuggestion` | manage | `className`, `priority`, `pattern`, `limitId` (optional) |
 | `blockTitle` | manage | `userId`, `title` |
-| `setActivityMinutes` | manage | `userId`, `classId`, `minutes` (optional: empty removes it) |
+| `setActivityMinutes` | manage | `userId`, `classId`, `minutes` (optional: empty removes it; a token: 0 to 1440) |
 | `addMapping` | manage | `classId`, `limitId` |
 | `removeMapping` | manage | `classId`, `limitId` |
 | `addAccessRule` | manage | `accessScope` (optional: empty is everyone), `ruleKind`, `ruleMode`, `ruleMinutes` (required when `ruleMode` is `except`, 1 to 1440), `rulePattern` |

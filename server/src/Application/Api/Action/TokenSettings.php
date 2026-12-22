@@ -49,6 +49,11 @@ final class TokenSettings
         'minutes_day' => 1440,
     ];
 
+    /** Actions that write a day's minutes: a token may not write more than a day of them. */
+    private const MINUTE_ACTIONS = ['setActivityMinutes', 'setOverrideMinutes'];
+
+    private const MAX_MINUTES_PER_DAY = 1440;
+
     /** Keys whose case-insensitive match is refused outright, so a differently cased spelling is no way round. */
     private const NEVER = '/^(retention\.|(block|allow|except)_(site|app)_)/i';
 
@@ -79,6 +84,17 @@ final class TokenSettings
             $this->checkWholeNumber($key, $value, $rule);
         } elseif (is_array($rule) && !in_array($value, $rule, true)) {
             throw new \InvalidArgumentException("Invalid value for $key: use " . implode(', ', $rule) . '.');
+        }
+    }
+
+    /**
+     * @param ?int $minutes null where the action allows none (clearing an activity's own minutes)
+     * @throws \InvalidArgumentException a minute action is asked for more than a day
+     */
+    public function checkMinutes(string $action, ?int $minutes): void
+    {
+        if ($minutes !== null && in_array($action, self::MINUTE_ACTIONS, true) && $minutes > self::MAX_MINUTES_PER_DAY) {
+            throw new \InvalidArgumentException('Invalid value for minutes: at most ' . self::MAX_MINUTES_PER_DAY . '.');
         }
     }
 
